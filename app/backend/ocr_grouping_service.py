@@ -30,9 +30,130 @@ except Exception:  # pragma: no cover - defensive
         return ""
 
 try:
-    from config import LLM_MODEL
+    from config import LLM_MODEL, IMAGES_STORAGE_DIR
 except Exception:  # pragma: no cover
     LLM_MODEL = "gemini-2.5-flash"
+    IMAGES_STORAGE_DIR = None
+
+# Minimum confidence before we trust a vision-derived study title over the
+# first-OCR-line heuristic. Tunable; non-book-page photos often land ~0.5-0.8.
+_VISION_TITLE_MIN_CONFIDENCE = 0.4
+# Safety cap: skip per-plate vision calls for very large batches to bound cost/latency.
+_VISION_MAX_PLATES = 60
+
+# Image-aware study-title inference prompt. Unlike the OCR prompt (which only
+# transcribes), this asks the model to REASON about the plate layout and return
+# the study/section heading — robust to museum photos where the heading is NOT
+# the first text line (e.g. WhatsApp bronzes with only a caption/accession no.).
+PROMPT_STUDY_TITLE_VISION = (
+    "You are a Shilpa Shastra archivist cataloguing a scanned iconography plate. "
+    "Look at the IMAGE and determine the STUDY / SECTION HEADING this plate belongs to "
+    "(the scholarly subject title, e.g. 'Nataraja: Ananda Tandava', '32 Forms of Ganesha', "
+    "'Facial Modelling in Chola Bronzes'). The heading may appear anywhere, or may be absent "
+    "when the plate is just a museum/field photo bearing only a caption or accession number.\n"
+    "Rules:\n"
+    "- Preserve Sanskrit IAST diacritics exactly.\n"
+    "- study_title = the overarching study/section name, NOT a per-figure caption or page number.\n"
+    "- If no clear study heading is visible, set study_title to null and give low confidence.\n"
+    "- is_front_matter = true for title pages, tables of contents, prefaces, indexes.\n"
+    "Respond ONLY with JSON in this exact shape:\n"
+    "{\n"
+    '  "study_title": "..." or null,\n'
+    '  "plate_caption": "..." or null,\n'
+    '  "is_front_matter": false,\n'
+    '  "confidence": 0.0\n'
+    "}"
+)
+
+
+def _resolve_image_fs_path(image_url: Optional[str]):
+    """
+    Map a plate's image_url (e.g. '/storage/images/<slug>/<file>') to a filesystem
+    path under IMAGES_STORAGE_DIR. Returns a path string if the file exists, else None.
+    """
+    if not image_url:
+        return None
+    try:
+        from pathlib import Path
+        # Already a real local path?
+        p = Path(image_url)
+        if p.is_file():
+            return str(p)
+        if IMAGES_STORAGE_DIR is None:
+            return None
+        rel = image_url.replace("\\", "/").lstrip("/")
+        for prefix in ("storage/images/", "images/"):
+            if rel.startswith(prefix):
+                rel = rel[len(prefix):]
+                break
+        candidate = Path(IMAGES_STORAGE_DIR) / rel
+        return str(candidate) if candidate.is_file() else None
+    except Exception:
+        return None
+
+
+def infer_plate_study_title_from_image(image_url: Optional[str]) -> Optional[Dict[str, Any]]:
+    """
+    Image-aware study-title inference for a single plate. Opens the image and asks
+    the vision model for a structured heading. Returns a dict
+    {study_title, plate_caption, is_front_matter, confidence} or None on any failure
+    (no key / no image / parse error) so callers fall back to the OCR-line heuristic.
+    """
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return None
+    fs_path = _resolve_image_fs_path(image_url)
+    if not fs_path:
+        return None
+    try:
+        from google import genai
+        from PIL import Image
+
+        client = genai.Client(api_key=api_key)
+        img = Image.open(fs_path)
+        resp = client.models.generate_content(
+            model=LLM_MODEL,
+            contents=[img, PROMPT_STUDY_TITLE_VISION],
+        )
+        txt = (resp.text or "").strip()
+        if not txt:
+            return None
+        txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.I)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+        data = json.loads(txt)
+        title = data.get("study_title")
+        title = title.strip() if isinstance(title, str) else None
+        try:
+            conf = float(data.get("confidence", 0.0))
+        except Exception:
+            conf = 0.0
+        return {
+            "study_title": title or None,
+            "plate_caption": (data.get("plate_caption") or None),
+            "is_front_matter": bool(data.get("is_front_matter")),
+            "confidence": conf,
+        }
+    except Exception as e:
+        print(f"Vision study-title inference failed for {image_url}: {e}")
+        return None
+
+
+def _effective_header(p: Dict[str, Any]) -> str:
+    """
+    Study header for grouping. Prefers a confident vision-derived title (set on the
+    plate as 'vision_title'); otherwise falls back to the first-OCR-line heuristic.
+    """
+    vt = p.get("vision_title")
+    if vt and float(p.get("vision_confidence", 0.0) or 0.0) >= _VISION_TITLE_MIN_CONFIDENCE:
+        return str(vt).strip()
+    return extract_study_header(p.get("raw_ocr"), p.get("cleaned_ocr"))
+
+
+def _effective_front_matter(p: Dict[str, Any]) -> bool:
+    """Front-matter detection combining the text heuristic with the vision flag."""
+    if p.get("vision_is_front_matter"):
+        return True
+    return _is_front_matter(p.get("raw_ocr", ""), p.get("cleaned_ocr", ""))
 
 _FRONT_MATTER_HINTS = (
     "table of contents", "contents", "introduction", "preface",
@@ -142,9 +263,9 @@ def _heuristic_grouping(plates: List[Dict[str, Any]], existing: List[Dict[str, A
     new_study_seq = 0
 
     for p in plates:
-        header = extract_study_header(p.get("raw_ocr"), p.get("cleaned_ocr"))
+        header = _effective_header(p)
         hkey = _norm_key(header)
-        front = _is_front_matter(p.get("raw_ocr", ""), p.get("cleaned_ocr", ""))
+        front = _effective_front_matter(p)
 
         # 1. Attach to an existing study in the series
         match = _match_existing(hkey, existing) if hkey else None
@@ -207,7 +328,7 @@ def _gemini_grouping(plates, existing, toc):
         headers = [
             {
                 "index": p["index"],
-                "header": extract_study_header(p.get("raw_ocr"), p.get("cleaned_ocr")),
+                "header": _effective_header(p),
                 "text_preview": (p.get("cleaned_ocr") or "")[:200],
             }
             for p in plates
@@ -292,6 +413,28 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
     ordered = sorted(plates, key=lambda p: (p.get("slide_number") if p.get("slide_number") is not None else p.get("index", 0)))
     for i, p in enumerate(ordered):
         p.setdefault("index", i)
+
+    # Image-aware study-title inference: look at each plate's picture to derive the
+    # study heading, robust to museum/WhatsApp photos where the heading is not the
+    # first OCR line. Confident results override the first-line heuristic downstream.
+    # Gated on an API key and bounded for cost/latency; any failure falls back cleanly.
+    if get_gemini_api_key() and len(ordered) <= _VISION_MAX_PLATES:
+        _vision_cache: Dict[str, Dict[str, Any]] = {}
+        for p in ordered:
+            img = p.get("image_url")
+            if not img:
+                continue
+            info = _vision_cache.get(img)
+            if info is None:
+                info = infer_plate_study_title_from_image(img)
+                if info is not None:
+                    _vision_cache[img] = info
+            if info:
+                if info.get("study_title"):
+                    p["vision_title"] = info["study_title"]
+                    p["vision_confidence"] = info.get("confidence", 0.0)
+                if info.get("is_front_matter"):
+                    p["vision_is_front_matter"] = True
 
     # Detect + parse an optional TOC plate (first plate whose text looks like a TOC)
     toc: List[Dict[str, Any]] = []
