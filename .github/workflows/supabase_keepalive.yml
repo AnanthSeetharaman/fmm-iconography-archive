@@ -1,0 +1,30 @@
+name: Supabase Keep-Alive Ping
+
+on:
+  schedule:
+    # Runs every 3 days at 04:00 UTC (well within Supabase's 7-day inactivity pause window)
+    - cron: '0 4 */3 * *'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Database & Rest API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://igilbusvqtjrbujrrogb.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlnaWxidXN2cXRqcmJ1anJyb2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MzEwMjEsImV4cCI6MjEwNzMwNzAyMX0.MW_7g02clpTeQf0Vte2qGrlTyTvR9HluqxVOuRzFk8Q' }}
+        run: |
+          echo "Pinging Supabase REST API to prevent auto-pause..."
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "${SUPABASE_URL}/rest/v1/series?select=id&limit=1")
+          
+          echo "HTTP Response code: $RESPONSE"
+          if [ "$RESPONSE" -ge 200 ] && [ "$RESPONSE" -lt 400 ]; then
+            echo "SUCCESS: Supabase project is active and healthy!"
+          else
+            echo "WARNING: Unexpected response code: $RESPONSE"
+            exit 1
+          fi

@@ -1,12 +1,91 @@
 import os
-import duckdb
+import re
 from typing import List, Dict, Any, Optional, Tuple
+import psycopg2
+from dotenv import load_dotenv
+
+try:
+    import duckdb
+except ImportError:
+    duckdb = None
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
 from config import DB_FILE
 
+class PostgresWrapper:
+    """PostgreSQL adapter providing seamless DuckDB API compatibility.
+    Handles '?' parameter placeholders, SHOW TABLES, and vector deserialization.
+    """
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+        self._cur = raw_conn.cursor()
+
+    def execute(self, query, params=None):
+        clean_q = re.sub(r'\?', '%s', query)
+        if clean_q.strip().upper() == 'SHOW TABLES;':
+            clean_q = "SELECT table_name FROM information_schema.tables WHERE table_schema='public';"
+        
+        if params is not None:
+            self._cur.execute(clean_q, params)
+        else:
+            self._cur.execute(clean_q)
+        return self
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        return self._format_row(row) if row else None
+
+    def fetchall(self):
+        rows = self._cur.fetchall()
+        return [self._format_row(r) for r in rows]
+
+    def _format_row(self, row):
+        res = []
+        for val in row:
+            if isinstance(val, str) and val.startswith('[') and val.endswith(']') and ',' in val:
+                try:
+                    res.append([float(x) for x in val[1:-1].split(',')])
+                    continue
+                except Exception:
+                    pass
+            res.append(val)
+        return tuple(res)
+
+    def commit(self):
+        try:
+            self._conn.commit()
+        except Exception:
+            pass
+
+    def rollback(self):
+        try:
+            self._conn.rollback()
+        except Exception:
+            pass
+
+    def close(self):
+        try:
+            self._cur.close()
+        except Exception:
+            pass
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
 def get_db():
+    """Returns an active database connection to Supabase PostgreSQL.
+    Falls back to local DuckDB only if DATABASE_URL is unavailable.
     """
-    Returns a DuckDB connection to the archive database.
-    """
+    if DATABASE_URL:
+        try:
+            raw_conn = psycopg2.connect(DATABASE_URL)
+            return PostgresWrapper(raw_conn)
+        except Exception as e:
+            print(f"[Database Warning] Supabase connection failed ({e}). Falling back to DuckDB.")
+
     conn = duckdb.connect(DB_FILE)
     try:
         conn.execute("LOAD fts;")
@@ -19,9 +98,7 @@ def get_db():
 
 def get_param(conn, key, default=None):
     """Reads a single param_config value using an EXISTING connection.
-
-    Reusing the caller's connection avoids DuckDB same-process file-lock
-    conflicts that occur when a second connection is opened mid-request.
+    Reusing the caller's connection avoids connection overhead.
     Returns the raw string value or `default` if missing.
     """
     try:
@@ -591,6 +668,13 @@ def seed_param_config(conn):
                 ("features", "guest_slide_preview_count", "2", "number", "Number of slide previews shown to guests for premium studies"),
                 ("features", "guest_slide_preview_mode", "latest", "string", "Which slides guests preview on premium studies: 'first' or 'latest'"),
                 ("features", "public_front_matter_count", "3", "number", "Number of leading plates (series order) pre-selected as public in the OCR review; explicit per-plate picks override the global preview"),
+                ("storage", "storage_provider", "local", "string", "Active storage provider: 'local' (filesystem) or 'gcs' (Google Cloud Storage)"),
+                ("storage", "gcs_bucket_name", "", "string", "Google Cloud Storage bucket name for persistent media uploads"),
+                ("storage", "gcs_project_id", "", "string", "Google Cloud Platform Project ID"),
+                ("storage", "gcs_images_prefix", "images", "string", "GCS folder prefix for iconographic plates and study images"),
+                ("storage", "gcs_proofs_prefix", "student_proofs", "string", "GCS folder prefix for student ID verification documents"),
+                ("storage", "gcs_public_base_url", "https://storage.googleapis.com", "string", "Public CDN base URL for Google Cloud Storage"),
+                ("storage", "gcs_credentials_file", "", "string", "Optional local filesystem path to GCP service account JSON key file"),
             ]
             for group, key, val, vtype, desc in required:
                 present = conn.execute(
@@ -662,6 +746,15 @@ def seed_param_config(conn):
         ("gcp", "google_client_secret", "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", "string", "Google OAuth 2.0 Web Client Secret", True),
         ("gcp", "cloud_run_region", "asia-south1", "string", "GCP Cloud Run deployment region", False),
         ("gcp", "analytics_tracking_id", "", "string", "Google Analytics 4 Measurement ID", True),
+
+        # Cloud Storage (GCS)
+        ("storage", "storage_provider", "local", "string", "Active storage provider: 'local' (filesystem) or 'gcs' (Google Cloud Storage)", False),
+        ("storage", "gcs_bucket_name", "", "string", "Google Cloud Storage bucket name for persistent media uploads", False),
+        ("storage", "gcs_project_id", "", "string", "Google Cloud Platform Project ID", False),
+        ("storage", "gcs_images_prefix", "images", "string", "GCS folder prefix for iconographic plates and study images", False),
+        ("storage", "gcs_proofs_prefix", "student_proofs", "string", "GCS folder prefix for student ID verification documents", False),
+        ("storage", "gcs_public_base_url", "https://storage.googleapis.com", "string", "Public CDN base URL for Google Cloud Storage", False),
+        ("storage", "gcs_credentials_file", "", "string", "Optional local filesystem path to GCP service account JSON key file", True),
     ]
 
     for group, key, value, vtype, desc, sensitive in configs:

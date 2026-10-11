@@ -13,3 +13,5 @@ venv/
 Thumbs.db
 *.log
 scratch/
+backend/storage/images/
+backend/data/*.duckdb*

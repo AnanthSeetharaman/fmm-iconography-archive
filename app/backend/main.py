@@ -66,12 +66,12 @@ async def add_security_headers(request: Request, call_next):
     # CSP: Allow same-origin, Google fonts/CDN, Google Identity Services, and Razorpay
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdnjs.cloudflare.com https://checkout.razorpay.com; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdnjs.cloudflare.com https://checkout.razorpay.com https://*.razorpay.com https://cdn.razorpay.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https://images.unsplash.com https://*.googleusercontent.com https://*.razorpay.com blob:; "
-        "connect-src 'self' https://accounts.google.com https://api.razorpay.com https://lumberjack.razorpay.com https://*.razorpay.com; "
-        "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com; "
+        "img-src 'self' data: https://images.unsplash.com https://*.googleusercontent.com https://*.razorpay.com https://storage.googleapis.com blob:; "
+        "connect-src 'self' https://accounts.google.com https://api.razorpay.com https://lumberjack.razorpay.com https://*.razorpay.com https://storage.googleapis.com; "
+        "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com; "
         "object-src 'none'; "
         "base-uri 'self';"
     )
@@ -1310,7 +1310,8 @@ def api_taxonomy_hierarchy():
 async def api_student_apply(
     request: Request,
     institution_name: str = Form(...),
-    proof_file: UploadFile = File(...)
+    proof_file: Optional[UploadFile] = File(None),
+    id_proof_file: Optional[UploadFile] = File(None)
 ):
     """
     Onboarding: Student Tier application (₹350/mo).
@@ -1321,14 +1322,18 @@ async def api_student_apply(
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required. Please sign in before applying.")
 
+    actual_proof = proof_file or id_proof_file
+    if not actual_proof:
+        raise HTTPException(status_code=400, detail="Student ID proof document is required.")
+
     user_id = user["sub"]
     user_email = user.get("email", "")
 
     # Save student ID proof
-    clean_fn = f"proof_{user_id}_{uuid.uuid4().hex[:6]}_{proof_file.filename}"
+    clean_fn = f"proof_{user_id}_{uuid.uuid4().hex[:6]}_{actual_proof.filename}"
     proof_path = STUDENT_PROOFS_DIR / clean_fn
     with open(proof_path, "wb") as buf:
-        shutil.copyfileobj(proof_file.file, buf)
+        shutil.copyfileobj(actual_proof.file, buf)
 
     rel_proof_url = f"/storage/student_proofs/{clean_fn}"
 

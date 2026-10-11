@@ -11,14 +11,14 @@ function formatImageUrl(url) {
 // ============================================================================
 let pendingMagicLinkToken = "";
 
-window.handleEmailPasswordlessLogin = async function() {
+window.handleEmailPasswordlessLogin = async function () {
   const input = document.getElementById("customGoogleEmailInput");
   const email = (input ? input.value : "").trim();
   if (!email || !email.includes("@")) {
     alert("Please enter a valid email address (e.g. scholar@university.edu)");
     return;
   }
-  
+
   const btn = document.getElementById("emailSignInBtn");
   if (btn) {
     btn.disabled = true;
@@ -35,12 +35,12 @@ window.handleEmailPasswordlessLogin = async function() {
     if (!res.ok) throw new Error(data.detail || "Failed to create sign-in link");
 
     pendingMagicLinkToken = data.token;
-    
+
     // Switch to confirmation view
     const emailSec = document.getElementById("emailAuthSection");
     const sentSec = document.getElementById("magicLinkSentSection");
     const displayEl = document.getElementById("magicLinkEmailDisplay");
-    
+
     if (emailSec) emailSec.style.display = "none";
     if (displayEl) displayEl.textContent = email;
     if (sentSec) sentSec.style.display = "block";
@@ -54,7 +54,7 @@ window.handleEmailPasswordlessLogin = async function() {
   }
 };
 
-window.confirmMagicLinkLogin = async function() {
+window.confirmMagicLinkLogin = async function () {
   if (!pendingMagicLinkToken) return;
   const btn = document.getElementById("magicLinkActivateBtn");
   if (btn) {
@@ -176,7 +176,7 @@ function applyConfigToUI() {
 // ============================================================================
 const SETTINGS_VISIBLE_GROUPS = ["pricing", "features", "branding"];
 const SETTINGS_GROUP_META = {
-  pricing:  { label: "Rates, Membership & Trial", icon: "varaha-coin.svg" },
+  pricing: { label: "Rates, Membership & Trial", icon: "varaha-coin.svg" },
   features: { label: "Features & Public Preview", icon: "drishti-lens.svg" },
   branding: { label: "Branding", icon: "grantha-lexicon.svg" }
 };
@@ -333,17 +333,17 @@ const state = {
   selectedAccess: "all",
   searchResults: [],
   activeSlideIndex: 0,
-  
+
   // Auth State
   currentUser: null,
   googleClientId: "",
   myDownloads: [],
-  
+
   // OCR Studio State
   uploadedImage: null,
   ocrResult: null,
   selectedOcrEngine: "gemini_vision",
-  
+
   // Admin Data Studio State
   adminTables: [],
   selectedTable: "studies",
@@ -396,7 +396,7 @@ document.addEventListener("DOMContentLoaded", () => {
       sessionStorage.removeItem("fmm_pending_toast");
       setTimeout(() => showToast(pendingMsg), 300);
     }
-    
+
     // Auto-trigger Razorpay if it was pending before login
     const pendingRazorpay = sessionStorage.getItem("fmm_pending_razorpay");
     if (pendingRazorpay) {
@@ -407,7 +407,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }, 500);
     }
-  } catch (e) {}
+  } catch (e) { }
 });
 
 // ============================================================================
@@ -452,13 +452,13 @@ function switchTab(tabId) {
   state.activeTab = tabId;
   try {
     history.replaceState(null, null, '#' + tabId);
-  } catch (e) {}
-  
+  } catch (e) { }
+
   // Update desktop navigation buttons
   document.querySelectorAll(".nav-tab-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.tab === tabId);
   });
-  
+
   // Update mobile bottom tab buttons
   document.querySelectorAll(".mobile-tab-btn").forEach(b => {
     if (b.dataset.tab) {
@@ -702,7 +702,7 @@ async function handleGoogleCredentialResponse(response) {
   }
 }
 
-window.executeDemoLogin = async function(role = "scholar") {
+window.executeDemoLogin = async function (role = "scholar") {
   try {
     const res = await fetch(`${API_BASE}/api/auth/demo-login`, {
       method: "POST",
@@ -720,10 +720,10 @@ window.executeDemoLogin = async function(role = "scholar") {
   }
 };
 
-window.executeSignOut = async function() {
+window.executeSignOut = async function () {
   try {
     await fetch(`${API_BASE}/api/auth/logout`, { method: "POST" });
-  } catch (e) {}
+  } catch (e) { }
 
   state.currentUser = null;
   const dropdown = document.getElementById("userDropdownMenu");
@@ -835,7 +835,7 @@ function updateMemberTierHighlights() {
   }
 }
 
-window.executeDirectGoogleLogin = async function() {
+window.executeDirectGoogleLogin = async function () {
   const email = (document.getElementById("customGoogleEmailInput")?.value || "").trim();
   if (!email || !email.includes("@")) {
     alert("Please enter a valid Google Account email (e.g. ananta@gmail.com)");
@@ -845,11 +845,11 @@ window.executeDirectGoogleLogin = async function() {
   const capitalizedName = name.charAt(0).toUpperCase() + name.slice(1);
   const isCur = email.toLowerCase().includes("curator") || email.toLowerCase().includes("admin");
   const role = isCur ? "curator" : "trial";
-  
+
   await executeDemoLoginWithCustom(email, `${capitalizedName} (Google SSO Member)`, role);
 };
 
-window.fillAndLoginGoogle = async function(email, name, role) {
+window.fillAndLoginGoogle = async function (email, name, role) {
   const input = document.getElementById("customGoogleEmailInput");
   if (input) input.value = email;
   await executeDemoLoginWithCustom(email, name, role);
@@ -874,7 +874,7 @@ async function executeDemoLoginWithCustom(email, name, role) {
   }
 }
 
-window.toggleClientIdConfig = function() {
+window.toggleClientIdConfig = function () {
   const box = document.getElementById("clientIdConfigBox");
   if (box) {
     box.style.display = box.style.display === "none" ? "block" : "none";
@@ -883,7 +883,7 @@ window.toggleClientIdConfig = function() {
   }
 };
 
-window.saveCustomClientId = function() {
+window.saveCustomClientId = function () {
   const input = document.getElementById("customClientIdInput");
   if (!input) return;
   const val = input.value.trim();
@@ -895,17 +895,17 @@ window.saveCustomClientId = function() {
   }
 };
 
-window.openAuthModal = function() {
+window.openAuthModal = function () {
   const modal = document.getElementById("authModal");
   if (modal) modal.classList.add("active");
 };
 
-window.toggleUserMenu = function() {
+window.toggleUserMenu = function () {
   const menu = document.getElementById("userDropdownMenu");
   if (menu) menu.classList.toggle("show");
 };
 
-window.handleMobileAccountClick = function() {
+window.handleMobileAccountClick = function () {
   if (state.currentUser) {
     toggleUserMenu();
   } else {
@@ -913,7 +913,7 @@ window.handleMobileAccountClick = function() {
   }
 };
 
-window.openMyDownloads = function() {
+window.openMyDownloads = function () {
   const modal = document.getElementById("myDownloadsModal");
   const listEl = document.getElementById("myDownloadsList");
   if (!modal || !listEl) return;
@@ -941,11 +941,11 @@ window.openMyDownloads = function() {
   modal.classList.add("active");
 };
 
-window.downloadStudyPack = function(studyId) {
+window.downloadStudyPack = function (studyId) {
   showToast("Preparing archival print resolution bundle for download...");
   // Download slide 1 image as proof of concept
   const link = document.createElement("a");
-  link.href = "/storage/images/ganesa-variations-in-iconography/slide_1.jpeg";
+  link.href = "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.jpeg";
   link.download = "FMM_Study_001_Ganesa_Plate_1_300DPI.jpeg";
   document.body.appendChild(link);
   link.click();
@@ -979,14 +979,14 @@ function initSearch() {
   searchBtn.addEventListener("click", () => {
     dropdown.style.display = "none";
     runScholarSearch();
-  
+
   });
 
   searchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       dropdown.style.display = "none";
       runScholarSearch();
-  
+
     }
   });
 
@@ -998,11 +998,11 @@ function initSearch() {
     chip.addEventListener("click", () => {
       searchInput.value = chip.dataset.query;
       runScholarSearch();
-  
+
     });
   });
 
-  
+
   // Curated category filter chips
   document.querySelectorAll(".category-chip").forEach(chip => {
     chip.addEventListener("click", () => {
@@ -1047,7 +1047,7 @@ async function fetchAutocomplete(query) {
         document.getElementById("scholarSearchInput").value = el.dataset.term;
         dropdown.style.display = "none";
         runScholarSearch();
-  
+
       });
     });
   } catch (err) {
@@ -1060,7 +1060,7 @@ async function runScholarSearch() {
   const seriesId = document.getElementById("seriesFilterSelect").value;
   const accessLevel = document.getElementById("accessFilterSelect").value;
 
-  const resultsContainer = document.getElementById("scholarResultsContainer");  const countLabel = document.getElementById("resultsCountLabel");
+  const resultsContainer = document.getElementById("scholarResultsContainer"); const countLabel = document.getElementById("resultsCountLabel");
 
   resultsContainer.innerHTML = `
     <div class="scholarly-loader-stage">
@@ -1124,9 +1124,9 @@ function renderSearchResults(studies) {
           ${isSearch ? `No Iconographic Matches for "${cleanQ}"` : 'Clean Slate: Archive Empty'}
         </h3>
         <p style="font-size:14px; color:var(--muted); max-width:500px; margin:0 auto 20px auto; line-height:1.5;">
-          ${isSearch 
-            ? 'Scholarly re-ranking requires thematic affinity with South Indian Panchaloha iconography, Agamic canons, postures (Asana), gestures (Mudra), or divinities. Conversational greetings or non-iconographic words are excluded.'
-            : 'No iconographs or sacred studies are currently loaded. Use the Visual OCR Studio to ingest new photographic plates and publish iconographs.'}
+          ${isSearch
+        ? 'Scholarly re-ranking requires thematic affinity with South Indian Panchaloha iconography, Agamic canons, postures (Asana), gestures (Mudra), or divinities. Conversational greetings or non-iconographic words are excluded.'
+        : 'No iconographs or sacred studies are currently loaded. Use the Visual OCR Studio to ingest new photographic plates and publish iconographs.'}
         </p>
         ${!isSearch ? `
           <button class="btn-primary" onclick="switchTab('ocr_studio')" style="padding:10px 22px; font-size:13px; margin:0 auto;">
@@ -1157,12 +1157,12 @@ function renderSearchResults(studies) {
         <div class="study-title-group">
           <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
             <span class="study-series-badge">${study.series_name} · ${study.study_number || 'Study'}</span>
-            ${study.access_level === 'premium' ? 
-              `<span class="badge" style="background:rgba(234, 179, 8, 0.12); color:#a16207; border:1px solid rgba(234, 179, 8, 0.3); font-size:10.5px; font-weight:700;">✦ Premium</span>` :
-              study.access_level === 'scholar_tier' ?
-              `<span class="badge" style="background:rgba(59, 130, 246, 0.12); color:#1d4ed8; border:1px solid rgba(59, 130, 246, 0.3); font-size:10.5px; font-weight:700;">🔒 Scholar Tier</span>` :
-              `<span class="badge" style="background:rgba(34, 197, 94, 0.12); color:#15803d; border:1px solid rgba(34, 197, 94, 0.3); font-size:10.5px; font-weight:700;">✓ Public Access</span>`
-            }
+            ${study.access_level === 'premium' ?
+        `<span class="badge" style="background:rgba(234, 179, 8, 0.12); color:#a16207; border:1px solid rgba(234, 179, 8, 0.3); font-size:10.5px; font-weight:700;">✦ Premium</span>` :
+        study.access_level === 'scholar_tier' ?
+          `<span class="badge" style="background:rgba(59, 130, 246, 0.12); color:#1d4ed8; border:1px solid rgba(59, 130, 246, 0.3); font-size:10.5px; font-weight:700;">🔒 Scholar Tier</span>` :
+          `<span class="badge" style="background:rgba(34, 197, 94, 0.12); color:#15803d; border:1px solid rgba(34, 197, 94, 0.3); font-size:10.5px; font-weight:700;">✓ Public Access</span>`
+      }
           </div>
           <h3>${sanitizeHTML(study.title)}</h3>
           <p class="study-subtitle">${study.subtitle || ''}</p>
@@ -1224,7 +1224,7 @@ function renderSearchResults(studies) {
               <h4>Scholar Pro Iconograph</h4>
               <p>Full slides, 300 DPI plates, and verified OCR taxonomy for <strong>${study.title}</strong> require Scholar Pro access.</p>
               <div class="soft-gate-actions">
-                <button class="btn-primary btn-gold" onclick="openSubscriptionGate(${JSON.stringify({study_id: study.study_id, title: study.title, total_slides: study.total_slides}).replace(/"/g, '&quot;')})" style="padding:10px 20px; font-size:13.5px;">
+                <button class="btn-primary btn-gold" onclick="openSubscriptionGate(${JSON.stringify({ study_id: study.study_id, title: study.title, total_slides: study.total_slides }).replace(/"/g, '&quot;')})" style="padding:10px 20px; font-size:13.5px;">
                   <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Iconograph
                 </button>
                 <button class="btn-secondary" onclick="openAuthModal()" style="padding:10px 16px; font-size:13px;">
@@ -1314,7 +1314,7 @@ function renderSearchResults(studies) {
 
             <div class="card-actions-row" style="display:flex; gap:10px; align-items:center;">
               <button class="btn-primary view-study-details-btn" style="flex:1; justify-content:center; padding:10px 16px; font-size:13px;">
-                <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Study Notes &amp; OCR Corpus
+                <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Study Notes &amp; Corpus
               </button>
               <button class="btn-primary btn-gold download-study-pdf-btn" style="padding:10px 20px; font-size:13px; font-weight:700;" title="Download Research PDF for this study">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
@@ -1414,7 +1414,7 @@ function renderSearchResults(studies) {
 // ============================================================================
 
 
-window.selectOcrEngine = function(engine) {
+window.selectOcrEngine = function (engine) {
   state.selectedOcrEngine = engine || "gemini_vision";
   const geminiCard = document.getElementById("labelEngineGemini");
   const winCard = document.getElementById("labelEngineWindows");
@@ -1564,7 +1564,7 @@ async function loadOcrContext() {
     state.ocrSeries = data.series || [];
     state.ocrCategories = data.categories || [];
     state.selectedStudyId = state.selectedStudyId || "1";
-    
+
     const curSeries = state.ocrSeries.find(s => String(s.id) === String(state.selectedStudyId));
     if (curSeries) {
       state.selectedStudySlug = curSeries.slug;
@@ -1609,7 +1609,7 @@ function renderNewStudySeriesSelect() {
   });
 }
 
-window.handleStudySelectChange = function(studyId) {
+window.handleStudySelectChange = function (studyId) {
   state.selectedStudyId = studyId;
   const found = (state.ocrSeries || []).find(s => String(s.id) === String(studyId));
   if (found) {
@@ -1631,12 +1631,12 @@ function updateTargetStudyDisplay() {
   }
 }
 
-window.openNewStudyModal = function() {
+window.openNewStudyModal = function () {
   renderNewStudySeriesSelect();
   openModal("newStudyModal");
 };
 
-window.openNewSeriesInline = function() {
+window.openNewSeriesInline = function () {
   const box = document.getElementById("inlineNewSeriesBox");
   if (box) {
     box.style.display = "block";
@@ -1645,12 +1645,12 @@ window.openNewSeriesInline = function() {
   }
 };
 
-window.closeNewSeriesInline = function() {
+window.closeNewSeriesInline = function () {
   const box = document.getElementById("inlineNewSeriesBox");
   if (box) box.style.display = "none";
 };
 
-window.handleInlineCreateSeries = async function() {
+window.handleInlineCreateSeries = async function () {
   const input = document.getElementById("inlineNewSeriesName");
   const name = input ? input.value.trim() : "";
   if (!name) {
@@ -1680,7 +1680,7 @@ window.handleInlineCreateSeries = async function() {
   }
 };
 
-window.handleNewStudyFormSubmit = async function(e) {
+window.handleNewStudyFormSubmit = async function (e) {
   e.preventDefault();
   const title = document.getElementById("newStudyTitleInput").value.trim();
   const subtitle = document.getElementById("newStudySubtitleInput").value.trim();
@@ -1752,8 +1752,8 @@ function updateOcrPipelineStep(stepNumber) {
 }
 
 async function handleFileUpload(fileOrFiles) {
-  const files = (fileOrFiles instanceof FileList || Array.isArray(fileOrFiles)) 
-    ? Array.from(fileOrFiles) 
+  const files = (fileOrFiles instanceof FileList || Array.isArray(fileOrFiles))
+    ? Array.from(fileOrFiles)
     : [fileOrFiles];
   if (!files || files.length === 0) return;
 
@@ -1789,7 +1789,7 @@ async function handleFileUpload(fileOrFiles) {
   const procCancelBtn = document.getElementById("ocrProcCancelBtn");
   const doCancel = () => {
     cancelled = true;
-    controllers.forEach(c => { try { c.abort(); } catch (e) {} });
+    controllers.forEach(c => { try { c.abort(); } catch (e) { } });
     if (procCancelBtn) { procCancelBtn.disabled = true; procCancelBtn.innerText = "Cancelling\u2026"; }
   };
   if (procCancelBtn) procCancelBtn.onclick = doCancel;
@@ -1815,15 +1815,17 @@ async function handleFileUpload(fileOrFiles) {
         if (!res.ok) throw new Error(data.detail || "Image rejected by server.");
         const p = (data.uploaded_slides && data.uploaded_slides[0]) ? data.uploaded_slides[0] : data;
         const cleaned = p.cleaned_ocr || "";
-        results[k] = { ok: true, plate: {
-          image_url: p.image_url,
-          raw_ocr: p.raw_ocr || cleaned || "",
-          cleaned_ocr: cleaned,
-          word_count: p.word_count || (cleaned ? cleaned.split(/\s+/).length : 0),
-          engine_used: p.engine_used || data.engine_used,
-          slide_title: (files[k].name || `Plate ${k + 1}`).replace(/\.[^.]+$/, ""),
-          proposals: (p.proposals || data.proposals || []).map(pr => ({ ...pr, approved: pr.approved !== false }))
-        } };
+        results[k] = {
+          ok: true, plate: {
+            image_url: p.image_url,
+            raw_ocr: p.raw_ocr || cleaned || "",
+            cleaned_ocr: cleaned,
+            word_count: p.word_count || (cleaned ? cleaned.split(/\s+/).length : 0),
+            engine_used: p.engine_used || data.engine_used,
+            slide_title: (files[k].name || `Plate ${k + 1}`).replace(/\.[^.]+$/, ""),
+            proposals: (p.proposals || data.proposals || []).map(pr => ({ ...pr, approved: pr.approved !== false }))
+          }
+        };
       } catch (err) {
         if (cancelled || (err && err.name === "AbortError")) {
           results[k] = { ok: false, aborted: true };
@@ -1985,8 +1987,8 @@ function updateOcrInferredStudy(i) {
   const kind = g.study_id
     ? `<span class="badge" style="background:rgba(16,185,129,0.14); color:var(--success); font-size:10px; margin-left:6px;">attaches to existing</span>`
     : (g.is_front_matter
-        ? `<span class="badge" style="background:rgba(107,114,128,0.16); color:var(--muted); font-size:10px; margin-left:6px;">front matter</span>`
-        : `<span class="badge" style="background:rgba(181,139,75,0.14); color:var(--accent); font-size:10px; margin-left:6px;">new study</span>`);
+      ? `<span class="badge" style="background:rgba(107,114,128,0.16); color:var(--muted); font-size:10px; margin-left:6px;">front matter</span>`
+      : `<span class="badge" style="background:rgba(181,139,75,0.14); color:var(--accent); font-size:10px; margin-left:6px;">new study</span>`);
   const pub = (state.ocrPlates[i] && state.ocrPlates[i].is_public)
     ? ` <span style="color:var(--accent); font-weight:600;">&middot; public</span>` : "";
   const eng = state.ocrInferEngine && state.ocrInferEngine !== "unavailable"
@@ -2300,7 +2302,7 @@ function loadSampleSlide(slideType) {
   let badgeText = "Archival Plate";
 
   if (slideType === "mudra") {
-    sampleUrl = "/storage/images/ganesa-variations-in-iconography/upload_c3b616_mudra.jfif";
+    sampleUrl = "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/upload_c3b616_mudra.jfif";
     badgeText = "Curated Mudra Hand Gesture Plate";
     if (state.selectedOcrEngine === "gemini_vision") {
       rawSample = "[Gemini 2.5 Flash Epigraphical Transcribe]\nŚikhara Mudrā (Hand Gesture):\nLiteral Meaning: Upright thumb rising firmly above closed fist.\nIconographical Role: Intent to strike, brandish sacred ayudhas, or clasp arrows.\nCanonical Associations: Rāma, dynamic manifestations of Śiva, and multi-armed Devis in Chola bronze casting.";
@@ -2345,7 +2347,7 @@ function loadSampleSlide(slideType) {
       }
     ];
   } else if (slideType === 1) {
-    sampleUrl = "/storage/images/ganesa-variations-in-iconography/slide_1.jpeg";
+    sampleUrl = "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.jpeg";
     badgeText = "Iconograph 001 · Introductory Plate";
     rawSample = "ICONOGRAPHY VARIATIONS IN ICONOGRAPHY The iconography of Ganesa presents considerable variation in posture, composition and anatomical form. This study examines these visible variations— including the number of arms and faces, disposition of the trunk and distinctive regional configurations—rather than presenting another prescribed set of forms. Some of these variations occur within the well- known 32 forms of GaQeSa (covered earlier) and are revisited here specifically to -illustrate their distinctive iconographic features.";
     cleanSample = "The iconography of Gaṇeśa presents considerable variation in posture, composition and anatomical form. This study examines these visible variations—including the number of arms and faces, disposition of the trunk and distinctive regional configurations—rather than presenting another prescribed set of forms. Some of these variations occur within the well-known 32 forms of Gaṇeśa (covered earlier).";
@@ -2374,7 +2376,7 @@ function loadSampleSlide(slideType) {
       }
     ];
   } else {
-    sampleUrl = "/storage/images/ganesa-variations-in-iconography/slide_2.jpeg";
+    sampleUrl = "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.jpeg";
     badgeText = "Iconograph 001 · Taxonomy Plate";
     rawSample = "1. POSTURAL & COMPOSITIONAL VARIATIONS • ÄsTna — seated • Sthänaka — standing • Nrtta — dancing • Mü$kavähana — mounted/seated upon the mü#ika • With Devi/Devis 2. ANATOMICAL VARIATIONS Bähu-bheda • Dvibhuja • Caturbhuja • Sadbhuja • TriSuQ4a GaQapati, Pune— three-trunked form";
     cleanSample = "1. Postural & Compositional Variations: Āsīna (seated), Sthānaka (standing), Nṛtta (dancing), Mūṣikavāhana (mounted upon mūṣika), With Devi/Devis. 2. Anatomical Variations: Bāhu-bheda (Dvibhuja, Caturbhuja, Ṣaḍbhuja), Triśuṇḍa Gaṇapati, Pune (three-trunked form).";
@@ -2563,21 +2565,21 @@ function renderProposals(proposals) {
   });
 }
 
-window.toggleEditProposal = function(idx) {
+window.toggleEditProposal = function (idx) {
   if (state.ocrResult && state.ocrResult.proposals && state.ocrResult.proposals[idx]) {
     state.ocrResult.proposals[idx].is_editing = true;
     renderProposals(state.ocrResult.proposals);
   }
 };
 
-window.cancelProposalEdit = function(idx) {
+window.cancelProposalEdit = function (idx) {
   if (state.ocrResult && state.ocrResult.proposals && state.ocrResult.proposals[idx]) {
     state.ocrResult.proposals[idx].is_editing = false;
     renderProposals(state.ocrResult.proposals);
   }
 };
 
-window.saveProposalEdit = function(idx) {
+window.saveProposalEdit = function (idx) {
   if (!state.ocrResult || !state.ocrResult.proposals || !state.ocrResult.proposals[idx]) return;
   const canonInput = document.getElementById(`propEditCanon_${idx}`);
   const iastInput = document.getElementById(`propEditIast_${idx}`);
@@ -2599,7 +2601,7 @@ window.saveProposalEdit = function(idx) {
   updatePrecommitImpact(state.ocrResult.proposals);
 };
 
-window.deleteProposal = function(idx) {
+window.deleteProposal = function (idx) {
   if (state.ocrResult && state.ocrResult.proposals) {
     state.ocrResult.proposals.splice(idx, 1);
     renderProposals(state.ocrResult.proposals);
@@ -2607,7 +2609,7 @@ window.deleteProposal = function(idx) {
   }
 };
 
-window.addCustomProposal = function() {
+window.addCustomProposal = function () {
   if (!state.ocrResult) {
     state.ocrResult = { proposals: [] };
   }
@@ -2631,7 +2633,7 @@ window.addCustomProposal = function() {
   updatePrecommitImpact(state.ocrResult.proposals);
 };
 
-window.toggleProposalApproval = function(index, isChecked) {
+window.toggleProposalApproval = function (index, isChecked) {
   if (state.ocrResult && state.ocrResult.proposals && state.ocrResult.proposals[index]) {
     state.ocrResult.proposals[index].approved = isChecked;
     updatePrecommitImpact(state.ocrResult.proposals);
@@ -2802,7 +2804,7 @@ async function handleCuratorApproval() {
       try {
         const parsed = JSON.parse(errText);
         errMsg = parsed.detail || errText;
-      } catch (e) {}
+      } catch (e) { }
       throw new Error(errMsg);
     }
 
@@ -2874,7 +2876,7 @@ function openTablesImpactedModal(audit) {
   modal.classList.add("active");
 }
 
-window.navigateToDataStudioAndInspect = function(tableName) {
+window.navigateToDataStudioAndInspect = function (tableName) {
   closeModal('tablesImpactedModal');
   switchTab('admin_studio');
   switchToTableInspector(tableName || 'study_slides');
@@ -3092,7 +3094,7 @@ function initDataStudioModes() {
   dataStudioModesInitialized = true;
 }
 
-window.switchToTableInspector = function(tableName) {
+window.switchToTableInspector = function (tableName) {
   initDataStudioModes();
   const btnTable = document.getElementById("btnModeTable");
   if (btnTable) btnTable.click();
@@ -3107,7 +3109,7 @@ window.switchToTableInspector = function(tableName) {
   }
 };
 
-window.runKnowledgeLoopSelfTest = async function() {
+window.runKnowledgeLoopSelfTest = async function () {
   const query = document.getElementById("loopTestQuery") ? document.getElementById("loopTestQuery").value.trim() : "";
   const box = document.getElementById("loopTestResultsBox");
   if (!box) return;
@@ -3366,11 +3368,11 @@ async function loadTableRows() {
           <tr>
             <th style="width:110px; text-align:center;">Actions</th>
             ${cols.map(c => {
-              const isPk = c === 'id' || c === 'doc_ref';
-              const isFk = c.endsWith('_id');
-              const icon = isPk ? '🔑 ' : (isFk ? '🔗 ' : '');
-              return `<th>${icon}${c.replace(/_/g, ' ').toUpperCase()}</th>`;
-            }).join("")}
+      const isPk = c === 'id' || c === 'doc_ref';
+      const isFk = c.endsWith('_id');
+      const icon = isPk ? '🔑 ' : (isFk ? '🔗 ' : '');
+      return `<th>${icon}${c.replace(/_/g, ' ').toUpperCase()}</th>`;
+    }).join("")}
           </tr>
         </thead>
         <tbody>
@@ -3387,9 +3389,9 @@ async function loadTableRows() {
                 </div>
               </td>
               ${cols.map(c => {
-                const val = row[c];
-                return renderGridCell(c, val, rIdx);
-              }).join("")}
+      const val = row[c];
+      return renderGridCell(c, val, rIdx);
+    }).join("")}
             </tr>
           `).join("")}
         </tbody>
@@ -3416,8 +3418,8 @@ function renderGridCell(colName, val, rowIndex) {
 
   // Long text / OCR fields / Markdown / Definitions
   if (colName === 'raw_ocr_output' || colName === 'normalized_text' || colName === 'extracted_ocr_text' ||
-      colName === 'cleaned_text' || colName === 'summary_markdown' || colName === 'definition' ||
-      colName === 'scope' || colName === 'caption' || colName === 'extended_notes') {
+    colName === 'cleaned_text' || colName === 'summary_markdown' || colName === 'definition' ||
+    colName === 'scope' || colName === 'caption' || colName === 'extended_notes') {
     const s = String(val);
     const snippet = s.length > 180 ? `${s.substring(0, 180)}…` : s;
     return `
@@ -3474,7 +3476,7 @@ function renderGridCell(colName, val, rowIndex) {
 }
 
 // Cell Inspector Modal logic
-window.openCellInspectModal = function(fieldName, subtitle, rowIndex, colKey) {
+window.openCellInspectModal = function (fieldName, subtitle, rowIndex, colKey) {
   const row = state.tableRows[rowIndex] || {};
   let rawVal = row[colKey];
   if (typeof rawVal === 'object') {
@@ -3482,7 +3484,7 @@ window.openCellInspectModal = function(fieldName, subtitle, rowIndex, colKey) {
   } else if (typeof rawVal === 'string' && (rawVal.startsWith('{') || rawVal.startsWith('['))) {
     try {
       rawVal = JSON.stringify(JSON.parse(rawVal), null, 2);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const modal = document.getElementById("tableCellInspectModal");
@@ -3500,14 +3502,14 @@ window.openCellInspectModal = function(fieldName, subtitle, rowIndex, colKey) {
   window.lastInspectedCellText = rawVal || "";
 };
 
-window.copyCellInspectContent = function() {
+window.copyCellInspectContent = function () {
   if (window.lastInspectedCellText) {
     navigator.clipboard.writeText(window.lastInspectedCellText);
     showToast("Content copied to clipboard!");
   }
 };
 
-window.inspectRow = function(rIdx) {
+window.inspectRow = function (rIdx) {
   const row = state.tableRows[rIdx];
   if (!row) return;
   const jsonStr = JSON.stringify(row, null, 2);
@@ -3517,7 +3519,7 @@ window.inspectRow = function(rIdx) {
   window.lastInspectedCellText = jsonStr;
 };
 
-window.executeAssignRole = async function(email, role) {
+window.executeAssignRole = async function (email, role) {
   const targetEmail = email || (document.getElementById("assignUserEmail") ? document.getElementById("assignUserEmail").value.trim() : "");
   const targetRole = role || (document.getElementById("assignUserRole") ? document.getElementById("assignUserRole").value : "curator");
 
@@ -3582,11 +3584,11 @@ async function loadDictionaryEntries() {
   }
 }
 
-window.searchForDictionaryTerm = function(term) {
+window.searchForDictionaryTerm = function (term) {
   switchTab("search");
   document.getElementById("scholarSearchInput").value = term;
   runScholarSearch();
-  
+
 };
 
 async function loadTaxonomyData() {
@@ -3623,22 +3625,22 @@ function openGPayPaymentModal(study, slide) {
   const modal = document.getElementById("gpayModal");
   document.getElementById("gpayStudyTitle").innerText = study.title;
   document.getElementById("gpaySlideTitle").innerText = slide ? slide.slide_title : "Complete High-Res Carousel";
-  
+
   // Pre-fill user email if authenticated
   if (state.currentUser && state.currentUser.email) {
     const emailInput = document.getElementById("gpayUserEmail");
     if (emailInput) emailInput.value = state.currentUser.email;
   }
-  
+
   modal.classList.add("active");
 }
 
-window.closeModal = function(modalId) {
+window.closeModal = function (modalId) {
   const m = document.getElementById(modalId);
   if (m) m.classList.remove("active");
 };
 
-window.executeGPayPayment = async function() {
+window.executeGPayPayment = async function () {
   const email = document.getElementById("gpayUserEmail").value.trim();
   const txRef = document.getElementById("gpayTxRef").value.trim() || `UPI-TX-${Date.now()}`;
 
@@ -3684,7 +3686,7 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 94,
     confidence_score: 96,
     rank_score: 94.6,
-    cover_image_url: "/storage/images/nataraja-cosmic-dance-iconometry/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/nataraja-cosmic-dance-iconometry/slide_1.png",
     summary_markdown: "An in-depth scholarly treatise on the cosmic dance (Ananda Tandava) of Shiva Nataraja, analyzing the flame prabhavali, dwarf of ignorance (Apasmara), and strictly prescribed Dasatala proportional metrics.",
     requires_subscription: false
   },
@@ -3697,7 +3699,7 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 92,
     confidence_score: 98,
     rank_score: 93.8,
-    cover_image_url: "/storage/images/ganesa-variations-in-iconography/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png",
     summary_markdown: "Explores the iconographic spectrum of Ganesha in South Indian sacred art, contrasting seated (Asina) and standing (Sthanaka) postures, the trunk curvature (Valampuri / Idampuri), and Prabhavali arch geometry.",
     requires_subscription: false
   },
@@ -3710,7 +3712,7 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 89,
     confidence_score: 91,
     rank_score: 89.8,
-    cover_image_url: "/storage/images/uchchhishta-ganapati-tantric-iconography/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/uchchhishta-ganapati-tantric-iconography/slide_1.png",
     summary_markdown: "Analysis of the complex dual-figure tantric composition of Uchchhishta Ganapati seated with his consort, examining subtle mudras and iconometric balance in lost-wax bronzes.",
     requires_subscription: true
   },
@@ -3723,7 +3725,7 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 91,
     confidence_score: 93,
     rank_score: 91.6,
-    cover_image_url: "/storage/images/kaliya-tandava-krishna-iconometry/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/kaliya-tandava-krishna-iconometry/slide_1.png",
     summary_markdown: "Studies the dynamic equilibrium of young Krishna dancing atop the five-hooded serpent Kaliya. Examines foot positioning, hand holding the serpent's tail, and the mudra of benediction.",
     requires_subscription: true
   },
@@ -3736,7 +3738,7 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 93,
     confidence_score: 94,
     rank_score: 93.2,
-    cover_image_url: "/storage/images/krishna-venugopala-tribhanga-posture/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/krishna-venugopala-tribhanga-posture/slide_1.png",
     summary_markdown: "Detailed geometric deconstruction of the Tribhanga (triple-bend) posture in Venugopala bronzes. Analyzes the angle of the head, hips, and crossed feet relative to the vertical plumb line (Brahmasutra).",
     requires_subscription: false
   },
@@ -3749,13 +3751,13 @@ const FMM_STUDY_CATALOG = {
     affinity_score: 95,
     confidence_score: 97,
     rank_score: 95.6,
-    cover_image_url: "/storage/images/radha-krishna-composite-proportions/slide_1.png",
+    cover_image_url: "https://storage.googleapis.com/fmm-iconography-media/images/radha-krishna-composite-proportions/slide_1.png",
     summary_markdown: "An investigation of dual-figure iconometry in large-scale Panchaloha castings, contrasting the 10-Tala proportions of Krishna with the 9-Tala grace of Radha under a flowering Kadamba motif.",
     requires_subscription: true
   }
 };
 
-window.openStudyModal = function(studyId) {
+window.openStudyModal = function (studyId) {
   console.log("Opening 3D study modal for:", studyId);
   const study = (state.searchResults && state.searchResults.find(s => s.study_id === studyId)) || FMM_STUDY_CATALOG[studyId];
   if (!study) {
@@ -3827,7 +3829,7 @@ window.openStudyModal = function(studyId) {
   modal.classList.add("active");
 };
 
-window.openSacredGeometryModal = function() {
+window.openSacredGeometryModal = function () {
   const modal = document.getElementById("sacredGeometryModal");
   if (modal) modal.classList.add("active");
 };
@@ -3836,7 +3838,7 @@ window.openSacredGeometryModal = function() {
 // SUBSCRIPTION GATE: Premium Content Access Controller
 // ============================================================================
 
-window.openSubscriptionGate = function(study) {
+window.openSubscriptionGate = function (study) {
   const modal = document.getElementById("subscriptionGateModal");
   if (!modal) return;
 
@@ -3875,35 +3877,35 @@ const HERO_SLIDES = [
     badge: "Public Study · Plate 1 of 4",
     title: "Ganesha with Arch & Asina Mudra",
     sub: "Navatala Proportion · Lost-Wax Panchaloha Bronze",
-    img: "/storage/images/ganesa-variations-in-iconography/slide_1.png",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png",
     study_id: "s_ganesa_001"
   },
   {
     badge: "Public Study · Plate 2 of 4",
     title: "Sthanaka Ganesha on Padmasana",
     sub: "Standing Equilibrium & Brahmasutra Plumb-Line Alignment",
-    img: "/storage/images/ganesa-variations-in-iconography/slide_2.png",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.png",
     study_id: "s_ganesa_001"
   },
   {
     badge: "Public Study · Plate 3 of 4",
     title: "Valampuri & Idampuri Trunk Variations",
     sub: "Agamic Canonical Differentiations in Panchaloha Casting",
-    img: "/storage/images/ganesa-variations-in-iconography/slide_3.png",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_3.png",
     study_id: "s_ganesa_001"
   },
   {
     badge: "Masterpiece Study · Featured Plate",
     title: "Nataraja: Cosmic Dance (Ananda Tandava)",
     sub: "Dasatala Proportion · Prabhavali Flaming Aureole",
-    img: "/storage/images/nataraja-cosmic-dance-iconometry/slide_1.png",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/nataraja-cosmic-dance-iconometry/slide_1.png",
     study_id: "s_nataraja_002"
   },
   {
     badge: "Masterpiece Study · Featured Plate",
     title: "Krishna Venugopala: Tribhanga Posture",
     sub: "Triple-Bending Harmonic Symmetry and Bamboo Flute",
-    img: "/storage/images/krishna-venugopala-tribhanga-posture/slide_1.png",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/krishna-venugopala-tribhanga-posture/slide_1.png",
     study_id: "s_venugopala_005"
   }
 ];
@@ -3967,15 +3969,15 @@ function renderHeroSlide(idx) {
   if (subEl) subEl.textContent = slide.sub;
 }
 
-window.prevHeroSlide = function() {
+window.prevHeroSlide = function () {
   renderHeroSlide(currentHeroSlideIndex - 1);
 };
 
-window.nextHeroSlide = function() {
+window.nextHeroSlide = function () {
   renderHeroSlide(currentHeroSlideIndex + 1);
 };
 
-window.handleHeroSlideClick = function() {
+window.handleHeroSlideClick = function () {
   const slide = HERO_SLIDES[currentHeroSlideIndex];
   if (slide) {
     if (slide.study_id) {
@@ -4042,7 +4044,7 @@ function renderCollectionsGrid(filterTheme) {
   filtered.forEach(item => {
     const card = document.createElement("div");
     card.className = "collection-card";
-    
+
     const isPublic = item.access_level === "public" || item.is_public;
     const canAccess = item.can_access;
 
@@ -4051,10 +4053,10 @@ function renderCollectionsGrid(filterTheme) {
         <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row">
           <span class="col-theme-badge">${sanitizeHTML(item.theme_tag || 'Iconography')}</span>
-          ${isPublic 
-            ? '<span class="col-access-badge public">✓ Public Study</span>'
-            : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
-          }
+          ${isPublic
+        ? '<span class="col-access-badge public">✓ Public Study</span>'
+        : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
+      }
         </div>
       </div>
       <div class="col-card-body">
@@ -4098,7 +4100,7 @@ function renderCollectionsGrid(filterTheme) {
   });
 }
 
-window.filterCollections = function(theme) {
+window.filterCollections = function (theme) {
   activeCollectionFilter = theme;
   document.querySelectorAll(".col-filter-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.filter === theme);
@@ -4107,13 +4109,13 @@ window.filterCollections = function(theme) {
 };
 
 // ============================================================================
-// STUDY NOTES MODAL & OCR CORPUS CONTROLLER
+// STUDY NOTES MODAL & sCORPUS CONTROLLER
 // ============================================================================
 let activeStudyNotesId = null;
 let activeStudySeriesId = null;
 let activeStudySeriesName = "";
 
-window.openStudyNotesModal = async function(studyId) {
+window.openStudyNotesModal = async function (studyId) {
   activeStudyNotesId = studyId;
   const modal = document.getElementById("studyNotesModal");
   if (!modal) return;
@@ -4125,14 +4127,14 @@ window.openStudyNotesModal = async function(studyId) {
 
   if (titleEl) titleEl.textContent = "Loading Study Notes...";
   if (abstractEl) abstractEl.textContent = "Fetching curatorial abstract...";
-  if (ocrCorpusEl) ocrCorpusEl.textContent = "Extracting Sanskrit IAST epigraphy & OCR corpus...";
+  if (ocrCorpusEl) ocrCorpusEl.textContent = "Extracting Sanskrit IAST epigraphy & corpus...";
   if (taxonomyGrid) taxonomyGrid.innerHTML = "";
 
   modal.classList.add("active");
 
   try {
     let study = (state.searchResults && state.searchResults.find(s => (s.study_id === studyId || s.id === studyId))) || (window.FMM_STUDY_CATALOG && window.FMM_STUDY_CATALOG[studyId]);
-    
+
     // Always fetch freshest curated study detail from backend
     try {
       const res = await fetch(`${API_BASE}/api/studies/${studyId}`);
@@ -4153,7 +4155,7 @@ window.openStudyNotesModal = async function(studyId) {
       return;
     }
 
-    if (titleEl) titleEl.textContent = `${study.title} · Notes & OCR Corpus`;
+    if (titleEl) titleEl.textContent = `${study.title} · Notes & Corpus`;
     if (abstractEl) abstractEl.textContent = study.summary_markdown || study.summary || study.subtitle || "Canonical study on South Indian Panchaloha sacred bronze iconography.";
 
     // Enable "Full Series PDF" when this study belongs to a series
@@ -4162,7 +4164,7 @@ window.openStudyNotesModal = async function(studyId) {
     const seriesBtn = document.getElementById("studyNotesSeriesBtn");
     if (seriesBtn) seriesBtn.style.display = activeStudySeriesId ? "inline-flex" : "none";
 
-    // Assemble full curated approved OCR Corpus from all slides
+    // Assemble full curated approved Corpus from all slides
     let corpusText = "";
     if (study.slides && study.slides.length > 0) {
       corpusText = study.slides.map(sl => {
@@ -4211,7 +4213,7 @@ window.openStudyNotesModal = async function(studyId) {
   }
 };
 
-window.copyOcrCorpusText = function() {
+window.copyOcrCorpusText = function () {
   const ocrEl = document.getElementById("studyNotesOcrCorpus");
   if (!ocrEl) return;
   const text = ocrEl.textContent || "";
@@ -4219,20 +4221,20 @@ window.copyOcrCorpusText = function() {
     if (typeof showToast === "function") {
       showToast("OCR Epigraphy Corpus copied to clipboard!");
     } else {
-      alert("OCR Corpus copied to clipboard!");
+      alert("Corpus copied to clipboard!");
     }
   }).catch(err => {
     console.error("Copy failed:", err);
   });
 };
 
-window.handleStudyNotesPdfDownload = function() {
+window.handleStudyNotesPdfDownload = function () {
   if (activeStudyNotesId) {
     downloadStudyPdf(activeStudyNotesId);
   }
 };
 
-window.handleStudyNotesSeriesDownload = function() {
+window.handleStudyNotesSeriesDownload = function () {
   if (activeStudySeriesId) {
     downloadSeriesPdf(activeStudySeriesId, activeStudySeriesName);
   } else {
@@ -4243,7 +4245,7 @@ window.handleStudyNotesSeriesDownload = function() {
 // ============================================================================
 // PDF GENERATION & DOWNLOAD CONTROLLER (Default Action & Trial Limit Enforcement)
 // ============================================================================
-window.downloadStudyPdf = async function(studyId) {
+window.downloadStudyPdf = async function (studyId) {
   if (!studyId) {
     alert("Please select a study to download.");
     return;
@@ -4255,11 +4257,11 @@ window.downloadStudyPdf = async function(studyId) {
 
   try {
     const res = await fetch(`${API_BASE}/api/studies/${studyId}/pdf`);
-    
+
     if (res.status === 403) {
       const errData = await res.json().catch(() => ({}));
       const msg = errData.detail || "Free trial download limit reached. Upgrade to Student (₹350/mo) or Scholar (₹750/mo) for unlimited downloads.";
-      
+
       // Open Subscription Gate or Alert
       alert(`Download Limit Notice:\n\n${msg}`);
       switchTab("member");
@@ -4290,7 +4292,7 @@ window.downloadStudyPdf = async function(studyId) {
   }
 };
 
-window.downloadSeriesPdf = async function(seriesId, seriesName) {
+window.downloadSeriesPdf = async function (seriesId, seriesName) {
   if (!seriesId) {
     alert("Please select a series to download.");
     return;
@@ -4339,7 +4341,7 @@ window.downloadSeriesPdf = async function(seriesId, seriesName) {
 // ============================================================================
 // STUDENT ONBOARDING & CURATOR APPROVAL QUEUE
 // ============================================================================
-window.openStudentApplyModal = function() {
+window.openStudentApplyModal = function () {
   if (!state.currentUser) {
     alert("Please sign in or start your session before submitting student verification proof.");
     openAuthModal();
@@ -4349,7 +4351,7 @@ window.openStudentApplyModal = function() {
   if (modal) modal.classList.add("active");
 };
 
-window.handleStudentApplySubmit = async function(event) {
+window.handleStudentApplySubmit = async function (event) {
   if (event) event.preventDefault();
 
   const instInput = document.getElementById("studentInstitutionInput");
@@ -4371,6 +4373,7 @@ window.handleStudentApplySubmit = async function(event) {
 
   const formData = new FormData();
   formData.append("institution_name", institution);
+  formData.append("proof_file", file);
   formData.append("id_proof_file", file);
 
   try {
@@ -4379,7 +4382,17 @@ window.handleStudentApplySubmit = async function(event) {
       body: formData
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Submission failed");
+    if (!res.ok) {
+      let errMsg = "Submission failed";
+      if (typeof data.detail === "string") {
+        errMsg = data.detail;
+      } else if (Array.isArray(data.detail)) {
+        errMsg = data.detail.map(d => d.msg || JSON.stringify(d)).join(", ");
+      } else if (data.detail && typeof data.detail === "object") {
+        errMsg = JSON.stringify(data.detail);
+      }
+      throw new Error(errMsg);
+    }
 
     closeModal("studentApplyModal");
     alert(`Application Submitted Successfully!\n\n${data.message}\nSub ID: ${data.subscription_id}\nStatus: Pending Curator Review\n\nYou will be notified upon verification.`);
@@ -4399,7 +4412,7 @@ window.handleStudentApplySubmit = async function(event) {
   }
 };
 
-window.loadStudentApplications = async function() {
+window.loadStudentApplications = async function () {
   const container = document.getElementById("studentQueueContainer");
   if (!container) return;
 
@@ -4479,7 +4492,7 @@ window.loadStudentApplications = async function() {
   }
 };
 
-window.reviewStudentApplication = async function(subId, action) {
+window.reviewStudentApplication = async function (subId, action) {
   if (!confirm(`Are you sure you want to ${action.toUpperCase()} this student application?`)) return;
 
   try {
@@ -4511,12 +4524,12 @@ let exhibition3DInstance = null;
 let current3DHeroMode = "knot";
 
 const FMM_3D_SLIDES = [
-  { id: "s_ganesa_001", title: "Ganesa with Arch", img: "/storage/images/ganesa-variations-in-iconography/slide_1.png" },
-  { id: "s_nataraja_002", title: "Nataraja 18-Inch Masterpiece", img: "/storage/images/nataraja-cosmic-dance-iconometry/slide_1.png" },
-  { id: "s_uchchhishta_003", title: "Uchchhishta Ganapati", img: "/storage/images/uchchhishta-ganapati-tantric-iconography/slide_1.png" },
-  { id: "s_kaliya_004", title: "Kaliya Tandava Krishna", img: "/storage/images/kaliya-tandava-krishna-iconometry/slide_1.png" },
-  { id: "s_venugopala_005", title: "Krishna Venugopala", img: "/storage/images/krishna-venugopala-tribhanga-posture/slide_1.png" },
-  { id: "s_radhakrishna_006", title: "Radha-Krishna 25-Inch", img: "/storage/images/radha-krishna-composite-proportions/slide_1.png" }
+  { id: "s_ganesa_001", title: "Ganesa with Arch", img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png" },
+  { id: "s_nataraja_002", title: "Nataraja 18-Inch Masterpiece", img: "https://storage.googleapis.com/fmm-iconography-media/images/nataraja-cosmic-dance-iconometry/slide_1.png" },
+  { id: "s_uchchhishta_003", title: "Uchchhishta Ganapati", img: "https://storage.googleapis.com/fmm-iconography-media/images/uchchhishta-ganapati-tantric-iconography/slide_1.png" },
+  { id: "s_kaliya_004", title: "Kaliya Tandava Krishna", img: "https://storage.googleapis.com/fmm-iconography-media/images/kaliya-tandava-krishna-iconometry/slide_1.png" },
+  { id: "s_venugopala_005", title: "Krishna Venugopala", img: "https://storage.googleapis.com/fmm-iconography-media/images/krishna-venugopala-tribhanga-posture/slide_1.png" },
+  { id: "s_radhakrishna_006", title: "Radha-Krishna 25-Inch", img: "https://storage.googleapis.com/fmm-iconography-media/images/radha-krishna-composite-proportions/slide_1.png" }
 ];
 
 function initArchive3D() {
@@ -4824,18 +4837,18 @@ function initExhibition3D() {
         } else {
           // Fallback slides
           gallery.loadSlides([
-            { slide_title: "Ganesa Plate 1", image_url: "/storage/images/ganesa-variations-in-iconography/slide_1.png", study_id: "s1111111-0000-0000-0000-000000000001" },
-            { slide_title: "Ganesa Plate 2", image_url: "/storage/images/ganesa-variations-in-iconography/slide_2.png", study_id: "s1111111-0000-0000-0000-000000000001" },
-            { slide_title: "Ganesa Plate 3", image_url: "/storage/images/ganesa-variations-in-iconography/slide_3.png", study_id: "s1111111-0000-0000-0000-000000000001" },
-            { slide_title: "Ganesa Plate 4", image_url: "/storage/images/ganesa-variations-in-iconography/slide_4.png", study_id: "s1111111-0000-0000-0000-000000000001" }
+            { slide_title: "Ganesa Plate 1", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png", study_id: "s1111111-0000-0000-0000-000000000001" },
+            { slide_title: "Ganesa Plate 2", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.png", study_id: "s1111111-0000-0000-0000-000000000001" },
+            { slide_title: "Ganesa Plate 3", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_3.png", study_id: "s1111111-0000-0000-0000-000000000001" },
+            { slide_title: "Ganesa Plate 4", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_4.png", study_id: "s1111111-0000-0000-0000-000000000001" }
           ]);
         }
       })
       .catch(err => {
         console.warn("Using fallback slides for 3D gallery:", err);
         gallery.loadSlides([
-          { slide_title: "Ganesa Plate 1", image_url: "/storage/images/ganesa-variations-in-iconography/slide_1.png", study_id: "s1111111-0000-0000-0000-000000000001" },
-          { slide_title: "Ganesa Plate 2", image_url: "/storage/images/ganesa-variations-in-iconography/slide_2.png", study_id: "s1111111-0000-0000-0000-000000000001" }
+          { slide_title: "Ganesa Plate 1", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png", study_id: "s1111111-0000-0000-0000-000000000001" },
+          { slide_title: "Ganesa Plate 2", image_url: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.png", study_id: "s1111111-0000-0000-0000-000000000001" }
         ]);
       });
 
@@ -5016,7 +5029,7 @@ function initExhibition3D() {
   };
 }
 
-window.toggleHero3DMode = function(mode) {
+window.toggleHero3DMode = function (mode) {
   if (archive3DInstance) archive3DInstance.setMode(mode);
   document.querySelectorAll(".mode-toggle-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.mode === mode);
@@ -5036,7 +5049,7 @@ window.toggleHero3DMode = function(mode) {
 // ============================================================================
 
 const CRUD_CONFIG = {
-    param_config: {
+  param_config: {
     title: "T_SYST_PARAM_CONFIG — Application Configuration",
     layer: "syst",
     pk: "id",
@@ -5339,7 +5352,7 @@ async function fetchFkOptions(fieldName) {
 }
 
 // Medallion Layer Filter for CRUD suite
-window.filterCrudByLayer = function(layer, btn) {
+window.filterCrudByLayer = function (layer, btn) {
   state.crudCurrentLayer = layer;
   document.querySelectorAll(".crud-layer-btn").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
@@ -5367,7 +5380,7 @@ window.filterCrudByLayer = function(layer, btn) {
 
 function initCrudStudio() {
   if (crudStudioInitialized) return;
-  
+
   const tabs = document.getElementById("crudEntityTabs");
   if (tabs) {
     tabs.querySelectorAll(".crud-tab-btn").forEach(btn => {
@@ -5449,7 +5462,7 @@ async function loadCrudData() {
     if (addBtn) addBtn.style.display = "none";
     if (paginationBar) paginationBar.style.display = "none";
     container.innerHTML = `<div style="padding:20px; text-align:center; color:var(--muted);"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:20px;height:20px;" alt="" /> Querying audit trail logs...</div>`;
-    
+
     try {
       const res = await fetch(`${API_BASE}/api/crud/audit/logs?limit=50`);
       const data = await res.json();
@@ -5566,21 +5579,21 @@ async function loadCrudData() {
                 </div>
               </td>
               ${cols.map(c => {
-                const val = row[c];
-                if (c === 'created_at' || c === 'updated_at' || c === 'timestamp') {
-                  return `<td style="font-size:11px; color:var(--muted); white-space:nowrap;">${val ? new Date(val).toLocaleDateString() : '-'}</td>`;
-                }
-                if (c === 'updated_by' || c === 'created_by') {
-                  return `<td style="font-size:11.5px; color:var(--accent);">${val || 'curator'}</td>`;
-                }
-                if (c === pkField) {
-                  return `<td><code style="font-weight:700; color:#1d4ed8;">${val}</code></td>`;
-                }
-                if (typeof val === 'string' && val.length > 55) {
-                  return `<td title="${val.replace(/"/g, '&quot;')}">${val.substring(0, 55)}…</td>`;
-                }
-                return `<td>${val !== null && val !== undefined ? val : '<span style="color:#bbb;font-style:italic;">NULL</span>'}</td>`;
-              }).join("")}
+      const val = row[c];
+      if (c === 'created_at' || c === 'updated_at' || c === 'timestamp') {
+        return `<td style="font-size:11px; color:var(--muted); white-space:nowrap;">${val ? new Date(val).toLocaleDateString() : '-'}</td>`;
+      }
+      if (c === 'updated_by' || c === 'created_by') {
+        return `<td style="font-size:11.5px; color:var(--accent);">${val || 'curator'}</td>`;
+      }
+      if (c === pkField) {
+        return `<td><code style="font-weight:700; color:#1d4ed8;">${val}</code></td>`;
+      }
+      if (typeof val === 'string' && val.length > 55) {
+        return `<td title="${val.replace(/"/g, '&quot;')}">${val.substring(0, 55)}…</td>`;
+      }
+      return `<td>${val !== null && val !== undefined ? val : '<span style="color:#bbb;font-style:italic;">NULL</span>'}</td>`;
+    }).join("")}
             </tr>
           `).join("")}
         </tbody>
@@ -5771,7 +5784,7 @@ function openAuditDiffModal(logIdx) {
 
 // ── MEDALLION ARCHITECTURE — ER Diagram & Safe Cascade Deletion ─────────────
 
-window.filterErDiagram = function(layer, btn) {
+window.filterErDiagram = function (layer, btn) {
   document.querySelectorAll(".er-filter-btn").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
 
@@ -5784,7 +5797,7 @@ window.filterErDiagram = function(layer, btn) {
   });
 };
 
-window.openCrudForTable = function(entityKey) {
+window.openCrudForTable = function (entityKey) {
   // Direct entity keys for all 20 tables
   const tableToEntity = {
     param_config: "param_config",
@@ -5876,7 +5889,7 @@ function renderCascadeTree(impact) {
   return html;
 }
 
-window.confirmCrudDelete = function(recordId, recordTitle) {
+window.confirmCrudDelete = function (recordId, recordTitle) {
   const modal = document.getElementById("crudCascadeModal");
   if (!modal) {
     const oldModal = document.getElementById("crudDeleteModal");
@@ -5990,18 +6003,18 @@ async function initiateRazorpayPayment(tier = "scholar") {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tier })
     });
-    
+
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       throw new Error(err.detail || "Failed to create order");
     }
-    
+
     const orderData = await response.json();
-    
+
     // 2. Initialize Razorpay Checkout
     const options = {
-      key: orderData.key_id, 
-      amount: orderData.amount, 
+      key: orderData.key_id,
+      amount: orderData.amount,
       currency: orderData.currency,
       name: "Five Metal Masonry",
       description: `${tierLabel} Membership Upgrade`,
@@ -6022,17 +6035,17 @@ async function initiateRazorpayPayment(tier = "scholar") {
               tier: tier
             })
           });
-          
+
           if (!verifyRes.ok) {
             throw new Error("Payment verification failed");
           }
-          
+
           alert(`Payment Successful! Welcome to ${tierLabel} membership.`);
           closeModal("subscriptionGateModal");
           // Refresh user session state
           await checkSession();
           window.location.reload();
-          
+
         } catch (verifyErr) {
           console.error("Verification error:", verifyErr);
           alert("Payment was successful but verification failed. Please contact support.");
@@ -6046,14 +6059,14 @@ async function initiateRazorpayPayment(tier = "scholar") {
         color: "#B58B4B"
       }
     };
-    
+
     const rzp = new window.Razorpay(options);
-    rzp.on('payment.failed', function (response){
+    rzp.on('payment.failed', function (response) {
       console.error("Payment Failed", response.error);
       alert("Payment Failed: " + response.error.description);
     });
     rzp.open();
-    
+
   } catch (error) {
     console.error("Payment initiation error:", error);
     alert("Could not start payment process: " + error.message);

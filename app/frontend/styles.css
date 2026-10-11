@@ -952,18 +952,21 @@ select.form-input {
   flex-direction: column;
   gap: 16px;
 }
+
 .ocr-workbench-wrap {
   background: var(--paper-card);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 18px;
 }
+
 .ocr-workbench {
   display: grid;
   grid-template-columns: 320px 1fr;
   gap: 20px;
   align-items: start;
 }
+
 .ocr-study-rail {
   display: flex;
   flex-direction: column;
@@ -972,17 +975,20 @@ select.form-input {
   overflow-y: auto;
   padding-right: 4px;
 }
+
 .ocr-study-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--paper-sunken);
   overflow: hidden;
 }
+
 .ocr-study-card-head {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--paper-card);
 }
+
 .ocr-plate-row {
   display: flex;
   align-items: center;
@@ -992,21 +998,32 @@ select.form-input {
   border-top: 1px solid var(--line);
   transition: background 0.15s;
 }
-.ocr-plate-row:hover { background: var(--paper-card); }
+
+.ocr-plate-row:hover {
+  background: var(--paper-card);
+}
+
 .ocr-plate-row.selected {
   background: rgba(181, 139, 75, 0.14);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
 .ocr-plate-row-thumb {
-  width: 40px; height: 40px; flex: 0 0 40px;
-  object-fit: cover; border-radius: 4px; border: 1px solid var(--line);
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--line);
 }
+
 .ocr-detail-pane {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--paper-card);
   padding: 16px;
 }
+
 .ocr-detail-head {
   display: flex;
   justify-content: space-between;
@@ -1015,39 +1032,63 @@ select.form-input {
   gap: 10px;
   flex-wrap: wrap;
 }
+
 .ocr-pub-toggle {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 700; color: var(--ink);
-  cursor: pointer; user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
 }
+
 .ocr-tabbar {
   display: flex;
   gap: 4px;
   margin-top: 14px;
   border-bottom: 2px solid var(--line);
 }
+
 .ocr-tab {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 14px;
-  font-size: 12px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--muted);
   background: transparent;
-  border: none; border-bottom: 2px solid transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
   margin-bottom: -2px;
   cursor: pointer;
 }
-.ocr-tab:hover { color: var(--ink); }
+
+.ocr-tab:hover {
+  color: var(--ink);
+}
+
 .ocr-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
+
 .ocr-tab-sub {
-  font-size: 10px; font-weight: 600;
-  text-transform: none; letter-spacing: 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--muted);
 }
-.ocr-tabpanel { padding-top: 14px; }
+
+.ocr-tabpanel {
+  padding-top: 14px;
+}
+
 .ocr-approve-bar {
   position: sticky;
   bottom: 0;
@@ -1059,6 +1100,7 @@ select.form-input {
   flex-direction: column;
   gap: 10px;
 }
+
 /* Processing modal progress bar */
 .ocr-proc-track {
   height: 10px;
@@ -1067,15 +1109,22 @@ select.form-input {
   border: 1px solid var(--line);
   overflow: hidden;
 }
+
 .ocr-proc-fill {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
   transition: width 0.25s ease;
 }
+
 @media (max-width: 1024px) {
-  .ocr-workbench { grid-template-columns: 1fr; }
-  .ocr-study-rail { max-height: 300px; }
+  .ocr-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .ocr-study-rail {
+    max-height: 300px;
+  }
 }
 
 .upload-card-box {
@@ -3025,7 +3074,7 @@ select,
 }
 
 /* ==========================================================================
-   STUDENT VERIFICATION & OCR CORPUS STYLES
+   STUDENT VERIFICATION & CORPUS STYLES
    ========================================================================== */
 .verification-badge {
   display: inline-flex;
@@ -3065,10 +3114,11 @@ select,
 .download-study-pdf-btn:hover {
   background: var(--accent-hover) !important;
 }
-  display: grid;
-  grid-template-columns: 340px 1fr;
-  gap: 28px;
-  overflow-y: auto;
+
+display: grid;
+grid-template-columns: 340px 1fr;
+gap: 28px;
+overflow-y: auto;
 }
 
 .study-modal-visual {

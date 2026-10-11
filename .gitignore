@@ -50,3 +50,7 @@ app/backend/fmm_medallion.duckdb
 
 .git_hf_backup/
 *.git_hf_backup
+
+# Local image storage (now in GCS)
+app/backend/storage/images/
+app/backend/storage/student_proofs/

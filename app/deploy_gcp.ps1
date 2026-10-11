@@ -99,8 +99,37 @@ Write-Host "      - Region: $Region" -ForegroundColor Gray
 Write-Host "      - Memory: 512Mi (Scale-to-zero for $0.00 idle cost)" -ForegroundColor Gray
 Write-Host "      - Embedded DuckDB database initialized inside container" -ForegroundColor Gray
 
-# Pass GEMINI_API_KEY if available in local environment
-$runtimeEnvVars = "HOST=0.0.0.0"
+# Load environment variables from .env if present
+$envFile = Join-Path $PSScriptRoot ".env"
+$dbUrl = ""
+$supabaseUrl = ""
+$supabaseAnon = ""
+if (Test-Path $envFile) {
+    Get-Content $envFile | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#")) {
+            $parts = $line.Split("=", 2)
+            if ($parts.Length -eq 2) {
+                $k = $parts[0].Trim()
+                $v = $parts[1].Trim()
+                if ($k -eq "DATABASE_URL") { $dbUrl = $v }
+                if ($k -eq "SUPABASE_URL") { $supabaseUrl = $v }
+                if ($k -eq "SUPABASE_ANON_KEY") { $supabaseAnon = $v }
+            }
+        }
+    }
+}
+
+$runtimeEnvVars = "HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-media"
+if ($dbUrl) {
+    $runtimeEnvVars += ",DATABASE_URL=$dbUrl"
+}
+if ($supabaseUrl) {
+    $runtimeEnvVars += ",SUPABASE_URL=$supabaseUrl"
+}
+if ($supabaseAnon) {
+    $runtimeEnvVars += ",SUPABASE_ANON_KEY=$supabaseAnon"
+}
 if (-not [string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
     $runtimeEnvVars += ",GEMINI_API_KEY=$($env:GEMINI_API_KEY)"
 }
