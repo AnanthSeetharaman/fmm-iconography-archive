@@ -169,15 +169,23 @@ def extract_study_header(raw_text: Optional[str], cleaned_text: Optional[str]) -
     falls back to the first few words of the cleaned text (whitespace-collapsed).
     """
     candidate = ""
+    # Header blacklist of site/brand/metadata banners that are NOT study or plate titles
+    BANNER_SKIP = ("five metal masonry", "fivemetalmasonry.com", "iconography", "shilpa shastra")
+
     if raw_text:
         lines = [ln.strip() for ln in re.split(r"[\r\n]+", raw_text) if ln.strip()]
         for ln in lines:
+            clean_l = ln.lower().strip()
+            # Skip if line is just the brand watermark/banner
+            if any(clean_l == b or clean_l.startswith(b) for b in BANNER_SKIP):
+                continue
             # Skip pure page/plate markers and lines with too few letters
             if len(re.sub(r"[^A-Za-z]", "", ln)) >= 3:
                 candidate = ln
                 break
     if not candidate and cleaned_text:
-        candidate = " ".join(cleaned_text.split()[:8])
+        words = [w for w in cleaned_text.split() if w.lower() not in ("five", "metal", "masonry", "fivemetalmasonry.com")]
+        candidate = " ".join(words[:8])
 
     # Strip leading plate/page/figure markers and trailing page numbers
     candidate = re.sub(r"^(plate|pl\.?|page|p\.?|fig\.?|figure|no\.?)\s*\d+[:.\-)]?\s*", "", candidate, flags=re.I)
