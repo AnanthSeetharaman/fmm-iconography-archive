@@ -82,6 +82,7 @@ def get_db():
     if DATABASE_URL:
         try:
             raw_conn = psycopg2.connect(DATABASE_URL)
+            raw_conn.autocommit = True
             return PostgresWrapper(raw_conn)
         except Exception as e:
             print(f"[Database Warning] Supabase connection failed ({e}). Falling back to DuckDB.")
@@ -625,7 +626,13 @@ def ensure_phase2_tables(conn):
         ("verification_status", "VARCHAR DEFAULT 'approved'"),
         ("institution_name", "VARCHAR"),
         ("verified_by", "VARCHAR"),
-        ("verified_at", "TIMESTAMP")
+        ("verified_at", "TIMESTAMP"),
+        ("id_card_hash", "VARCHAR"),
+        ("llm_extracted_name", "VARCHAR"),
+        ("llm_extracted_institution", "VARCHAR"),
+        ("llm_extracted_id_number", "VARCHAR"),
+        ("llm_verification_status", "VARCHAR DEFAULT 'pending'"),
+        ("llm_verification_notes", "TEXT")
     ]:
         try:
             conn.execute(f"ALTER TABLE user_subscriptions ADD COLUMN {col_def[0]} {col_def[1]};")

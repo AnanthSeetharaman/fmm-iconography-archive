@@ -4455,8 +4455,13 @@ window.loadStudentApplications = async function () {
               <td style="padding:12px 8px;">
                 <strong>${sanitizeHTML(a.full_name || 'Student')}</strong><br/>
                 <span style="font-size:11.5px; color:var(--muted);">${sanitizeHTML(a.email || '')}</span>
+                ${a.llm_name ? `<br/><span style="font-size:11px; color:#2563eb; font-weight:600;">🤖 Card Name: ${sanitizeHTML(a.llm_name)}</span>` : ''}
               </td>
-              <td style="padding:12px 8px;">${sanitizeHTML(a.institution_name || 'N/A')}</td>
+              <td style="padding:12px 8px;">
+                <strong>${sanitizeHTML(a.institution_name || 'N/A')}</strong>
+                ${a.llm_id_number ? `<br/><span style="font-size:11px; color:var(--muted);">ID No: ${sanitizeHTML(a.llm_id_number)}</span>` : ''}
+                ${a.llm_notes ? `<br/><span style="font-size:10.5px; color:var(--ink-soft); font-style:italic;">${sanitizeHTML(a.llm_notes)}</span>` : ''}
+              </td>
               <td style="padding:12px 8px;">
                 ${a.id_proof_url ? `
                   <a href="${formatImageUrl(a.id_proof_url)}" target="_blank" class="sample-btn" style="padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px;">
@@ -4468,17 +4473,18 @@ window.loadStudentApplications = async function () {
                 <span class="badge" style="background:${a.verification_status === 'approved' ? 'rgba(34,197,94,0.15)' : 'rgba(234,179,8,0.15)'}; color:${a.verification_status === 'approved' ? '#15803d' : '#a16207'}; font-size:11px; font-weight:700;">
                   ${sanitizeHTML(a.verification_status || 'pending')}
                 </span>
+                ${a.llm_status ? `<div style="font-size:10px; color:#16a34a; font-weight:600; margin-top:2px;">✓ ${sanitizeHTML(a.llm_status)}</div>` : ''}
               </td>
               <td style="padding:12px 8px; text-align:right;">
                 ${a.verification_status === 'pending' || a.verification_status === 'submitted' ? `
-                  <button class="btn-primary" onclick="reviewStudentApplication('${a.subscription_id}', 'approve')" style="padding:5px 12px; font-size:11.5px; margin-right:4px;">
+                  <button class="btn-primary" onclick="reviewStudentApplication('${a.id}', 'approve')" style="padding:5px 12px; font-size:11.5px; margin-right:4px;">
                     ✓ Approve (&#8377;350)
                   </button>
-                  <button class="btn-secondary" onclick="reviewStudentApplication('${a.subscription_id}', 'reject')" style="padding:5px 10px; font-size:11.5px; color:var(--danger); border-color:var(--danger);">
+                  <button class="btn-secondary" onclick="reviewStudentApplication('${a.id}', 'reject')" style="padding:5px 10px; font-size:11.5px; color:var(--danger); border-color:var(--danger);">
                     Reject
                   </button>
                 ` : `
-                  <span style="font-size:11.5px; color:var(--muted);">Processed (${a.verified_by || 'curator'})</span>
+                  <span style="font-size:11.5px; color:var(--muted);">Processed (${sanitizeHTML(a.verified_by || 'curator')})</span>
                 `}
               </td>
             </tr>

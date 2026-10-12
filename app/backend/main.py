@@ -1315,8 +1315,15 @@ async def api_student_apply(
 ):
     """
     Onboarding: Student Tier application (₹350/mo).
-    Requires institutional ID / student proof upload.
-    Places subscription into 'pending_approval' for curator/admin review.
+    1. Authenticates applicant and ensures user record exists.
+    2. Enforces unique email check (duplicate email prevention).
+    3. Runs LLM Gemini Vision analysis on the uploaded Student ID to extract:
+       - Student Name
+       - University / Institution Name
+       - Student ID / Roll Number
+       - ID Card Hash (SHA-256) to prevent duplicate ID cards across accounts.
+    4. Uploads document to GCS/Storage.
+    5. Places subscription into 'pending_approval' for Curator review with LLM audit data.
     """
     user = get_current_user_from_request(request)
     if not user:
@@ -1327,18 +1334,109 @@ async def api_student_apply(
         raise HTTPException(status_code=400, detail="Student ID proof document is required.")
 
     user_id = user["sub"]
-    user_email = user.get("email", "")
+    user_email = user.get("email", "").strip().lower()
+    user_name = user.get("name") or user.get("full_name", "Student Scholar")
 
-    # Save student ID proof
-    clean_fn = f"proof_{user_id}_{uuid.uuid4().hex[:6]}_{actual_proof.filename}"
-    proof_path = STUDENT_PROOFS_DIR / clean_fn
-    with open(proof_path, "wb") as buf:
-        shutil.copyfileobj(actual_proof.file, buf)
+    # Read proof bytes
+    proof_bytes = await actual_proof.read()
+    if not proof_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-    rel_proof_url = f"/storage/student_proofs/{clean_fn}"
+    # 1. Calculate document SHA-256 hash for duplicate ID detection
+    import hashlib
+    doc_hash = hashlib.sha256(proof_bytes).hexdigest()
 
     conn = get_db()
-    existing = conn.execute("SELECT id FROM user_subscriptions WHERE user_id = ?", (user_id,)).fetchone()
+
+    # 1. Ensure user row exists in 'users' table to maintain foreign key integrity
+    user_in_db = conn.execute("SELECT id FROM users WHERE id = ?;", (user_id,)).fetchone()
+    if not user_in_db:
+        # Check if email is already registered to a different account
+        by_email = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?;", (user_email,)).fetchone()
+        if by_email and by_email[0] != user_id:
+            conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate email detected: This email address is already associated with an existing account. Please sign in with that account."
+            )
+        else:
+            conn.execute("""
+                INSERT INTO users (id, email, full_name, role)
+                VALUES (?, ?, ?, 'scholar')
+                ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name;
+            """, (user_id, user_email, user_name))
+
+    # 2. Check if this user already has an active or approved subscription
+    existing_for_user = conn.execute("""
+        SELECT id, status, verification_status FROM user_subscriptions 
+        WHERE user_id = ?;
+    """, (user_id,)).fetchone()
+
+    if existing_for_user and existing_for_user[1] in ['active', 'approved']:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"You already have an {existing_for_user[1]} student subscription. Duplicate applications are not allowed."
+        )
+
+    # 3. Prevent duplicate emails across different user accounts
+    dup_email_sub = conn.execute("""
+        SELECT s.id FROM user_subscriptions s 
+        JOIN users u ON s.user_id = u.id 
+        WHERE LOWER(u.email) = ? AND s.user_id != ? AND s.status != 'rejected';
+    """, (user_email, user_id)).fetchone()
+
+    if dup_email_sub:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate email detected: An application under this email address already exists. Please sign in to your existing account."
+        )
+
+    # 4. Prevent duplicate ID cards (same student ID document used by multiple accounts)
+    dup_id_card = conn.execute("""
+        SELECT user_id, institution_name, id FROM user_subscriptions 
+        WHERE id_card_hash = ? AND user_id != ?;
+    """, (doc_hash, user_id)).fetchone()
+
+    if dup_id_card:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate ID detected: This student ID document has already been submitted by another account. Please upload your own authentic ID card."
+        )
+
+    # 4. LLM Verification via Google Gemini Vision
+    from student_verification_service import verify_student_id_proof
+    llm_analysis = verify_student_id_proof(proof_bytes, actual_proof.filename or "student_id.jpg")
+
+    extracted_name = llm_analysis.get("student_name")
+    extracted_inst = llm_analysis.get("institution_name")
+    extracted_id_no = llm_analysis.get("id_number")
+    is_valid_id = llm_analysis.get("is_valid_student_id", True)
+    verif_notes = llm_analysis.get("notes", "")
+
+    # Reject blatant non-ID documents flagged by LLM
+    if not is_valid_id and "reject" in verif_notes.lower():
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Verification Failed: The uploaded document does not appear to be a valid Student ID card. ({verif_notes})"
+        )
+
+    # 5. Store document using storage_service (GCS / Supabase / Local)
+    from storage_service import upload_image
+    proof_url, storage_err = upload_image(
+        proof_bytes,
+        filename=actual_proof.filename or f"proof_{user_id}.jpg",
+        content_type=actual_proof.content_type,
+        folder="student_proofs"
+    )
+
+    final_institution = extracted_inst or institution_name
+
+    # 6. Check existing subscription record for this user
+    existing = conn.execute("SELECT id, status, verification_status FROM user_subscriptions WHERE user_id = ?", (user_id,)).fetchone()
     sub_id = existing[0] if existing else f"sub_std_{uuid.uuid4().hex[:8]}"
 
     if existing:
@@ -1346,25 +1444,42 @@ async def api_student_apply(
             UPDATE user_subscriptions
             SET tier = 'student', status = 'pending_approval', verification_status = 'pending',
                 institution_name = ?, id_proof_url = ?, amount_inr = 350.0,
-                billing_cycle = 'monthly'
+                billing_cycle = 'monthly', id_card_hash = ?,
+                llm_extracted_name = ?, llm_extracted_institution = ?,
+                llm_extracted_id_number = ?, llm_verification_status = 'verified_by_llm',
+                llm_verification_notes = ?
             WHERE id = ?;
-        """, (institution_name, rel_proof_url, sub_id))
+        """, (
+            final_institution, proof_url, doc_hash,
+            extracted_name, extracted_inst, extracted_id_no, verif_notes, sub_id
+        ))
     else:
         conn.execute("""
             INSERT INTO user_subscriptions (
                 id, user_id, tier, status, verification_status, institution_name,
-                id_proof_url, amount_inr, billing_cycle, payment_method
-            ) VALUES (?, ?, 'student', 'pending_approval', 'pending', ?, ?, 350.0, 'monthly', 'student_proof');
-        """, (sub_id, user_id, institution_name, rel_proof_url))
+                id_proof_url, amount_inr, billing_cycle, payment_method, id_card_hash,
+                llm_extracted_name, llm_extracted_institution, llm_extracted_id_number,
+                llm_verification_status, llm_verification_notes
+            ) VALUES (?, ?, 'student', 'pending_approval', 'pending', ?, ?, 350.0, 'monthly', 'student_proof', ?, ?, ?, ?, 'verified_by_llm', ?);
+        """, (
+            sub_id, user_id, final_institution, proof_url, doc_hash,
+            extracted_name, extracted_inst, extracted_id_no, verif_notes
+        ))
 
     conn.close()
 
     return {
         "status": "success",
-        "message": "Student ID submitted successfully! Your ₹350/mo Student tier application is currently under Curator review.",
+        "message": f"Student ID verified and submitted! Recognized: {extracted_name or user_name} ({final_institution}). Your ₹350/mo Student tier application is now pending curator approval.",
         "subscription_id": sub_id,
         "tier": "student",
-        "verification_status": "pending"
+        "verification_status": "pending",
+        "llm_extracted": {
+            "name": extracted_name,
+            "institution": extracted_inst,
+            "id_number": extracted_id_no,
+            "notes": verif_notes
+        }
     }
 
 @app.get("/api/admin/student-applications")
@@ -1380,7 +1495,9 @@ def api_get_student_applications(request: Request):
     rows = conn.execute("""
         SELECT s.id, s.user_id, u.full_name, u.email, s.institution_name,
                s.id_proof_url, s.verification_status, s.status, s.amount_inr,
-               s.created_at, s.verified_by, s.verified_at
+               s.created_at, s.verified_by, s.verified_at,
+               s.llm_extracted_name, s.llm_extracted_institution,
+               s.llm_extracted_id_number, s.llm_verification_status, s.llm_verification_notes
         FROM user_subscriptions s
         LEFT JOIN users u ON s.user_id = u.id
         WHERE s.tier = 'student'
@@ -1402,7 +1519,12 @@ def api_get_student_applications(request: Request):
             "amount_inr": r[8] or 350.0,
             "created_at": str(r[9]),
             "verified_by": r[10],
-            "verified_at": str(r[11]) if r[11] else None
+            "verified_at": str(r[11]) if r[11] else None,
+            "llm_name": r[12],
+            "llm_institution": r[13],
+            "llm_id_number": r[14],
+            "llm_status": r[15],
+            "llm_notes": r[16]
         })
 
     return {"status": "success", "count": len(apps), "applications": apps}

@@ -15,10 +15,10 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 SUPABASE_BUCKET_NAME = os.getenv("SUPABASE_BUCKET_NAME", "documents")
 
-def upload_image(file_bytes: bytes, filename: str, content_type: Optional[str] = None) -> Tuple[str, Optional[str]]:
+def upload_image(file_bytes: bytes, filename: str, content_type: Optional[str] = None, folder: str = "plates") -> Tuple[str, Optional[str]]:
     """
-    Uploads an image file to the configured storage backend (GCS, Supabase Storage, or Local).
-    Returns (image_url, error_message).
+    Uploads an image/document file to the configured storage backend (GCS, Supabase Storage, or Local).
+    Returns (file_url, error_message).
     """
     ext = Path(filename).suffix or ".jpg"
     unique_name = f"{uuid.uuid4().hex}{ext}"
@@ -31,10 +31,10 @@ def upload_image(file_bytes: bytes, filename: str, content_type: Optional[str] =
             from google.cloud import storage
             client = storage.Client()
             bucket = client.bucket(GCS_BUCKET_NAME)
-            blob = bucket.blob(f"plates/{unique_name}")
+            blob = bucket.blob(f"{folder}/{unique_name}")
             blob.upload_from_string(file_bytes, content_type=content_type)
             # Public standard URL format
-            url = f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/plates/{unique_name}"
+            url = f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/{folder}/{unique_name}"
             return url, None
         except Exception as e:
             # Fallback to local if GCS upload credentials are not set on local dev
@@ -46,18 +46,26 @@ def upload_image(file_bytes: bytes, filename: str, content_type: Optional[str] =
             from supabase import create_client
             supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
             res = supabase.storage.from_(SUPABASE_BUCKET_NAME).upload(
-                path=f"plates/{unique_name}",
+                path=f"{folder}/{unique_name}",
                 file=file_bytes,
                 file_options={"content-type": content_type}
             )
             # Public Supabase URL
-            url = f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET_NAME}/plates/{unique_name}"
+            url = f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET_NAME}/{folder}/{unique_name}"
             return url, None
         except Exception as e:
             print(f"[Storage Warning] Supabase upload failed: {e}. Falling back to local storage.")
 
     # 3. Local Storage Backend (Default fallback)
-    from config import IMAGES_STORAGE_DIR
+    from config import IMAGES_STORAGE_DIR, BACKEND_DIR
+    if folder == "student_proofs":
+        proofs_dir = BACKEND_DIR / "storage" / "student_proofs"
+        proofs_dir.mkdir(parents=True, exist_ok=True)
+        local_path = proofs_dir / unique_name
+        with open(local_path, "wb") as f:
+            f.write(file_bytes)
+        return f"/storage/student_proofs/{unique_name}", None
+
     local_path = IMAGES_STORAGE_DIR / unique_name
     with open(local_path, "wb") as f:
         f.write(file_bytes)
