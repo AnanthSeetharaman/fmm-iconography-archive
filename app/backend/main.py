@@ -2100,7 +2100,7 @@ def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
             st.total_slides
         FROM study_slides s
         JOIN studies st ON s.study_id = st.id
-        ORDER BY s.rowid DESC
+        ORDER BY s.created_at DESC, s.slide_number ASC
         LIMIT ?
     """, (limit,)).fetchall()
     conn.close()
