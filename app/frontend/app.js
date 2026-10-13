@@ -1,6 +1,10 @@
 
 function formatImageUrl(url) {
   if (!url) return '/assets/shilpa_shastra_iconography.jpg';
+  url = (typeof url === 'string' ? url : String(url)).trim();
+  if (url.startsWith('/http://') || url.startsWith('/https://')) {
+    url = url.substring(1);
+  }
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/')) return url;
   return '/' + url;
 }

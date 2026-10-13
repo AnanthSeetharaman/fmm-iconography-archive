@@ -2191,7 +2191,7 @@ def api_gallery_3d_data():
             "series_name": r[3],
             "slide_number": r[4],
             "slide_title": r[5] or f"Plate {r[4]}",
-            "image_url": f"/{r[6]}" if r[6] and not r[6].startswith('/') else r[6]
+            "image_url": format_media_url(r[6])
         })
 
     conn.close()
@@ -2200,6 +2200,16 @@ def api_gallery_3d_data():
         "total_slides": len(slides),
         "slides": slides
     }
+
+def format_media_url(url: Optional[str]) -> Optional[str]:
+    """Ensures media URL has a leading slash for local relative paths,
+    while leaving full HTTP/HTTPS remote storage URLs untouched."""
+    if not url:
+        return url
+    u = url.strip()
+    if u.startswith("http://") or u.startswith("https://") or u.startswith("/"):
+        return u
+    return f"/{u}"
 
 @app.get("/api/hero-slides")
 def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
@@ -2242,7 +2252,7 @@ def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
             "badge": badge,
             "title": slide_title or study_title or f"Plate {slide_number}",
             "sub": study_subtitle or "Sacred Panchaloha Bronze Iconography",
-            "img": f"/{image_url}" if image_url and not image_url.startswith('/') else image_url,
+            "img": format_media_url(image_url),
             "study_id": r[4]
         })
 
