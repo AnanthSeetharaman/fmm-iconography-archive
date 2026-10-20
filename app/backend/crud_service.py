@@ -30,6 +30,18 @@ ENTITY_CONFIG = {
     },
 
     # ── BRONZE LAYER: T_RAW (Append-only / Engine Ingest) ──────────────────
+    "slide_ocr_data": {
+        "table": "study_slides",
+        "pk": "id",
+        "pk_type": "str",
+        "layer": "raw",
+        "label": "T_RAW_SLIDE_OCR (Slide OCR & Plate Diagnostics)",
+        "fields": [
+            "study_id", "slide_number", "slide_title", "extracted_ocr_text",
+            "cleaned_text", "ocr_engine", "word_count", "confidence_avg"
+        ],
+        "search_cols": ["slide_title", "extracted_ocr_text", "cleaned_text", "ocr_engine"]
+    },
     "study_slides": {
         "table": "study_slides",
         "pk": "id",
@@ -240,6 +252,17 @@ ENTITY_CONFIG = {
             "user_role", "changed_fields_json"
         ],
         "search_cols": ["table_name", "record_id", "action", "user_email"]
+    },
+    "content_access_rules": {
+        "table": "studies",
+        "pk": "id",
+        "pk_type": "str",
+        "layer": "syst",
+        "label": "T_SYST_ACCESS_RULES (Content Access Rules & Tier Entitlements)",
+        "fields": [
+            "slug", "title", "access_level", "required_tier", "is_blocked", "block_reason"
+        ],
+        "search_cols": ["title", "slug", "required_tier"]
     }
 }
 
