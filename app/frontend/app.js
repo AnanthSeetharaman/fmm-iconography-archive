@@ -678,6 +678,25 @@ function setupGoogleIdentityServices() {
       width: 280
     });
   }
+
+  // If testing on localhost, surface 1-click Admin/Curator login buttons in case Google OAuth origin is restricted
+  if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+    const devBox = document.getElementById("localDevAuthHelper");
+    if (!devBox && modalBtnContainer) {
+      const helper = document.createElement("div");
+      helper.id = "localDevAuthHelper";
+      helper.style.cssText = "margin-top:10px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;";
+      helper.innerHTML = `
+        <button type="button" class="sample-btn" onclick="executeDemoLogin('admin')" style="font-size:11.5px; padding:5px 12px; background:#eff6ff; color:#1d4ed8; border-color:#93c5fd; font-weight:600;">
+          ⚡ Sign in as Admin (Localhost)
+        </button>
+        <button type="button" class="sample-btn" onclick="executeDemoLogin('curator')" style="font-size:11.5px; padding:5px 12px; background:#f0fdf4; color:#15803d; border-color:#86efac; font-weight:600;">
+          🏛️ Sign in as Curator (Localhost)
+        </button>
+      `;
+      modalBtnContainer.after(helper);
+    }
+  }
 }
 
 async function handleGoogleCredentialResponse(response) {
@@ -3390,8 +3409,15 @@ async function loadAdminTables() {
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/tables`);
-    if (res.status === 403 || res.status === 401) {
-      applyRouteGuards();
+    if (!res.ok) {
+      if (res.status === 403 || res.status === 401) {
+        applyRouteGuards();
+      } else {
+        const text = await res.text();
+        console.error("API error loading tables:", res.status, text);
+        const container = document.getElementById("adminGridContainer");
+        if (container) container.innerHTML = `<div style="padding:24px; color:#dc2626; text-align:center;">Failed to load tables (${res.status}): ${escapeHtml(text || res.statusText)}</div>`;
+      }
       return;
     }
     const data = await res.json();
@@ -5686,6 +5712,12 @@ async function loadCrudData() {
 
   try {
     const res = await fetch(`${API_BASE}/api/crud/${state.crudEntity}?page=${state.crudPage}&page_size=${state.crudPageSize}&search=${encodeURIComponent(state.crudSearch)}`);
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`Failed to fetch ${state.crudEntity}:`, res.status, errText);
+      container.innerHTML = `<div style="padding:24px; color:#dc2626; text-align:center;">Failed to load ${escapeHtml(state.crudEntity)} (${res.status}): ${escapeHtml(errText || res.statusText)}</div>`;
+      return;
+    }
     const data = await res.json();
     const rows = data.rows || [];
     const total = data.total_rows || 0;

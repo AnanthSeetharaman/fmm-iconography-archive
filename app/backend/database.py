@@ -16,17 +16,49 @@ from config import DB_FILE
 
 class PostgresWrapper:
     """PostgreSQL adapter providing seamless DuckDB API compatibility.
-    Handles '?' parameter placeholders, SHOW TABLES, and vector deserialization.
+    Handles '?' parameter placeholders, SHOW TABLES, PRAGMA table_info, and vector deserialization.
     """
     def __init__(self, raw_conn):
         self._conn = raw_conn
         self._cur = raw_conn.cursor()
 
+    @property
+    def description(self):
+        return self._cur.description
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
     def execute(self, query, params=None):
+        q_strip = query.strip()
+
+        # 1. SHOW TABLES
+        if q_strip.rstrip(';').upper() == 'SHOW TABLES':
+            clean_q = "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name;"
+            self._cur.execute(clean_q)
+            return self
+
+        # 2. PRAGMA table_info('table_name') or PRAGMA table_info(table_name)
+        m = re.match(r"^PRAGMA\s+table_info\(['\"]?([a-zA-Z0-9_]+)['\"]?\);?$", q_strip, re.I)
+        if m:
+            tname = m.group(1).lower()
+            clean_q = """
+                SELECT 
+                    ordinal_position - 1 AS cid,
+                    column_name AS name,
+                    data_type AS type,
+                    CASE WHEN is_nullable = 'NO' THEN 1 ELSE 0 END AS notnull,
+                    column_default AS dflt_value,
+                    0 AS pk
+                FROM information_schema.columns
+                WHERE LOWER(table_name) = %s AND table_schema = 'public'
+                ORDER BY ordinal_position;
+            """
+            self._cur.execute(clean_q, (tname,))
+            return self
+
         clean_q = re.sub(r'\?', '%s', query)
-        if clean_q.strip().upper() == 'SHOW TABLES;':
-            clean_q = "SELECT table_name FROM information_schema.tables WHERE table_schema='public';"
-        
         if params is not None:
             self._cur.execute(clean_q, params)
         else:
