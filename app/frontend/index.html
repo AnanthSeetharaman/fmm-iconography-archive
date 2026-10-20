@@ -333,7 +333,7 @@
         <p class="screen-subtitle">
           Extract Sanskrit inscriptions via Google Gemini Vision Model (gemini-2.5-flash) or Windows Native OCR, repair
           IAST diacritics, auto-discover new Mudras, Asanas
-          and Ayudhas, and review exact DuckDB table mutations.
+          and Ayudhas, and review verified archive updates.
         </p>
       </div>
 
@@ -351,8 +351,8 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          <!-- <span class="badge olap-ready-badge">DuckDB OLAP -->
-          <!-- Ready</span> -->
+          
+          
         </div>
       </div>
 
@@ -398,7 +398,7 @@
           <div class="pipeline-circle">5</div>
           <div class="pipeline-step-text">
             <span class="pipeline-step-label">Step 5</span>
-            <span class="pipeline-step-name">DuckDB Commit</span>
+            <span class="pipeline-step-name">Archive Ingest</span>
           </div>
         </div>
       </div>
@@ -702,7 +702,7 @@
             style="width:24px; height:24px;" alt="Tables" /></div>
         <div>
           <div class="telemetry-kpi-val" id="statTotalTables">21</div>
-          <div class="telemetry-kpi-lbl">DuckDB Tables</div>
+          <div class="telemetry-kpi-lbl">Archive Tables</div>
         </div>
       </div>
       <div class="telemetry-kpi-card">
@@ -778,7 +778,7 @@
 
       <!-- Legend bar -->
       <div class="medallion-legend-bar">
-        <div class="medallion-legend-title">🏛️ Medallion Architecture — DuckDB Tables</div>
+        <div class="medallion-legend-title">🏛️ Medallion Architecture — Core Schema Tables</div>
         <div class="medallion-legend-pills">
           <span class="medal-pill medal-raw">🟤 T_RAW · Bronze Ingest Layer</span>
           <span class="medal-pill medal-ods">🔵 T_ODS · Gold Curated Layer</span>
@@ -1420,7 +1420,7 @@
 
           <div class="loop-step-card">
             <div class="loop-step-num">6</div>
-            <div class="loop-step-title">Atomic DuckDB Upsert</div>
+            <div class="loop-step-title">Atomic Archive Upsert</div>
             <div class="loop-step-desc">Single transaction writes to <code>taxonomy_terms</code>, creates aliases in
               <code>term_aliases</code>, links <code>study_taxonomy_mappings</code>, and logs to
               <code>slide_ocr_data</code>.
@@ -2570,7 +2570,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=38"></script>
+  <script src="app.js?v=39"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
@@ -2687,7 +2687,7 @@
         </div>
       </div>
       <p style="font-size:13px; color:var(--ink); margin:0 0 10px 0;">
-        The following records will be <strong style="color:#dc2626;">permanently deleted</strong> from DuckDB (this
+        The following records will be <strong style="color:#dc2626;">permanently deleted</strong> from the archive (this
         cannot be undone):
       </p>
       <div class="cascade-impact-tree" id="cascadeImpactTree">

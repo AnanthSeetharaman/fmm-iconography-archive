@@ -831,7 +831,7 @@ def commit_curator_approval(
 
     return {
         "status": "success",
-        "message": f"Plate {effective_slide_number} successfully ingested into DuckDB!",
+        "message": f"Plate {effective_slide_number} successfully ingested into the Digital Archive!",
         "slide_id": slide_id,
         "study_id": study_id,
         "effective_slide_number": effective_slide_number,

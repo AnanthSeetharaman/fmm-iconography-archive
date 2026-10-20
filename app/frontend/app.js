@@ -2605,7 +2605,7 @@ function loadSampleSlide(slideType) {
     uploadPrompt.innerHTML = `
       <div style="display:flex; align-items:center; justify-content:center; gap:8px; color:var(--success); font-weight:700;">
         <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-        <span>Curated Archetype Loaded: Ready for review and DuckDB ingestion</span>
+        <span>Curated Archetype Loaded: Ready for review and archive ingestion</span>
       </div>
     `;
   }
@@ -2935,7 +2935,7 @@ async function handleCuratorApproval() {
   setApproveStatus("working", `<img src="assets/icons/dharma-chakra.svg" class="fmm-icon spin-fast" style="width:14px;height:14px;vertical-align:middle;" alt="" /> Ingesting ${plateCount} plate(s) across ${studyCount} study/studies\u2026`);
   showIngestOverlay(
     `Ingesting ${plateCount} plate${plateCount > 1 ? "s" : ""} into the Knowledge Graph\u2026`,
-    `Committing ${studyCount} study/studies across DuckDB \u00b7 taxonomy \u00b7 audit trail. Please hold.`
+    `Committing ${studyCount} study/studies across the Knowledge Graph \u00b7 taxonomy \u00b7 audit trail. Please hold.`
   );
 
   try {
@@ -2999,13 +2999,13 @@ function openTablesImpactedModal(audit) {
   const listEl = document.getElementById("auditImpactList");
   const msgEl = document.getElementById("auditMessage");
 
-  if (msgEl) msgEl.innerText = audit.message || "Slide successfully ingested into DuckDB!";
+  if (msgEl) msgEl.innerText = audit.message || "Slide successfully ingested into the Digital Archive!";
 
   if (listEl) {
     listEl.innerHTML = `
       <div style="margin-bottom:16px; padding:10px 14px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:var(--radius-md); font-size:12.5px; color:#166534; display:flex; align-items:center; gap:8px;">
         <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-        <span>Transaction committed atomically to DuckDB. Concept mappings and slide-level search indexes active!</span>
+        <span>Transaction committed atomically to the Digital Archive. Concept mappings and slide-level search indexes active!</span>
       </div>
       ${(audit.tables_impacted || []).map(item => `
         <div class="audit-impact-row">
@@ -3283,7 +3283,7 @@ window.runKnowledgeLoopSelfTest = async function () {
     let htmlResult = `
       <div style="font-weight:700; color:var(--ink); margin-bottom:8px;">🔍 Self-Learning Query Evaluation: "${query}"</div>
       <div>1. <strong style="color:var(--accent);">Exact Lexicon Match:</strong> ${matched.length > 0 ? `<span style="color:#059669; font-weight:700;">Found ${matched.length} term(s)</span> (${matched.map(m => m.canonical_name).join(', ')})` : `<span style="color:#d97706;">No direct lexicon match. Fallback to phonetic & OCR embeddings.</span>`}</div>
-      <div>2. <strong style="color:var(--bronze);">Iconographs Filter:</strong> Evaluated against DuckDB FTS &amp; OCR layers</div>
+      <div>2. <strong style="color:var(--bronze);">Iconographs Filter:</strong> Evaluated against Archive Search &amp; OCR layers</div>
       <div>3. <strong style="color:#059669);">Relational Integrity:</strong> Connected to live Medallion ODS bridges.</div>
       <div style="margin-top:6px; color:var(--success); font-weight:600;">✓ Result: Processed through 4 architectural tiers. Pipeline verified.</div>
     `;
@@ -3464,7 +3464,7 @@ async function loadTableRows() {
     layerBadge.innerText = layerBadgeText;
   }
 
-  container.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:24px; height:24px;" alt="" /> Querying DuckDB columnar engine for <strong>${meta.medallion_name}</strong>...</div>`;
+  container.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:24px; height:24px;" alt="" /> Querying Archive Storage Engine for <strong>${meta.medallion_name}</strong>...</div>`;
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/tables/${currentTable}?page=${state.tablePage}&page_size=${state.tablePageSize}`);
@@ -5892,7 +5892,7 @@ async function handleCrudFormSubmit(e) {
 
     const data = await res.json();
     if (res.ok) {
-      showToast(data.message || "Record successfully committed to DuckDB!");
+      showToast(data.message || "Record successfully committed to the Digital Archive!");
       closeModal("crudEditModal");
       loadCrudData();
       loadArchivalTelemetry();
@@ -6066,7 +6066,7 @@ window.confirmCrudDelete = function (recordId, recordTitle) {
 
   if (titleEl) titleEl.textContent = `Relational Guard: Delete "${recordTitle}"?`;
   if (subtitleEl) subtitleEl.textContent = `Assessing relational impact across foreign keys for ${state.crudEntity} (${recordId})…`;
-  if (treeEl) treeEl.innerHTML = `<div style="color:#6b7280; padding:10px;">Evaluating foreign key dependencies across DuckDB tables…</div>`;
+  if (treeEl) treeEl.innerHTML = `<div style="color:#6b7280; padding:10px;">Evaluating foreign key dependencies across archive records…</div>`;
   if (confirmBtn) confirmBtn.disabled = true;
 
   modal.classList.add("active");
@@ -6079,7 +6079,7 @@ window.confirmCrudDelete = function (recordId, recordTitle) {
     if (subtitleEl) {
       subtitleEl.innerHTML = hasChildren
         ? `⚠️ Relational Warning: Deleting this record will <strong>CASCADE DELETE ${totalCascade} child record${totalCascade !== 1 ? 's' : ''}</strong> to preserve foreign key integrity.`
-        : `✅ No dependent records. Safe to purge from DuckDB.`;
+        : `✅ No dependent records. Safe to purge from archive.`;
     }
     if (confirmBtn) {
       confirmBtn.disabled = false;
