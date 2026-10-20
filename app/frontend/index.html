@@ -749,19 +749,7 @@
 
     <!-- Data Studio Primary View Switcher -->
     <div class="data-studio-mode-switcher">
-      <button class="studio-mode-btn active" id="btnModeArch" type="button">
-        <img src="assets/icons/vimana-temple.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-        <!-- <span>4-Tier Architecture &amp; Relational Schema</span> -->
-      </button>
-      <button class="studio-mode-btn" id="btnModeLoop" type="button">
-        <img src="assets/icons/mudra-hand.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-        <span>Self-Learning Knowledge Loop</span>
-      </button>
-      <button class="studio-mode-btn" id="btnModeTable" type="button">
-        <img src="assets/icons/kalasha-pot.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-        <span>Raw Database Table Inspector &amp; Roles</span>
-      </button>
-      <button class="studio-mode-btn" id="btnModeCrud" type="button">
+      <button class="studio-mode-btn active" id="btnModeCrud" type="button">
         <img src="assets/icons/sthapati-chisel.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
         <span>Curatorial &amp; Maintenance</span>
       </button>
@@ -774,7 +762,7 @@
     <!-- ================================================================ -->
     <!-- VIEW 1: MEDALLION ARCHITECTURE ER DIAGRAM                        -->
     <!-- ================================================================ -->
-    <div id="dataStudioArchView" class="studio-view-pane">
+    <div id="dataStudioArchView" class="studio-view-pane" style="display:none;">
 
       <!-- Legend bar -->
       <div class="medallion-legend-bar">
@@ -1579,7 +1567,7 @@
     <!-- ================================================================ -->
     <!-- VIEW 4: CURATORIAL CRUD MAINTENANCE & AUDIT TRAIL                -->
     <!-- ================================================================ -->
-    <div id="dataStudioCrudView" class="studio-view-pane" style="display:none;">
+    <div id="dataStudioCrudView" class="studio-view-pane" style="display:block;">
       <div class="crud-container">
         <div class="crud-header-strip">
           <div>
@@ -2570,7 +2558,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=40"></script>
+  <script src="app.js?v=41"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

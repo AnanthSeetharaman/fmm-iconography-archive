@@ -443,6 +443,9 @@ function switchTab(tabId) {
   if (tabId === "admin_studio") {
     initDataStudioModes();
     loadArchivalTelemetry();
+    if (window.setAdminStudioMode) {
+      window.setAdminStudioMode("crud");
+    }
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") loadAdminSettings();
@@ -3218,10 +3221,6 @@ let categoryTabsInitialized = false;
 let dataStudioModesInitialized = false;
 
 function initDataStudioModes() {
-  if (dataStudioModesInitialized) return;
-  const btnArch = document.getElementById("btnModeArch");
-  const btnLoop = document.getElementById("btnModeLoop");
-  const btnTable = document.getElementById("btnModeTable");
   const btnCrud = document.getElementById("btnModeCrud");
   const btnStudents = document.getElementById("btnModeStudents");
 
@@ -3232,35 +3231,30 @@ function initDataStudioModes() {
   const viewStudents = document.getElementById("dataStudioStudentsView");
 
   function setMode(mode) {
-    [btnArch, btnLoop, btnTable, btnCrud, btnStudents].forEach(b => b && b.classList.remove("active"));
+    [btnCrud, btnStudents].forEach(b => b && b.classList.remove("active"));
     [viewArch, viewLoop, viewTable, viewCrud, viewStudents].forEach(v => v && (v.style.display = "none"));
 
-    if (mode === "arch") {
-      if (btnArch) btnArch.classList.add("active");
-      if (viewArch) viewArch.style.display = "block";
-    } else if (mode === "loop") {
-      if (btnLoop) btnLoop.classList.add("active");
-      if (viewLoop) viewLoop.style.display = "block";
-    } else if (mode === "table") {
-      if (btnTable) btnTable.classList.add("active");
-      if (viewTable) viewTable.style.display = "block";
-      loadAdminTables();
-    } else if (mode === "crud") {
-      if (btnCrud) btnCrud.classList.add("active");
-      if (viewCrud) viewCrud.style.display = "block";
-      loadCrudData();
-    } else if (mode === "students") {
+    if (mode === "students") {
       if (btnStudents) btnStudents.classList.add("active");
       if (viewStudents) viewStudents.style.display = "block";
       loadStudentApplications();
+    } else {
+      // Default: Curatorial & Maintenance
+      if (btnCrud) btnCrud.classList.add("active");
+      if (viewCrud) viewCrud.style.display = "block";
+      loadCrudData();
     }
   }
 
-  if (btnArch) btnArch.addEventListener("click", () => setMode("arch"));
-  if (btnLoop) btnLoop.addEventListener("click", () => setMode("loop"));
-  if (btnTable) btnTable.addEventListener("click", () => setMode("table"));
+  window.setAdminStudioMode = setMode;
+
+  if (dataStudioModesInitialized) return;
+
   if (btnCrud) btnCrud.addEventListener("click", () => setMode("crud"));
   if (btnStudents) btnStudents.addEventListener("click", () => setMode("students"));
+
+  // Default to Curatorial & Maintenance
+  setMode("crud");
 
   dataStudioModesInitialized = true;
 }
