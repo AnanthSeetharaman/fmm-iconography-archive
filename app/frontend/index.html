@@ -597,11 +597,7 @@
               <div class="ocr-tabbar">
                 <button type="button" class="ocr-tab active" id="ocrTabCleanBtn" onclick="ocrSwitchTab('clean')">Cleaned
                   IAST <span id="ocrCleanWordCount" class="ocr-tab-sub">0 words</span></button>
-                <button type="button" class="ocr-tab" id="ocrTabRawBtn" onclick="ocrSwitchTab('raw')">Raw Stream <span
-                    id="ocrEngineIndicatorTag" class="badge"
-                    style="font-size:10px; background:rgba(181,139,75,0.15); color:var(--accent); border:1px solid rgba(181,139,75,0.3);">gemini-2.5-flash</span></button>
-                <button type="button" class="ocr-tab" id="ocrTabPropsBtn" onclick="ocrSwitchTab('props')">Proposals
-                  <span id="ocrProposalCount" class="ocr-tab-sub">0 detected</span></button>
+                <button type="button" class="ocr-tab" id="ocrTabRawBtn" onclick="ocrSwitchTab('raw')">Raw Stream</button>
                 <button type="button" class="ocr-tab" id="ocrTabJsonBtn" onclick="ocrSwitchTab('json')">{ } Structured JSON <span id="ocrJsonTag" class="badge" style="font-size:10px; background:rgba(37,99,235,0.15); color:#2563eb; border:1px solid rgba(37,99,235,0.3); margin-left:4px;">RAW METADATA</span></button>
               </div>
 
@@ -633,16 +629,10 @@
               <div class="ocr-tabpanel" id="ocrPanelRaw" style="display:none;">
                 <div
                   style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin-bottom:6px;"
-                  id="ocrEngineStreamLabel">Raw Engine Stream (Gemini 2.5 Flash Vision):</div>
+                  id="ocrEngineStreamLabel">Raw Engine Stream (Unprocessed OCR Text):</div>
                 <div id="ocrRawText"
                   style="background:var(--paper-sunken); padding:10px 14px; border-radius:var(--radius-md); font-size:11px; color:var(--ink); font-family:monospace; max-height:260px; overflow-y:auto; border:1px solid var(--line);">
                   Awaiting OCR execution...
-                </div>
-              </div>
-              <div class="ocr-tabpanel" id="ocrPanelProps" style="display:none;">
-                <div id="layer2ProposalsList" class="proposals-list" style="max-height:300px; overflow-y:auto;">
-                  <div style="font-size:13px; color:var(--muted); padding:10px;">Proposals will appear here after OCR
-                    analysis.</div>
                 </div>
               </div>
               <div class="ocr-tabpanel" id="ocrPanelJson" style="display:none;">
@@ -2580,7 +2570,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

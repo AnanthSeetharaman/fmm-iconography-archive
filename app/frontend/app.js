@@ -1988,6 +1988,19 @@ function showOcrPlate(i) {
 
   if (storageUriEl) storageUriEl.innerText = plate.image_url || "";
   if (wordCountEl) wordCountEl.innerText = `${plate.word_count || 0} words`;
+  const streamLabel = document.getElementById("ocrEngineStreamLabel");
+  if (streamLabel) {
+    const engNames = {
+      "google_cloud_vision": "Google Cloud Vision API (DOCUMENT_TEXT)",
+      "gcp_vision": "Google Cloud Vision API (DOCUMENT_TEXT)",
+      "gemini-2.5-flash": "Gemini 2.5 Flash Vision Model",
+      "gemini_vision": "Gemini 2.5 Flash Vision Model",
+      "windows_media_ocr": "Windows Native OCR (Windows.Media.Ocr)",
+      "windows_native": "Windows Native OCR (Windows.Media.Ocr)"
+    };
+    const engText = engNames[plate.engine_used] || plate.engine_used || "OCR Engine";
+    streamLabel.innerText = `Raw Engine Stream (${engText}):`;
+  }
   if (engineTag && plate.engine_used) engineTag.innerText = plate.engine_used;
   if (plateBadge) plateBadge.innerText = plates.length > 1 ? `Plate ${i + 1} of ${plates.length}` : `Plate ${i + 1}`;
 
@@ -2095,8 +2108,8 @@ window.renderDetailStudyControls = renderDetailStudyControls;
 
 // Detail-pane tab switching (Cleaned / Raw / Proposals).
 function ocrSwitchTab(which) {
-  const map = { clean: "ocrPanelClean", raw: "ocrPanelRaw", props: "ocrPanelProps", json: "ocrPanelJson" };
-  const btnMap = { clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", props: "ocrTabPropsBtn", json: "ocrTabJsonBtn" };
+  const map = { clean: "ocrPanelClean", raw: "ocrPanelRaw", json: "ocrPanelJson" };
+  const btnMap = { clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", json: "ocrTabJsonBtn" };
   Object.keys(map).forEach(k => {
     const panel = document.getElementById(map[k]);
     const btn = document.getElementById(btnMap[k]);
