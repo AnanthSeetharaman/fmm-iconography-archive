@@ -1972,7 +1972,20 @@ function showOcrPlate(i) {
 
   if (previewImg) previewImg.src = formatImageUrl(plate.image_url);
   if (rawTextEl) rawTextEl.innerText = plate.raw_ocr || "";
-  if (cleanedTextEl) cleanedTextEl.innerText = plate.cleaned_ocr || "";
+  if (cleanedTextEl) {
+    if (cleanedTextEl.tagName === "TEXTAREA" || cleanedTextEl.tagName === "INPUT") {
+      cleanedTextEl.value = plate.cleaned_ocr || "";
+    } else {
+      cleanedTextEl.innerText = plate.cleaned_ocr || "";
+    }
+  }
+  const cleanCharWordEl = document.getElementById("ocrCleanCharWordStatus");
+  if (cleanCharWordEl) {
+    cleanCharWordEl.innerText = `${plate.word_count || 0} words · ${(plate.cleaned_ocr || "").length} chars`;
+  }
+  const cleanSaveInd = document.getElementById("ocrCleanSaveIndicator");
+  if (cleanSaveInd) cleanSaveInd.style.display = "none";
+
   if (storageUriEl) storageUriEl.innerText = plate.image_url || "";
   if (wordCountEl) wordCountEl.innerText = `${plate.word_count || 0} words`;
   if (engineTag && plate.engine_used) engineTag.innerText = plate.engine_used;
@@ -1985,6 +1998,7 @@ function showOcrPlate(i) {
 
   const jsonTextarea = document.getElementById("ocrStructuredJsonTextarea");
   if (jsonTextarea) {
+    jsonTextarea.readOnly = true;
     if (plate.structured_metadata) {
       jsonTextarea.value = JSON.stringify(plate.structured_metadata, null, 2);
     } else {
@@ -2092,14 +2106,74 @@ function ocrSwitchTab(which) {
 }
 window.ocrSwitchTab = ocrSwitchTab;
 
-// Copy raw/structured JSON to clipboard
+// Handler for curator editing the cleansed IAST transcription (which goes into digital archive)
+window.ocrHandleCleanedTextEdit = function (val) {
+  const plates = state.ocrPlates || [];
+  const i = state.ocrPlateIndex ?? 0;
+  const plate = plates[i] || state.ocrResult;
+  if (!plate) return;
+
+  plate.cleaned_ocr = val;
+  const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+  plate.word_count = words;
+
+  const wordCountEl = document.getElementById("ocrCleanWordCount");
+  if (wordCountEl) wordCountEl.innerText = `${words} words`;
+
+  const cleanCharWordEl = document.getElementById("ocrCleanCharWordStatus");
+  if (cleanCharWordEl) cleanCharWordEl.innerText = `${words} words · ${val.length} chars`;
+
+  const cleanSaveInd = document.getElementById("ocrCleanSaveIndicator");
+  if (cleanSaveInd) {
+    cleanSaveInd.style.display = "inline";
+    cleanSaveInd.innerText = "✓ Saved to slide draft";
+    clearTimeout(window._cleanSaveTimer);
+    window._cleanSaveTimer = setTimeout(() => {
+      cleanSaveInd.style.display = "none";
+    }, 2500);
+  }
+};
+
+window.ocrResetCleanedText = function () {
+  const plates = state.ocrPlates || [];
+  const i = state.ocrPlateIndex ?? 0;
+  const plate = plates[i] || state.ocrResult;
+  if (!plate) return;
+  const orig = plate.raw_ocr || "";
+  plate.cleaned_ocr = orig;
+  const cleanedTextEl = document.getElementById("ocrCleanedText");
+  if (cleanedTextEl) cleanedTextEl.value = orig;
+  window.ocrHandleCleanedTextEdit(orig);
+  const cleanSaveInd = document.getElementById("ocrCleanSaveIndicator");
+  if (cleanSaveInd) {
+    cleanSaveInd.style.display = "inline";
+    cleanSaveInd.innerText = "↺ Reverted to raw OCR";
+    setTimeout(() => { cleanSaveInd.style.display = "none"; }, 2500);
+  }
+};
+
+window.ocrCopyCleanedText = function () {
+  const cleanedTextEl = document.getElementById("ocrCleanedText");
+  if (!cleanedTextEl) return;
+  const text = cleanedTextEl.value || "";
+  navigator.clipboard.writeText(text).then(() => {
+    const cleanSaveInd = document.getElementById("ocrCleanSaveIndicator");
+    if (cleanSaveInd) {
+      cleanSaveInd.style.display = "inline";
+      cleanSaveInd.innerText = "📋 Copied IAST text to clipboard!";
+      setTimeout(() => { cleanSaveInd.style.display = "none"; }, 2500);
+    }
+  });
+};
+
+// Copy raw/structured JSON to clipboard (read-only raw stream)
 window.ocrCopyStructuredJson = function () {
   const ta = document.getElementById("ocrStructuredJsonTextarea");
   if (!ta) return;
   navigator.clipboard.writeText(ta.value).then(() => {
     const statusMsg = document.getElementById("ocrJsonStatusMsg");
     if (statusMsg) {
-      statusMsg.innerText = "✓ JSON copied to clipboard!";
+      statusMsg.innerText = "✓ Raw JSON copied to clipboard!";
       statusMsg.style.display = "block";
       statusMsg.style.color = "#16a34a";
       setTimeout(() => { statusMsg.style.display = "none"; }, 3000);
@@ -2107,45 +2181,6 @@ window.ocrCopyStructuredJson = function () {
   }).catch(err => {
     console.error("Clipboard copy failed:", err);
   });
-};
-
-// Apply edited JSON back into the active plate and study group
-window.ocrApplyJsonEdits = function () {
-  const ta = document.getElementById("ocrStructuredJsonTextarea");
-  const statusMsg = document.getElementById("ocrJsonStatusMsg");
-  if (!ta) return;
-  try {
-    const parsed = JSON.parse(ta.value);
-    const i = state.ocrPlateIndex ?? 0;
-    const plate = (state.ocrPlates || [])[i];
-    if (plate) {
-      plate.structured_metadata = parsed;
-    }
-
-    if (parsed.study_title) {
-      const groups = state.ocrGroups || [];
-      const g = groups.find(x => (x.plate_indices || []).includes(i));
-      if (g) {
-        g.study_title = parsed.study_title.trim();
-        updateOcrInferredStudy(i);
-        renderDetailStudyControls(i);
-        renderOcrStudyRail();
-      }
-    }
-
-    if (statusMsg) {
-      statusMsg.innerText = "✓ JSON metadata applied to study successfully!";
-      statusMsg.style.display = "block";
-      statusMsg.style.color = "#16a34a";
-      setTimeout(() => { statusMsg.style.display = "none"; }, 3500);
-    }
-  } catch (err) {
-    if (statusMsg) {
-      statusMsg.innerText = "⚠️ Invalid JSON syntax: " + err.message;
-      statusMsg.style.display = "block";
-      statusMsg.style.color = "#dc2626";
-    }
-  }
 };
 
 // Full-size plate lightbox.

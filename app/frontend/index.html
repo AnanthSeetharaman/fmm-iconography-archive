@@ -607,9 +607,27 @@
 
               <!-- TAB PANELS -->
               <div class="ocr-tabpanel" id="ocrPanelClean">
-                <div id="ocrCleanedText"
-                  style="background:var(--paper-sunken); padding:14px; border-radius:var(--radius-md); font-size:13px; line-height:1.6; max-height:260px; overflow-y:auto; border:1px solid var(--line);">
-                  No slide uploaded yet. Choose an archetype above or drop a plate image.
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                  <span style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted);">
+                    ✏️ Cleansed Scholar IAST Transcription &middot; <span style="color:var(--accent); font-weight:600;">Editable for Digital Archive</span>
+                  </span>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="ocrCleanSaveIndicator" style="font-size:11px; color:#16a34a; font-weight:600; display:none;">✓ Saved to slide draft</span>
+                    <button type="button" class="sample-btn" onclick="window.ocrResetCleanedText()" title="Revert edits to raw OCR extraction" style="font-size:11px; padding:3px 8px; color:var(--muted);">
+                      ↺ Revert to Raw
+                    </button>
+                    <button type="button" class="sample-btn" onclick="window.ocrCopyCleanedText()" style="font-size:11px; padding:3px 8px;">
+                      📋 Copy Text
+                    </button>
+                  </div>
+                </div>
+                <textarea id="ocrCleanedText" spellcheck="false"
+                  oninput="window.ocrHandleCleanedTextEdit(this.value)"
+                  placeholder="Cleansed IAST text will appear here. You can freely edit and polish this text before approving into the digital archive..."
+                  style="width:100%; min-height:220px; max-height:360px; background:var(--paper-sunken); padding:12px 14px; border-radius:var(--radius-md); font-size:13.5px; line-height:1.7; color:var(--ink); font-family:var(--font-serif, Georgia, serif); border:1px solid var(--line); resize:vertical; box-sizing:border-box;"></textarea>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px; color:var(--muted);">
+                  <span>Scholars &amp; students will see this polished IAST text in the Digital Archive and study corpus.</span>
+                  <span id="ocrCleanCharWordStatus" style="font-weight:600;">0 words &middot; 0 chars</span>
                 </div>
               </div>
               <div class="ocr-tabpanel" id="ocrPanelRaw" style="display:none;">
@@ -630,19 +648,16 @@
               <div class="ocr-tabpanel" id="ocrPanelJson" style="display:none;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
                   <span style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted);" id="ocrJsonStreamLabel">
-                    Structured Inferred Metadata (JSON) &middot; Editable before approval:
+                    Raw Inferred Metadata (JSON) &middot; <span style="color:var(--muted); font-weight:500;">Non-editable stream</span>:
                   </span>
                   <div style="display:flex; gap:6px;">
                     <button type="button" class="sample-btn" onclick="window.ocrCopyStructuredJson()" style="font-size:11px; padding:3px 8px;">
                       📋 Copy JSON
                     </button>
-                    <button type="button" class="sample-btn" onclick="window.ocrApplyJsonEdits()" style="font-size:11px; padding:3px 8px; color:#2563eb; border-color:#2563eb; font-weight:600;">
-                      ✓ Apply Edits to Study
-                    </button>
                   </div>
                 </div>
-                <textarea id="ocrStructuredJsonTextarea" spellcheck="false"
-                  style="width:100%; min-height:240px; max-height:360px; background:var(--paper-sunken); padding:12px 14px; border-radius:var(--radius-md); font-size:12px; line-height:1.5; color:var(--ink); font-family:Consolas, Monaco, monospace; border:1px solid var(--line); resize:vertical; box-sizing:border-box;"></textarea>
+                <textarea id="ocrStructuredJsonTextarea" readonly spellcheck="false"
+                  style="width:100%; min-height:240px; max-height:360px; background:var(--paper-sunken); padding:12px 14px; border-radius:var(--radius-md); font-size:12px; line-height:1.5; color:var(--ink); font-family:Consolas, Monaco, monospace; border:1px solid var(--line); resize:vertical; box-sizing:border-box; opacity:0.9; cursor:default;"></textarea>
                 <div id="ocrJsonStatusMsg" style="font-size:11.5px; color:#16a34a; font-weight:600; margin-top:6px; display:none;"></div>
               </div>
             </section>
@@ -2565,7 +2580,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
