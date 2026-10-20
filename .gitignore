@@ -54,3 +54,9 @@ app/backend/fmm_medallion.duckdb
 # Local image storage (now in GCS)
 app/backend/storage/images/
 app/backend/storage/student_proofs/
+
+
+# Credentials & Service Account Keys
+*key*.json
+gcp_sa_key.json
+*.pem

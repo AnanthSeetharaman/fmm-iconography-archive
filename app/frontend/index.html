@@ -430,33 +430,52 @@
                 <span class="ocr-engine-kicker">Recognition Engine</span>
                 <h4 class="ocr-engine-title">Choose OCR Processing Model</h4>
               </div>
-              <span class="badge ocr-engine-status-badge" id="activeEngineBadge">
-                ✦ Gemini Vision Model Active (Default)
+              <span class="badge ocr-engine-status-badge" id="activeEngineBadge" style="background:rgba(37,99,235,0.12); border-color:rgba(37,99,235,0.35); color:#2563eb;">
+                ✦ Google Cloud Vision API Active (1,000 Free/Mo)
               </span>
             </div>
 
             <div class="ocr-engine-grid">
-              <!-- Option 1: Gemini Vision Model (Default) -->
-              <label class="ocr-engine-card active" id="labelEngineGemini"
-                onclick="window.selectOcrEngine('gemini_vision')">
-                <input type="radio" name="ocr_engine_radio" id="engineGeminiRadio" value="gemini_vision" checked
+              <!-- Option 1: Google Cloud Vision API (Default) -->
+              <label class="ocr-engine-card active" id="labelEngineGCP"
+                onclick="window.selectOcrEngine('gcp_vision')">
+                <input type="radio" name="ocr_engine_radio" id="engineGCPRadio" value="gcp_vision" checked
                   style="display:none;">
                 <div class="ocr-engine-card-body">
                   <div class="ocr-engine-card-top">
                     <div style="display:flex; align-items:center; gap:8px;">
                       <span class="engine-radio-bullet">●</span>
-                      <span class="ocr-engine-card-name">Gemini Vision Model</span>
+                      <span class="ocr-engine-card-name">Google Cloud Vision</span>
                     </div>
-                    <span class="engine-tag tag-gemini">DEFAULT · AI SCHOLAR</span>
+                    <span class="engine-tag tag-gemini" style="background:rgba(37,99,235,0.15); color:#2563eb;">DEFAULT · 1K FREE/MO</span>
                   </div>
                   <p class="ocr-engine-card-desc">
-                    Google GenAI Vision (<code>gemini-2.5-flash</code>) &middot; Epigraphist-prompted for 100%
+                    Google Cloud Vision <code>document_text_detection</code> &middot; Dedicated sub-second OCR engine, 100% free within 1,000 pages/mo quota on GCP.
+                  </p>
+                </div>
+              </label>
+
+              <!-- Option 2: Gemini Vision Model -->
+              <label class="ocr-engine-card" id="labelEngineGemini"
+                onclick="window.selectOcrEngine('gemini_vision')">
+                <input type="radio" name="ocr_engine_radio" id="engineGeminiRadio" value="gemini_vision"
+                  style="display:none;">
+                <div class="ocr-engine-card-body">
+                  <div class="ocr-engine-card-top">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="engine-radio-bullet">○</span>
+                      <span class="ocr-engine-card-name">Gemini Vision Model</span>
+                    </div>
+                    <span class="engine-tag tag-gemini">AI MULTIMODAL</span>
+                  </div>
+                  <p class="ocr-engine-card-desc">
+                    Google GenAI Vision (<code>gemini-2.5-flash</code>) &middot; Epigraphist-prompted for
                     Sanskrit IAST fidelity &amp; complex layout extraction.
                   </p>
                 </div>
               </label>
 
-              <!-- Option 2: Windows Native OCR -->
+              <!-- Option 3: Windows Native OCR -->
               <label class="ocr-engine-card" id="labelEngineWindows" onclick="window.selectOcrEngine('windows_native')">
                 <input type="radio" name="ocr_engine_radio" id="engineWindowsRadio" value="windows_native"
                   style="display:none;">
@@ -475,7 +494,6 @@
                 </div>
               </label>
             </div>
-          </div>
 
           <!-- TARGET RESEARCH ICONOGRAPH SELECTOR CARD -->
           <div class="target-study-selector-card" id="targetStudyCard"
@@ -568,7 +586,8 @@
                 <div>Target Research Iconograph: <strong id="ocrTargetMonographDisplay"
                     style="color:var(--ink);">Ganesha: Variations in Iconography (Study 001)</strong></div>
                 <div>Inferred Study: <strong id="ocrInferredStudyDisplay" style="color:var(--ink);"><span
-                      style="color:var(--muted);">inferring from plate header&hellip;</span></strong></div>
+                      style="color:var(--muted);">inferring from plate header&hellip;</span></strong>
+                  <button type="button" class="sample-btn" onclick="window.ocrSwitchTab('json')" style="font-size:11px; padding:2px 8px; margin-left:8px; display:inline-flex; align-items:center; gap:4px; color:#2563eb; border-color:rgba(37,99,235,0.4);"><span style="font-family:monospace; font-weight:700;">{ }</span> Show Raw JSON</button></div>
               </div>
 
               <!-- Editable study controls for THIS plate's study (title / number / access / merge) -->
@@ -583,6 +602,7 @@
                     style="font-size:10px; background:rgba(181,139,75,0.15); color:var(--accent); border:1px solid rgba(181,139,75,0.3);">gemini-2.5-flash</span></button>
                 <button type="button" class="ocr-tab" id="ocrTabPropsBtn" onclick="ocrSwitchTab('props')">Proposals
                   <span id="ocrProposalCount" class="ocr-tab-sub">0 detected</span></button>
+                <button type="button" class="ocr-tab" id="ocrTabJsonBtn" onclick="ocrSwitchTab('json')">{ } Structured JSON <span id="ocrJsonTag" class="badge" style="font-size:10px; background:rgba(37,99,235,0.15); color:#2563eb; border:1px solid rgba(37,99,235,0.3); margin-left:4px;">RAW METADATA</span></button>
               </div>
 
               <!-- TAB PANELS -->
@@ -606,6 +626,24 @@
                   <div style="font-size:13px; color:var(--muted); padding:10px;">Proposals will appear here after OCR
                     analysis.</div>
                 </div>
+              </div>
+              <div class="ocr-tabpanel" id="ocrPanelJson" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                  <span style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted);" id="ocrJsonStreamLabel">
+                    Structured Inferred Metadata (JSON) &middot; Editable before approval:
+                  </span>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="sample-btn" onclick="window.ocrCopyStructuredJson()" style="font-size:11px; padding:3px 8px;">
+                      📋 Copy JSON
+                    </button>
+                    <button type="button" class="sample-btn" onclick="window.ocrApplyJsonEdits()" style="font-size:11px; padding:3px 8px; color:#2563eb; border-color:#2563eb; font-weight:600;">
+                      ✓ Apply Edits to Study
+                    </button>
+                  </div>
+                </div>
+                <textarea id="ocrStructuredJsonTextarea" spellcheck="false"
+                  style="width:100%; min-height:240px; max-height:360px; background:var(--paper-sunken); padding:12px 14px; border-radius:var(--radius-md); font-size:12px; line-height:1.5; color:var(--ink); font-family:Consolas, Monaco, monospace; border:1px solid var(--line); resize:vertical; box-sizing:border-box;"></textarea>
+                <div id="ocrJsonStatusMsg" style="font-size:11.5px; color:#16a34a; font-weight:600; margin-top:6px; display:none;"></div>
               </div>
             </section>
           </div>
@@ -2527,7 +2565,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

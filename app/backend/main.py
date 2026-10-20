@@ -20,6 +20,7 @@ from ocr_service import (
     perform_ocr,
     clean_ocr_text,
     extract_candidate_proposals,
+    extract_plate_structured_metadata,
     commit_curator_approval,
     validate_iconography_image,
     get_ocr_context,
@@ -1590,7 +1591,7 @@ async def api_ocr_upload(
     file: Optional[UploadFile] = File(None),
     files: Optional[List[UploadFile]] = File(None),
     study_slug: str = Form("ganesa-variations-in-iconography"),
-    engine: str = Form("gemini_vision")
+    engine: str = Form("gcp_vision")
 ):
     """
     Guarded route: Multi-file / single-file OCR ingestion for series.
@@ -1648,8 +1649,9 @@ async def api_ocr_upload(
             raw_ocr = "ICONOGRAPHY SAMPLE EXTRACTED TEXT"
             cleaned_ocr = clean_ocr_text(raw_ocr)
 
-        # 3. Layer 2 Entity Extraction
+        # 3. Layer 2 Entity Extraction & Structured Metadata
         proposals = extract_candidate_proposals(cleaned_ocr)
+        structured_meta = extract_plate_structured_metadata(raw_ocr, f.filename)
         rel_url = f"/storage/images/{study_slug}/{safe_filename}"
 
         results.append({
@@ -1660,7 +1662,8 @@ async def api_ocr_upload(
             "raw_ocr": raw_ocr,
             "cleaned_ocr": cleaned_ocr,
             "word_count": len(cleaned_ocr.split()),
-            "proposals": proposals
+            "proposals": proposals,
+            "structured_metadata": structured_meta
         })
 
     # Backward compatible return: single slide fields at root + uploaded_slides array
@@ -1673,6 +1676,7 @@ async def api_ocr_upload(
         "cleaned_ocr": first_res["cleaned_ocr"],
         "word_count": first_res["word_count"],
         "proposals": first_res["proposals"],
+        "structured_metadata": first_res.get("structured_metadata"),
         "uploaded_slides": results,
         "total_uploaded": len(results)
     }

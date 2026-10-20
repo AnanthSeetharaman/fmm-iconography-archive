@@ -346,7 +346,7 @@ const state = {
   // OCR Studio State
   uploadedImage: null,
   ocrResult: null,
-  selectedOcrEngine: "gemini_vision",
+  selectedOcrEngine: "gcp_vision",
 
   // Admin Data Studio State
   adminTables: [],
@@ -1419,9 +1419,11 @@ function renderSearchResults(studies) {
 
 
 window.selectOcrEngine = function (engine) {
-  state.selectedOcrEngine = engine || "gemini_vision";
+  state.selectedOcrEngine = engine || "gcp_vision";
+  const gcpCard = document.getElementById("labelEngineGCP");
   const geminiCard = document.getElementById("labelEngineGemini");
   const winCard = document.getElementById("labelEngineWindows");
+  const radioGcp = document.getElementById("engineGCPRadio");
   const radioGemini = document.getElementById("engineGeminiRadio");
   const radioWin = document.getElementById("engineWindowsRadio");
   const activeBadge = document.getElementById("activeEngineBadge");
@@ -1429,19 +1431,47 @@ window.selectOcrEngine = function (engine) {
   const streamLabel = document.getElementById("ocrEngineStreamLabel");
   const indicatorTag = document.getElementById("ocrEngineIndicatorTag");
 
-  if (state.selectedOcrEngine === "gemini_vision") {
-    if (geminiCard) geminiCard.classList.add("active");
-    if (winCard) winCard.classList.remove("active");
-    if (radioGemini) radioGemini.checked = true;
-    if (radioWin) radioWin.checked = false;
+  // Deactivate all first
+  [gcpCard, geminiCard, winCard].forEach(c => {
+    if (c) {
+      c.classList.remove("active");
+      const b = c.querySelector(".engine-radio-bullet");
+      if (b) b.innerText = "○";
+    }
+  });
+  if (radioGcp) radioGcp.checked = false;
+  if (radioGemini) radioGemini.checked = false;
+  if (radioWin) radioWin.checked = false;
 
-    const b1 = geminiCard ? geminiCard.querySelector(".engine-radio-bullet") : null;
-    const b2 = winCard ? winCard.querySelector(".engine-radio-bullet") : null;
-    if (b1) b1.innerText = "●";
-    if (b2) b2.innerText = "○";
-
+  if (state.selectedOcrEngine === "gcp_vision") {
+    if (gcpCard) {
+      gcpCard.classList.add("active");
+      const b = gcpCard.querySelector(".engine-radio-bullet");
+      if (b) b.innerText = "●";
+    }
+    if (radioGcp) radioGcp.checked = true;
     if (activeBadge) {
-      activeBadge.innerHTML = "✦ Gemini Vision Model Active (Default)";
+      activeBadge.innerHTML = "✦ Google Cloud Vision API Active (1,000 Free/Mo)";
+      activeBadge.style.background = "rgba(37, 99, 235, 0.12)";
+      activeBadge.style.borderColor = "rgba(37, 99, 235, 0.35)";
+      activeBadge.style.color = "#2563eb";
+    }
+    if (pipeStep2Name) pipeStep2Name.innerText = "Google Cloud Vision API";
+    if (streamLabel) streamLabel.innerHTML = "Raw Engine Stream (Google Cloud Vision DOCUMENT_TEXT):";
+    if (indicatorTag) {
+      indicatorTag.innerText = "google_cloud_vision";
+      indicatorTag.style.background = "rgba(37, 99, 235, 0.15)";
+      indicatorTag.style.color = "#2563eb";
+    }
+  } else if (state.selectedOcrEngine === "gemini_vision") {
+    if (geminiCard) {
+      geminiCard.classList.add("active");
+      const b = geminiCard.querySelector(".engine-radio-bullet");
+      if (b) b.innerText = "●";
+    }
+    if (radioGemini) radioGemini.checked = true;
+    if (activeBadge) {
+      activeBadge.innerHTML = "✦ Gemini Vision Model Active";
       activeBadge.style.background = "rgba(181, 139, 75, 0.12)";
       activeBadge.style.borderColor = "rgba(181, 139, 75, 0.35)";
       activeBadge.style.color = "var(--accent)";
@@ -1454,16 +1484,12 @@ window.selectOcrEngine = function (engine) {
       indicatorTag.style.color = "var(--accent)";
     }
   } else {
-    if (winCard) winCard.classList.add("active");
-    if (geminiCard) geminiCard.classList.remove("active");
+    if (winCard) {
+      winCard.classList.add("active");
+      const b = winCard.querySelector(".engine-radio-bullet");
+      if (b) b.innerText = "●";
+    }
     if (radioWin) radioWin.checked = true;
-    if (radioGemini) radioGemini.checked = false;
-
-    const b1 = geminiCard ? geminiCard.querySelector(".engine-radio-bullet") : null;
-    const b2 = winCard ? winCard.querySelector(".engine-radio-bullet") : null;
-    if (b1) b1.innerText = "○";
-    if (b2) b2.innerText = "●";
-
     if (activeBadge) {
       activeBadge.innerHTML = "⚙ Windows Native OCR Active (Offline)";
       activeBadge.style.background = "rgba(100, 116, 139, 0.12)";
@@ -1771,8 +1797,8 @@ async function handleFileUpload(fileOrFiles) {
 
   updateOcrPipelineStep(2);
 
-  const engine = state.selectedOcrEngine || "gemini_vision";
-  const engineLabel = engine === "gemini_vision" ? "Gemini Vision Model (gemini-2.5-flash)" : "Windows Native OCR (Windows.Media.Ocr)";
+  const engine = state.selectedOcrEngine || "gcp_vision";
+  const engineLabel = engine === "gcp_vision" ? "Google Cloud Vision API (DOCUMENT_TEXT)" : (engine === "gemini_vision" ? "Gemini Vision Model (gemini-2.5-flash)" : "Windows Native OCR (Windows.Media.Ocr)");
 
   if (uploadPrompt) uploadPrompt.innerHTML = "";
 
@@ -1827,7 +1853,8 @@ async function handleFileUpload(fileOrFiles) {
             word_count: p.word_count || (cleaned ? cleaned.split(/\s+/).length : 0),
             engine_used: p.engine_used || data.engine_used,
             slide_title: (files[k].name || `Plate ${k + 1}`).replace(/\.[^.]+$/, ""),
-            proposals: (p.proposals || data.proposals || []).map(pr => ({ ...pr, approved: pr.approved !== false }))
+            proposals: (p.proposals || data.proposals || []).map(pr => ({ ...pr, approved: pr.approved !== false })),
+            structured_metadata: p.structured_metadata || data.structured_metadata || null
           }
         };
       } catch (err) {
@@ -1956,6 +1983,23 @@ function showOcrPlate(i) {
   updateOcrInferredStudy(i);
   renderDetailStudyControls(i);
 
+  const jsonTextarea = document.getElementById("ocrStructuredJsonTextarea");
+  if (jsonTextarea) {
+    if (plate.structured_metadata) {
+      jsonTextarea.value = JSON.stringify(plate.structured_metadata, null, 2);
+    } else {
+      const fallbackMeta = {
+        series_banner: "GOD IS IN THE DETAILS",
+        study_title: plate.slide_title || "UNTITLED",
+        period: "11th Century A.D",
+        provenance: "Govt. Museum, Chennai, TN",
+        ayudhas_and_attributes: [],
+        iconographic_annotations: (plate.cleaned_ocr || "").split("\n").map(s => s.trim()).filter(Boolean)
+      };
+      jsonTextarea.value = JSON.stringify(fallbackMeta, null, 2);
+    }
+  }
+
   const pubToggle = document.getElementById("ocrDetailPublicToggle");
   if (pubToggle) pubToggle.checked = !!(plate.is_public);
 
@@ -2037,8 +2081,8 @@ window.renderDetailStudyControls = renderDetailStudyControls;
 
 // Detail-pane tab switching (Cleaned / Raw / Proposals).
 function ocrSwitchTab(which) {
-  const map = { clean: "ocrPanelClean", raw: "ocrPanelRaw", props: "ocrPanelProps" };
-  const btnMap = { clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", props: "ocrTabPropsBtn" };
+  const map = { clean: "ocrPanelClean", raw: "ocrPanelRaw", props: "ocrPanelProps", json: "ocrPanelJson" };
+  const btnMap = { clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", props: "ocrTabPropsBtn", json: "ocrTabJsonBtn" };
   Object.keys(map).forEach(k => {
     const panel = document.getElementById(map[k]);
     const btn = document.getElementById(btnMap[k]);
@@ -2047,6 +2091,62 @@ function ocrSwitchTab(which) {
   });
 }
 window.ocrSwitchTab = ocrSwitchTab;
+
+// Copy raw/structured JSON to clipboard
+window.ocrCopyStructuredJson = function () {
+  const ta = document.getElementById("ocrStructuredJsonTextarea");
+  if (!ta) return;
+  navigator.clipboard.writeText(ta.value).then(() => {
+    const statusMsg = document.getElementById("ocrJsonStatusMsg");
+    if (statusMsg) {
+      statusMsg.innerText = "✓ JSON copied to clipboard!";
+      statusMsg.style.display = "block";
+      statusMsg.style.color = "#16a34a";
+      setTimeout(() => { statusMsg.style.display = "none"; }, 3000);
+    }
+  }).catch(err => {
+    console.error("Clipboard copy failed:", err);
+  });
+};
+
+// Apply edited JSON back into the active plate and study group
+window.ocrApplyJsonEdits = function () {
+  const ta = document.getElementById("ocrStructuredJsonTextarea");
+  const statusMsg = document.getElementById("ocrJsonStatusMsg");
+  if (!ta) return;
+  try {
+    const parsed = JSON.parse(ta.value);
+    const i = state.ocrPlateIndex ?? 0;
+    const plate = (state.ocrPlates || [])[i];
+    if (plate) {
+      plate.structured_metadata = parsed;
+    }
+
+    if (parsed.study_title) {
+      const groups = state.ocrGroups || [];
+      const g = groups.find(x => (x.plate_indices || []).includes(i));
+      if (g) {
+        g.study_title = parsed.study_title.trim();
+        updateOcrInferredStudy(i);
+        renderDetailStudyControls(i);
+        renderOcrStudyRail();
+      }
+    }
+
+    if (statusMsg) {
+      statusMsg.innerText = "✓ JSON metadata applied to study successfully!";
+      statusMsg.style.display = "block";
+      statusMsg.style.color = "#16a34a";
+      setTimeout(() => { statusMsg.style.display = "none"; }, 3500);
+    }
+  } catch (err) {
+    if (statusMsg) {
+      statusMsg.innerText = "⚠️ Invalid JSON syntax: " + err.message;
+      statusMsg.style.display = "block";
+      statusMsg.style.color = "#dc2626";
+    }
+  }
+};
 
 // Full-size plate lightbox.
 function openOcrLightbox() {
@@ -2721,7 +2821,7 @@ async function handleCuratorApproval() {
 
   updateOcrPipelineStep(5);
 
-  const engine = state.selectedOcrEngine === "gemini_vision" ? "gemini-2.5-flash" : "windows_media_ocr";
+  const engine = state.selectedOcrEngine || "google_cloud_vision";
 
   // Build the slides payload from the curator-edited study groups. Each group
   // becomes one study (existing study_id, or a stable new client-generated id);

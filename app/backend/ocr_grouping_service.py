@@ -163,31 +163,41 @@ _TOC_HINTS = ("table of contents", "contents")
 
 
 def extract_study_header(raw_text: Optional[str], cleaned_text: Optional[str]) -> str:
-    """
-    Best-effort extraction of the study-name header from a plate.
-    Prefers the first meaningful line of the RAW OCR (which preserves line breaks);
-    falls back to the first few words of the cleaned text (whitespace-collapsed).
-    """
     candidate = ""
-    # Header blacklist of site/brand/metadata banners that are NOT study or plate titles
-    BANNER_SKIP = ("five metal masonry", "fivemetalmasonry.com", "iconography", "shilpa shastra")
+    BANNER_SKIP = (
+        "five metal masonry",
+        "fivemetalmasonry.com",
+        "iconography",
+        "shilpa shastra",
+        "god is in the details",
+        "panchaloha primer",
+    )
 
     if raw_text:
-        lines = [ln.strip() for ln in re.split(r"[\r\n]+", raw_text) if ln.strip()]
-        for ln in lines:
+        raw_lines = [ln.strip() for ln in re.split(r"[\r\n]+", raw_text) if ln.strip()]
+        for idx, ln in enumerate(raw_lines):
             clean_l = ln.lower().strip()
-            # Skip if line is just the brand watermark/banner
+            clean_l = re.sub(r"^[.\-•–—\s]+", "", clean_l)
             if any(clean_l == b or clean_l.startswith(b) for b in BANNER_SKIP):
                 continue
-            # Skip pure page/plate markers and lines with too few letters
+            if "century" in clean_l or "museum" in clean_l:
+                continue
             if len(re.sub(r"[^A-Za-z]", "", ln)) >= 3:
-                candidate = ln
+                candidate = re.sub(r"^[.\-•–—\s]+", "", ln)
+                if idx + 1 < len(raw_lines):
+                    next_l = raw_lines[idx + 1].strip()
+                    next_clean = next_l.lower()
+                    if (
+                        next_clean.startswith("and ")
+                        or next_clean == "attendant"
+                        or (len(next_l) < 20 and not any(w in next_clean for w in ("century", "museum", "five", "smm", "govt")))
+                    ):
+                        candidate += " " + next_l
                 break
     if not candidate and cleaned_text:
-        words = [w for w in cleaned_text.split() if w.lower() not in ("five", "metal", "masonry", "fivemetalmasonry.com")]
+        words = [w for w in cleaned_text.split() if w.lower() not in ("five", "metal", "masonry", "fivemetalmasonry.com", "god", "details")]
         candidate = " ".join(words[:8])
 
-    # Strip leading plate/page/figure markers and trailing page numbers
     candidate = re.sub(r"^(plate|pl\.?|page|p\.?|fig\.?|figure|no\.?)\s*\d+[:.\-)]?\s*", "", candidate, flags=re.I)
     candidate = re.sub(r"\s*\b\d{1,4}\b\s*$", "", candidate)
     candidate = " ".join(candidate.split()[:9])
