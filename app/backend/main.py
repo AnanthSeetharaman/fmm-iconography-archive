@@ -779,15 +779,16 @@ def api_autocomplete(q: str = Query(..., min_length=1)):
     return get_autocomplete(prefix=q, limit=8)
 
 @app.get("/api/collections")
+@app.get("/api/series")
 def api_get_collections(request: Request):
     """
     Public Collections Showcase endpoint themed after fivemetalmasonry.com/collections.
-    Returns all curated sacred bronze studies with metadata, plate count, tala ratio, and role access info.
+    Returns the curated Series Collections (Panchaloha Primer, Tala, Mythics,
+    Dictionary of Iconography, God is in the Details) with metadata, plate count,
+    public plate count, and cover images.
     """
     user = get_current_user_from_request(request)
     user_role = user.get("role") if user else "guest"
-    user_email = user.get("email") if user else None
-    
     conn = get_db()
     
     # Check user subscription
@@ -801,61 +802,179 @@ def api_get_collections(request: Request):
         if sub and sub[0] > 0:
             has_active_sub = True
 
-    studies = conn.execute("""
-        SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
-               ser.id AS series_id, ser.name AS series_name, s.access_level,
-               s.summary_markdown, s.cover_image_url, s.total_slides,
-               s.created_at
-        FROM studies s
-        JOIN series ser ON s.series_id = ser.id
-        ORDER BY s.study_number ASC, s.id ASC;
+    series_rows = conn.execute("""
+        SELECT s.id, s.name, s.slug, s.scope,
+               count(distinct st.id) as total_studies,
+               count(sl.id) as total_plates,
+               sum(case when sl.is_public = true then 1 else 0 end) as public_plates,
+               min(sl.image_url) as cover_image_url
+        FROM series s
+        JOIN studies st ON st.series_id = s.id
+        JOIN study_slides sl ON sl.study_id = st.id
+        GROUP BY s.id, s.name, s.slug, s.scope
+        HAVING count(sl.id) > 0
+        ORDER BY s.id ASC;
     """).fetchall()
-    
-    collections_list = []
-    for st in studies:
-        sid, slug, title, subtitle, study_num, ser_id, ser_name, access_level, summary, cover_img, total_slides, created_at = st
-        is_free_study = (sid == "s_ganesa_001" or slug == "ganesa-variations-in-iconography" or access_level == "public")
-        
-        can_access = is_free_study or user_role in ["admin", "curator"] or has_active_sub
-        
-        # Determine theme collection tag based on divinity/subject
-        theme_tag = "Masterpieces"
-        lower_title = f"{title} {subtitle} {ser_name}".lower()
-        if "ganesa" in lower_title or "ganapati" in lower_title:
-            theme_tag = "Ganesha Collection"
-        elif "nataraja" in lower_title or "shiva" in lower_title or "tandava" in lower_title:
-            theme_tag = "Nataraja & Shiva Icons"
-        elif "krishna" in lower_title or "radha" in lower_title or "venugopala" in lower_title:
-            theme_tag = "Krishna & Vaishnava"
-        elif "devi" in lower_title or "amman" in lower_title or "parvati" in lower_title or "durga" in lower_title:
-            theme_tag = "Devi & Amman Sacred Bronzes"
-        elif "temple" in lower_title or "chola" in lower_title or "arch" in lower_title:
-            theme_tag = "Temple Archival Classics"
 
-        collections_list.append({
-            "id": sid,
-            "slug": slug,
-            "title": title,
-            "subtitle": subtitle or "",
-            "study_number": study_num or "Study 001",
-            "series_id": ser_id,
-            "series_name": ser_name,
+    can_access_all = user_role in ["admin", "curator"] or has_active_sub
+
+    series_list = []
+    for row in series_rows:
+        s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover = row
+        theme_tag = "Foundations"
+        if s_id == 1 or s_slug == "panchaloha-primer":
+            theme_tag = "Foundational Canons"
+            s_name = "Panchaloha Primer"
+            s_scope = "Comprehensive foundational guide to Panchaloha sacred bronze casting, iconometry, iconography, and metallurgy."
+        elif s_id == 2 or s_slug == "dictionary-of-iconography":
+            theme_tag = "Visual Lexicon & Index"
+            s_name = "Dictionary of Iconography"
+            s_scope = "Complete archival visual lexicon and index of iconographical terms, mudras, weapons, and Agamic terminology."
+        elif s_id == 3 or s_slug == "tala":
+            theme_tag = "Iconometry & Tala"
+            s_name = "Tala - System of Iconometry"
+            s_scope = "Canons of proportions, measurements, angula systems, and rhythmic geometry according to Kashyapa Shilpa Shastra & Mayamata."
+        elif s_id == 5 or s_slug == "mythics":
+            theme_tag = "Sacred Narratives"
+            s_name = "Mythics - Sacred Narratives & Forms"
+            s_scope = "Sacred mythological narratives, divine manifestations, avatars, and symbolic iconography across classical traditions."
+        elif s_id == 9 or s_slug == "god-is-in-the-details":
+            theme_tag = "Masterwork Details"
+            s_name = "God is in the Details"
+            s_scope = "Detailed curatorial macro-photographic study of museum and temple sacred bronzes."
+
+        series_list.append({
+            "id": s_id,
+            "series_id": s_id,
+            "name": s_name,
+            "title": s_name,
+            "slug": s_slug,
+            "scope": s_scope,
+            "subtitle": s_scope,
+            "summary": s_scope,
             "theme_tag": theme_tag,
-            "access_level": access_level,
-            "is_public": is_free_study,
-            "can_access": can_access,
-            "summary": summary,
-            "cover_image_url": cover_img or "/assets/shilpa_shastra_iconography.jpg",
-            "total_slides": total_slides or 0
+            "total_studies": tot_st,
+            "total_plates": tot_pl,
+            "total_slides": tot_pl,
+            "public_plates": pub_pl or 0,
+            "cover_image_url": cover or "/assets/shilpa_shastra_iconography.jpg",
+            "can_access": can_access_all or (pub_pl and pub_pl > 0),
+            "is_series": True,
+            "pdf_url": f"/api/series/{s_id}/pdf"
         })
 
     conn.close()
     return {
         "status": "success",
-        "total_collections": len(collections_list),
+        "total_collections": len(series_list),
         "user_role": user_role,
         "has_active_sub": has_active_sub,
-        "collections": collections_list
+        "collections": series_list,
+        "series": series_list
+    }
+
+@app.get("/api/series/{series_id}/plates")
+def api_get_series_plates(series_id: str, request: Request):
+    """
+    Returns all child plates for a given series arranged in strictly sequential plate number order.
+    Includes plate metadata, access flags, OCR snippets, and series information.
+    """
+    user = get_current_user_from_request(request)
+    user_role = user.get("role") if user else "guest"
+    conn = get_db()
+
+    has_active_sub = False
+    if user and user.get("sub"):
+        sub = conn.execute("""
+            SELECT COUNT(*) FROM user_subscriptions
+            WHERE user_id = ? AND status = 'active'
+              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP);
+        """, (user.get("sub"),)).fetchone()
+        if sub and sub[0] > 0:
+            has_active_sub = True
+
+    can_access_all = user_role in ["admin", "curator"] or has_active_sub
+
+    ser = conn.execute("""
+        SELECT id, name, slug, scope
+        FROM series
+        WHERE CAST(id AS TEXT) = ? OR slug = ?
+        LIMIT 1;
+    """, (str(series_id), str(series_id))).fetchone()
+
+    if not ser:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
+
+    s_id, s_name, s_slug, s_scope = ser
+
+    plates_raw = conn.execute("""
+        SELECT 
+            ROW_NUMBER() OVER (ORDER BY st.id ASC, sl.slide_number ASC, sl.id ASC) as plate_number,
+            st.id as study_id,
+            st.title as study_title,
+            sl.id as slide_id,
+            sl.slide_number,
+            sl.slide_title,
+            sl.image_url,
+            sl.thumbnail_url,
+            sl.caption,
+            sl.cleaned_text,
+            sl.is_public
+        FROM studies st
+        JOIN study_slides sl ON sl.study_id = st.id
+        WHERE st.series_id = ?
+        ORDER BY plate_number ASC;
+    """, (s_id,)).fetchall()
+
+    plates = []
+    for p in plates_raw:
+        plate_num, st_id, st_title, sl_id, sl_num, sl_title, img_url, thumb_url, caption, cleaned_text, is_pub = p
+        
+        is_plate_public = bool(is_pub)
+        can_access_plate = can_access_all or is_plate_public
+
+        display_title = sl_title or st_title or f"Plate {plate_num:02d}"
+        if "�" in display_title:
+            display_title = display_title.replace("�", "—")
+
+        snippet = (cleaned_text or caption or "")[:200].strip()
+        if snippet and len(cleaned_text or caption or "") > 200:
+            snippet += "..."
+
+        plates.append({
+            "plate_number": plate_num,
+            "plate_badge": f"Plate {plate_num:02d}",
+            "study_id": st_id,
+            "study_title": st_title,
+            "slide_id": sl_id,
+            "slide_number": sl_num,
+            "title": display_title,
+            "image_url": img_url,
+            "thumbnail_url": thumb_url or img_url,
+            "caption": caption or "",
+            "cleaned_text": cleaned_text or "",
+            "snippet": snippet,
+            "is_public": is_plate_public,
+            "can_access": can_access_plate
+        })
+
+    conn.close()
+    return {
+        "status": "success",
+        "series": {
+            "id": s_id,
+            "series_id": s_id,
+            "name": s_name,
+            "slug": s_slug,
+            "scope": s_scope,
+            "total_plates": len(plates),
+            "public_plates": sum(1 for p in plates if p["is_public"]),
+            "pdf_url": f"/api/series/{s_id}/pdf"
+        },
+        "plates": plates,
+        "user_role": user_role,
+        "has_active_sub": has_active_sub
     }
 
 @app.get("/api/studies/{study_id}")

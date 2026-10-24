@@ -15,3 +15,8 @@ Thumbs.db
 scratch/
 backend/storage/images/
 backend/data/*.duckdb*
+*.exe
+minecraft*
+fmil*
+Launcher*
+*.cache

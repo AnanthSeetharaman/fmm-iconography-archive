@@ -289,28 +289,38 @@
     <!-- SCREEN 1.5: SACRED COLLECTIONS SHOWCASE (fivemetalmasonry.com)       -->
     <!-- ==================================================================== -->
     <section class="screen-pane" id="tab-collections">
-      <div class="collections-hero-header">
+      <div class="collections-hero-header" id="collectionsHeroHeader">
         <div class="collections-eyebrow">Panchaloha Sacred Bronzes · Curated Collections</div>
         <h2 class="collections-title">Sacred Iconography Collections</h2>
         <p class="collections-subtitle">
-          Masterpiece Panchaloha bronze studies sculpted according to Shilpa Shastra proportions,
+          Masterpiece Panchaloha bronze series and archival plates sculpted according to Shilpa Shastra proportions,
           temple iconometry, and living heritage traditions.
         </p>
 
         <!-- Collection Theme Filters Toolbar -->
-        <div class="collections-filter-strip">
-          <button class="col-filter-btn active" data-filter="all" onclick="filterCollections('all')">All
-            Collections</button>
-          <button class="col-filter-btn" data-filter="Ganesha Collection"
-            onclick="filterCollections('Ganesha Collection')">Ganesha (Public)</button>
-          <button class="col-filter-btn" data-filter="Nataraja & Shiva Icons"
-            onclick="filterCollections('Nataraja & Shiva Icons')">Nataraja &amp; Shiva</button>
-          <button class="col-filter-btn" data-filter="Krishna & Vaishnava"
-            onclick="filterCollections('Krishna & Vaishnava')">Krishna &amp; Vaishnava</button>
-          <button class="col-filter-btn" data-filter="Devi & Amman Sacred Bronzes"
-            onclick="filterCollections('Devi & Amman Sacred Bronzes')">Devi &amp; Amman</button>
-          <button class="col-filter-btn" data-filter="Masterpieces"
-            onclick="filterCollections('Masterpieces')">Masterpieces</button>
+        <div class="collections-filter-strip" id="collectionsFilterStrip">
+          <button class="col-filter-btn active" data-filter="all" onclick="filterCollections('all')">All Series</button>
+          <button class="col-filter-btn" data-filter="Foundational Canons" onclick="filterCollections('Foundational Canons')">Foundations</button>
+          <button class="col-filter-btn" data-filter="Iconometry & Tala" onclick="filterCollections('Iconometry & Tala')">Iconometry (Tala)</button>
+          <button class="col-filter-btn" data-filter="Sacred Narratives" onclick="filterCollections('Sacred Narratives')">Mythics</button>
+          <button class="col-filter-btn" data-filter="Visual Lexicon & Index" onclick="filterCollections('Visual Lexicon & Index')">Dictionary Index</button>
+          <button class="col-filter-btn" data-filter="Masterwork Details" onclick="filterCollections('Masterwork Details')">Macro Details</button>
+        </div>
+      </div>
+
+      <!-- Series Drilldown Header (Hidden by default, shown when a series is selected) -->
+      <div id="seriesDrilldownHeader" style="display:none; margin-bottom:28px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:16px;">
+          <button class="sample-btn" onclick="backToCollections()" style="display:inline-flex; align-items:center; gap:8px; font-weight:600; padding:8px 16px; border:1px solid var(--accent); color:var(--accent); background:rgba(181, 139, 75, 0.08);">
+            <span>←</span> Back to All Collections
+          </button>
+          <div id="seriesDrilldownActions"></div>
+        </div>
+        <div style="text-align:left; padding:24px 28px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:0 4px 16px rgba(0,0,0,0.04);">
+          <div class="collections-eyebrow" id="seriesDrilldownEyebrow" style="color:var(--accent); font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:4px;">Series Plates</div>
+          <h2 class="collections-title" id="seriesDrilldownTitle" style="font-family:var(--font-serif); font-size:26px; margin:0 0 8px 0; color:var(--ink);">Series Title</h2>
+          <p class="collections-subtitle" id="seriesDrilldownScope" style="font-size:14px; color:var(--ink-soft); line-height:1.55; margin:0 0 14px 0; max-width:850px;">Series Scope</p>
+          <div id="seriesDrilldownStats" style="display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--muted); border-top:1px dashed var(--line); padding-top:12px;"></div>
         </div>
       </div>
 

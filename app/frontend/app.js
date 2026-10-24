@@ -1268,17 +1268,13 @@ function renderSearchResults(studies) {
           <!-- Slide Image Viewer OR Clean Slate Ingestion Placeholder -->
           ${hasSlides ? `
             <div class="slide-viewer-box">
-              <div class="slide-image-container drm-protected">
+              <div class="slide-image-container drm-protected" style="cursor:pointer;" title="Click to explore study notes & plates">
                 <img class="slide-image" id="slide-img-${study.study_id}" src="${formatImageUrl(slides[curSlideIdx].image_url)}" onerror="this.style.display='none';" alt="Carousel Slide Plate">
                 <!-- DRM Invisible Shield to block right click & drag -->
                 <div class="drm-shield" title="Archival Protected Image. Right click disabled."></div>
                 <div class="watermark-badge">Five Metal Masonry · Digital Archive</div>
               </div>
-              <div class="slide-controls-overlay">
-                <button class="ctrl-btn prev-slide-btn" title="Previous Slide"><img src="assets/icons/arrow-left.svg" class="fmm-icon" alt="Prev" /></button>
-                <button class="ctrl-btn next-slide-btn" title="Next Slide"><img src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></button>
-                <button class="ctrl-btn preview-plate-btn" title="Preview Full High-Res Plate"><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="Preview" /></button>
-              </div>
+
             </div>
           ` : `
             <div class="slide-viewer-box empty-ingestion-box" style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:300px; background:var(--paper-sunken); border:2px dashed var(--line); border-radius:var(--radius-md); padding:28px 20px; text-align:center;">
@@ -1353,60 +1349,58 @@ function renderSearchResults(studies) {
 
     resultsContainer.appendChild(card);
 
-    // Carousel Interactivity (if not locked)
-    const prevBtn = card.querySelector(".prev-slide-btn");
-    const nextBtn = card.querySelector(".next-slide-btn");
-    const previewBtn = card.querySelector(".preview-plate-btn");
+    // Clean Search Interactivity: Clicking image or Explore deep-dives into study
+    const imgContainer = card.querySelector(".slide-image-container");
+    if (imgContainer) {
+      imgContainer.addEventListener("click", () => {
+        openStudyNotesModal(study.study_id);
+      });
+    }
+
     const downloadBtn = card.querySelector(".request-download-btn");
     const thumbItems = card.querySelectorAll(".thumb-item");
 
-    if (prevBtn) {
-      function updateCarouselSlide(idx) {
-        if (!slides || slides.length === 0) return;
-        if (idx < 0) idx = slides.length - 1;
-        if (idx >= slides.length) idx = 0;
-        curSlideIdx = idx;
+    function updateCarouselSlide(idx) {
+      if (!slides || slides.length === 0) return;
+      if (idx < 0) idx = slides.length - 1;
+      if (idx >= slides.length) idx = 0;
+      curSlideIdx = idx;
 
-        const sl = slides[curSlideIdx];
-        if (!sl) return;
+      const sl = slides[curSlideIdx];
+      if (!sl) return;
 
-        card.querySelector(`#slide-img-${study.study_id}`).src = formatImageUrl(sl.image_url);
-        card.querySelector(`#slide-num-lbl-${study.study_id}`).innerText = `Slide ${sl.slide_number} of ${slides.length}`;
-        card.querySelector(`#slide-title-${study.study_id}`).innerText = sl.slide_title;
-        card.querySelector(`#slide-caption-${study.study_id}`).innerText = sl.caption || '';
-        const ocrEl = card.querySelector(`#slide-ocr-snippet-${study.study_id}`);
-        if (ocrEl) {
-          if (sl.has_term_hit && sl.snippet) {
-            ocrEl.style.display = 'block';
-            const titleEl = card.querySelector(`#slide-snippet-title-${study.study_id}`);
-            const bodyEl = card.querySelector(`#slide-snippet-body-${study.study_id}`);
-            if (titleEl) titleEl.innerText = `Embedded Text Corpus Match (Plate ${sl.slide_number})`;
-            if (bodyEl) bodyEl.innerText = `"${sl.snippet}"`;
-          } else {
-            ocrEl.style.display = 'none';
-          }
+      const imgEl = card.querySelector(`#slide-img-${study.study_id}`);
+      if (imgEl) imgEl.src = formatImageUrl(sl.image_url);
+      const numLbl = card.querySelector(`#slide-num-lbl-${study.study_id}`);
+      if (numLbl) numLbl.innerText = `Plate ${sl.slide_number} of ${slides.length}`;
+      const titleEl = card.querySelector(`#slide-title-${study.study_id}`);
+      if (titleEl) titleEl.innerText = sl.slide_title;
+      const capEl = card.querySelector(`#slide-caption-${study.study_id}`);
+      if (capEl) capEl.innerText = sl.caption || '';
+      const ocrEl = card.querySelector(`#slide-ocr-snippet-${study.study_id}`);
+      if (ocrEl) {
+        if (sl.has_term_hit && sl.snippet) {
+          ocrEl.style.display = 'block';
+          const titleEl = card.querySelector(`#slide-snippet-title-${study.study_id}`);
+          const bodyEl = card.querySelector(`#slide-snippet-body-${study.study_id}`);
+          if (titleEl) titleEl.innerText = `Embedded Text Corpus Match (Plate ${sl.slide_number})`;
+          if (bodyEl) bodyEl.innerText = `"${sl.snippet}"`;
+        } else {
+          ocrEl.style.display = 'none';
         }
-
-        thumbItems.forEach((th, tIdx) => {
-          th.classList.toggle("active", tIdx === curSlideIdx);
-        });
       }
 
-      prevBtn.addEventListener("click", () => updateCarouselSlide(curSlideIdx - 1));
-      nextBtn.addEventListener("click", () => updateCarouselSlide(curSlideIdx + 1));
-
-      previewBtn.addEventListener("click", () => {
-        const sl = slides[curSlideIdx];
-        openLightbox(sl ? sl.image_url : study.cover_image_url, `${study.title} - Plate ${sl ? sl.slide_number : 1}`);
-      });
-
-      thumbItems.forEach(th => {
-        th.addEventListener("click", () => {
-          const idx = parseInt(th.dataset.index, 10);
-          updateCarouselSlide(idx);
-        });
+      thumbItems.forEach((th, tIdx) => {
+        th.classList.toggle("active", tIdx === curSlideIdx);
       });
     }
+
+    thumbItems.forEach(th => {
+      th.addEventListener("click", () => {
+        const idx = parseInt(th.dataset.index, 10);
+        updateCarouselSlide(idx);
+      });
+    });
 
     if (downloadBtn) {
       downloadBtn.addEventListener("click", () => {
@@ -4161,26 +4155,33 @@ window.handleHeroSlideClick = function () {
 };
 
 // ============================================================================
-// SACRED COLLECTIONS VIEW (fivemetalmasonry.com/collections style)
+// SACRED COLLECTIONS VIEW: SERIES-FIRST DRILLDOWN ARCHITECTURE
 // ============================================================================
 let loadedCollectionsData = null;
 let activeCollectionFilter = "all";
+let currentSeriesDrilldownId = null;
 
 async function loadCollectionsView() {
+  currentSeriesDrilldownId = null;
+  const drillHeader = document.getElementById("seriesDrilldownHeader");
+  if (drillHeader) drillHeader.style.display = "none";
+  const heroHeader = document.getElementById("collectionsHeroHeader");
+  if (heroHeader) heroHeader.style.display = "block";
+
   const grid = document.getElementById("collectionsCardsGrid");
   if (!grid) return;
 
   grid.innerHTML = `
     <div class="loading-state-box" style="grid-column: 1 / -1; text-align:center; padding:50px;">
       <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
-      <div style="margin-top:12px; color:var(--muted); font-size:14px;">Loading Panchaloha Sacred Collections...</div>
+      <div style="margin-top:12px; color:var(--muted); font-size:14px;">Loading Sacred Bronze Collections...</div>
     </div>
   `;
 
   try {
     const res = await fetch(`${API_BASE}/api/collections`);
     const data = await res.json();
-    loadedCollectionsData = data.collections || [];
+    loadedCollectionsData = data.collections || data.series || [];
     renderCollectionsGrid(activeCollectionFilter);
   } catch (err) {
     console.error("Failed to load collections:", err);
@@ -4200,14 +4201,14 @@ function renderCollectionsGrid(filterTheme) {
 
   let filtered = loadedCollectionsData;
   if (filterTheme && filterTheme !== "all") {
-    filtered = loadedCollectionsData.filter(c => c.theme_tag === filterTheme || c.title.includes(filterTheme));
+    filtered = loadedCollectionsData.filter(c => c.theme_tag === filterTheme || (c.title && c.title.includes(filterTheme)) || (c.name && c.name.includes(filterTheme)));
   }
 
   if (filtered.length === 0) {
     grid.innerHTML = `
       <div style="grid-column:1 / -1; text-align:center; padding:50px; background:var(--paper-raised); border:1px dashed var(--line); border-radius:var(--radius-lg);">
-        <h4 style="font-family:var(--font-serif); font-size:18px; color:var(--ink);">No studies found in this collection category.</h4>
-        <button class="sample-btn" onclick="filterCollections('all')" style="margin-top:12px;">View All Collections</button>
+        <h4 style="font-family:var(--font-serif); font-size:18px; color:var(--ink);">No collections found in this category.</h4>
+        <button class="sample-btn" onclick="filterCollections('all')" style="margin-top:12px;">View All Series</button>
       </div>
     `;
     return;
@@ -4217,55 +4218,48 @@ function renderCollectionsGrid(filterTheme) {
     const card = document.createElement("div");
     card.className = "collection-card";
 
-    const isPublic = item.access_level === "public" || item.is_public;
+    const isPublic = item.public_plates > 0;
     const canAccess = item.can_access;
 
     card.innerHTML = `
-      <div class="col-card-img-wrap">
-        <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+      <div class="col-card-img-wrap" style="cursor:pointer;">
+        <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title || item.name)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row">
           <span class="col-theme-badge">${sanitizeHTML(item.theme_tag || 'Iconography')}</span>
-          ${isPublic
-        ? '<span class="col-access-badge public">✓ Public Study</span>'
-        : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
-      }
+          <span class="col-access-badge public">✓ ${item.public_plates || 3} Free Plates</span>
         </div>
       </div>
-      <div class="col-card-body">
-        <div class="col-card-meta">${item.total_slides || 1} Archival Plate${(item.total_slides || 1) > 1 ? 's' : ''} · ${sanitizeHTML(item.study_number || 'Study')}</div>
-        <h3 class="col-card-title">${sanitizeHTML(item.title)}</h3>
-        <p class="col-card-sub">${sanitizeHTML(item.subtitle || '')}</p>
-        <p class="col-card-desc">${sanitizeHTML(item.summary || '')}</p>
+      <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
+        <div class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Series')}</div>
+        <h3 class="col-card-title">${sanitizeHTML(item.title || item.name)}</h3>
+        <p class="col-card-desc" style="line-height:1.5; color:var(--ink-soft); flex:1;">${sanitizeHTML(item.scope || item.summary || '')}</p>
         
-        <div class="col-card-actions">
-          <button class="btn-primary col-card-btn explore-col-btn" style="flex:1;">
+        <div class="col-card-actions" style="margin-top:auto; padding-top:14px;">
+          <button class="btn-primary col-card-btn explore-series-btn" style="flex:1;">
             <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
-            ${canAccess ? 'Explore Study' : 'Preview &amp; Unlock'}
+            Explore Series &amp; Plates →
           </button>
-          <button class="btn-secondary col-pdf-btn" title="Download Research PDF" style="padding:8px 12px;">
+          <button class="btn-secondary col-pdf-btn" title="Download Full Series PDF" style="padding:8px 12px;">
             <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
           </button>
         </div>
       </div>
     `;
 
-    const exploreBtn = card.querySelector(".explore-col-btn");
+    const imgWrap = card.querySelector(".col-card-img-wrap");
+    if (imgWrap) {
+      imgWrap.addEventListener("click", () => loadSeriesDrilldown(item.id));
+    }
+
+    const exploreBtn = card.querySelector(".explore-series-btn");
     exploreBtn.addEventListener("click", () => {
-      if (canAccess) {
-        openStudyNotesModal(item.id);
-      } else {
-        openSubscriptionGate({
-          study_id: item.id,
-          title: item.title,
-          total_slides: item.total_slides
-        });
-      }
+      loadSeriesDrilldown(item.id);
     });
 
     const pdfBtn = card.querySelector(".col-pdf-btn");
     pdfBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      downloadStudyPdf(item.id);
+      downloadSeriesPdf(item.id, item.name);
     });
 
     grid.appendChild(card);
@@ -4277,7 +4271,157 @@ window.filterCollections = function (theme) {
   document.querySelectorAll(".col-filter-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.filter === theme);
   });
+  if (currentSeriesDrilldownId) {
+    backToCollections();
+  }
   renderCollectionsGrid(theme);
+};
+
+window.backToCollections = function () {
+  currentSeriesDrilldownId = null;
+  const drillHeader = document.getElementById("seriesDrilldownHeader");
+  if (drillHeader) drillHeader.style.display = "none";
+  const heroHeader = document.getElementById("collectionsHeroHeader");
+  if (heroHeader) heroHeader.style.display = "block";
+  renderCollectionsGrid(activeCollectionFilter);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+window.loadSeriesDrilldown = async function (seriesId) {
+  currentSeriesDrilldownId = seriesId;
+  const heroHeader = document.getElementById("collectionsHeroHeader");
+  if (heroHeader) heroHeader.style.display = "none";
+
+  const drillHeader = document.getElementById("seriesDrilldownHeader");
+  const eyebrowEl = document.getElementById("seriesDrilldownEyebrow");
+  const titleEl = document.getElementById("seriesDrilldownTitle");
+  const scopeEl = document.getElementById("seriesDrilldownScope");
+  const statsEl = document.getElementById("seriesDrilldownStats");
+  const actionsEl = document.getElementById("seriesDrilldownActions");
+
+  if (drillHeader) drillHeader.style.display = "block";
+  if (titleEl) titleEl.textContent = "Loading Series Canon...";
+  if (scopeEl) scopeEl.textContent = "Fetching child plates in sequential order...";
+
+  const grid = document.getElementById("collectionsCardsGrid");
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <div class="loading-state-box" style="grid-column: 1 / -1; text-align:center; padding:50px;">
+      <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
+      <div style="margin-top:12px; color:var(--muted); font-size:14px;">Loading Sequential Archival Plates...</div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/series/${seriesId}/plates`);
+    if (!res.ok) {
+      throw new Error(`Failed to load series plates (Status: ${res.status})`);
+    }
+    const data = await res.json();
+    const ser = data.series || {};
+    const plates = data.plates || [];
+
+    if (eyebrowEl) eyebrowEl.textContent = `Five Metal Masonry Archival Canon · Series ${ser.id}`;
+    if (titleEl) titleEl.textContent = ser.name;
+    if (scopeEl) scopeEl.textContent = ser.scope || "Curated sacred bronze canon arranged in sequential order.";
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <span><strong>${ser.total_plates}</strong> Total Plates</span>
+        <span>·</span>
+        <span style="color:var(--accent); font-weight:600;">Plates 1–${ser.public_plates || 3} Free Public Access</span>
+        <span>·</span>
+        <span>Plates ${(ser.public_plates || 3) + 1}–${ser.total_plates} Scholar Access</span>
+      `;
+    }
+    if (actionsEl) {
+      actionsEl.innerHTML = `
+        <button class="btn-primary btn-gold" onclick="downloadSeriesPdf(${ser.id}, '${ser.name.replace(/'/g, "\'")}')" style="padding:9px 18px; font-size:13px; font-weight:700;">
+          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Full Series PDF
+        </button>
+      `;
+    }
+
+    grid.innerHTML = "";
+
+    plates.forEach(p => {
+      const card = document.createElement("div");
+      card.className = "collection-card";
+      card.style.display = "flex";
+      card.style.flexDirection = "column";
+
+      const isPublic = p.is_public;
+      const canAccess = p.can_access;
+
+      card.innerHTML = `
+        <div class="col-card-img-wrap" style="cursor:pointer;">
+          <img src="${formatImageUrl(p.image_url)}" alt="${sanitizeHTML(p.title)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+          <div class="col-card-badge-row">
+            <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${p.plate_badge}</span>
+            ${isPublic
+              ? '<span class="col-access-badge public">✓ Public Plate</span>'
+              : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
+            }
+          </div>
+        </div>
+        <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
+          <div class="col-card-meta">${p.plate_badge} · ${isPublic ? 'Open Access' : 'Scholar Tier'}</div>
+          <h4 class="col-card-title" style="font-size:16px; margin:0 0 6px 0;">${sanitizeHTML(p.title)}</h4>
+          <p class="col-card-desc" style="font-size:12px; line-height:1.5; color:var(--muted); flex:1; margin-bottom:12px;">
+            ${sanitizeHTML(p.snippet || p.caption || 'Archival plate with inscribed iconometric canon.')}
+          </p>
+          
+          <div class="col-card-actions" style="margin-top:auto;">
+            <button class="btn-primary col-card-btn view-plate-btn" style="flex:1; padding:8px 12px; font-size:12.5px;">
+              <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
+              ${canAccess ? 'Explore Plate &amp; Notes' : 'Preview &amp; Unlock'}
+            </button>
+            <button class="btn-secondary zoom-plate-btn" title="Zoom High-Res Plate" style="padding:8px 10px;">
+              <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      const clickAction = () => {
+        if (canAccess) {
+          openStudyNotesModal(p.study_id);
+        } else {
+          openSubscriptionGate({
+            study_id: p.study_id,
+            title: p.title,
+            total_slides: 1
+          });
+        }
+      };
+
+      const imgWrap = card.querySelector(".col-card-img-wrap");
+      if (imgWrap) imgWrap.addEventListener("click", clickAction);
+
+      const viewBtn = card.querySelector(".view-plate-btn");
+      if (viewBtn) viewBtn.addEventListener("click", clickAction);
+
+      const zoomBtn = card.querySelector(".zoom-plate-btn");
+      if (zoomBtn) {
+        zoomBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openLightbox(p.image_url, `${p.plate_badge}: ${p.title}`);
+        });
+      }
+
+      grid.appendChild(card);
+    });
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+  } catch (err) {
+    console.error("Failed to load series plates:", err);
+    grid.innerHTML = `
+      <div style="grid-column:1 / -1; text-align:center; padding:40px; color:var(--danger);">
+        Failed to load series plates: ${err.message}
+      </div>
+    `;
+  }
 };
 
 // ============================================================================
