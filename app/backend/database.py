@@ -2,6 +2,7 @@ import os
 import re
 from typing import List, Dict, Any, Optional, Tuple
 import psycopg2
+import psycopg2.pool
 from dotenv import load_dotenv
 
 try:
@@ -17,10 +18,18 @@ from config import DB_FILE
 class PostgresWrapper:
     """PostgreSQL adapter providing seamless DuckDB API compatibility.
     Handles '?' parameter placeholders, SHOW TABLES, PRAGMA table_info, and vector deserialization.
+    Supports connection pool check-in upon close().
     """
-    def __init__(self, raw_conn):
+    def __init__(self, raw_conn, pool=None):
         self._conn = raw_conn
         self._cur = raw_conn.cursor()
+        self._pool = pool
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
 
     @property
     def description(self):
@@ -102,16 +111,62 @@ class PostgresWrapper:
             self._cur.close()
         except Exception:
             pass
+        if self._pool and self._conn:
+            try:
+                if not self._conn.closed:
+                    self._conn.rollback()
+                self._pool.putconn(self._conn)
+            except Exception:
+                try:
+                    self._pool.putconn(self._conn, close=True)
+                except Exception:
+                    pass
+            self._conn = None
+        elif self._conn:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+
+_pg_pool = None
+
+def get_pg_pool():
+    """Initializes and returns a thread-safe PostgreSQL connection pool."""
+    global _pg_pool
+    if _pg_pool is None and DATABASE_URL:
         try:
-            self._conn.close()
-        except Exception:
-            pass
+            _pg_pool = psycopg2.pool.ThreadedConnectionPool(
+                minconn=2,
+                maxconn=20,
+                dsn=DATABASE_URL,
+                connect_timeout=10
+            )
+            print("[Database] Initialized PostgreSQL connection pool (min=2, max=20).")
+        except Exception as e:
+            print(f"[Database Warning] Failed to initialize Postgres connection pool ({e}). Direct connections will be used.")
+            _pg_pool = None
+    return _pg_pool
 
 def get_db():
-    """Returns an active database connection to Supabase PostgreSQL.
-    Falls back to local DuckDB only if DATABASE_URL is unavailable.
+    """Returns an active database connection to Supabase PostgreSQL from pool.
+    Falls back to direct connection or local DuckDB only if unavailable.
     """
     if DATABASE_URL:
+        pool = get_pg_pool()
+        if pool:
+            try:
+                raw_conn = pool.getconn()
+                if raw_conn.closed != 0:
+                    try:
+                        pool.putconn(raw_conn, close=True)
+                    except Exception:
+                        pass
+                    raw_conn = pool.getconn()
+                raw_conn.autocommit = True
+                return PostgresWrapper(raw_conn, pool=pool)
+            except Exception as e:
+                print(f"[Database Warning] Pool getconn failed ({e}). Attempting direct connection.")
         try:
             raw_conn = psycopg2.connect(DATABASE_URL)
             raw_conn.autocommit = True

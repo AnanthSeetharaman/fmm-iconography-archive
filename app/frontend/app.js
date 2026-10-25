@@ -388,7 +388,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Restore hash tab if specified
   if (window.location.hash) {
     const targetTab = window.location.hash.replace("#", "").replace("tab-", "");
-    if (["search", "collections", "ocr_studio", "admin_studio", "about", "member", "dictionary"].includes(targetTab)) {
+    if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary"].includes(targetTab)) {
       setTimeout(() => switchTab(targetTab), 50);
     }
   }
@@ -439,6 +439,9 @@ function initNavigation() {
 function switchTab(tabId) {
   if (tabId === "collections") {
     loadCollectionsView();
+  }
+  if (tabId === "book_view") {
+    loadBookView();
   }
   if (tabId === "admin_studio") {
     initDataStudioModes();
@@ -4234,10 +4237,14 @@ function renderCollectionsGrid(filterTheme) {
         <h3 class="col-card-title">${sanitizeHTML(item.title || item.name)}</h3>
         <p class="col-card-desc" style="line-height:1.5; color:var(--ink-soft); flex:1;">${sanitizeHTML(item.scope || item.summary || '')}</p>
         
-        <div class="col-card-actions" style="margin-top:auto; padding-top:14px;">
-          <button class="btn-primary col-card-btn explore-series-btn" style="flex:1;">
+        <div class="col-card-actions" style="margin-top:auto; padding-top:14px; display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn-primary col-card-btn explore-series-btn" style="flex:1; min-width:140px;">
             <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
-            Explore Series &amp; Plates →
+            Explore Series →
+          </button>
+          <button class="btn-primary col-card-btn open-book-btn" style="flex:1; min-width:140px; background:linear-gradient(135deg, #b75b34, #b58b4b); color:#fff; font-weight:700;">
+            <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" style="filter:brightness(0) invert(1);" /></span>
+            Open Codex 📖
           </button>
           <button class="btn-secondary col-pdf-btn" title="Download Full Series PDF" style="padding:8px 12px;">
             <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
@@ -4252,9 +4259,20 @@ function renderCollectionsGrid(filterTheme) {
     }
 
     const exploreBtn = card.querySelector(".explore-series-btn");
-    exploreBtn.addEventListener("click", () => {
-      loadSeriesDrilldown(item.id);
-    });
+    if (exploreBtn) {
+      exploreBtn.addEventListener("click", () => {
+        loadSeriesDrilldown(item.id);
+      });
+    }
+
+    const openBookBtn = card.querySelector(".open-book-btn");
+    if (openBookBtn) {
+      openBookBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openSeriesBook(item.id);
+        switchTab("book_view");
+      });
+    }
 
     const pdfBtn = card.querySelector(".col-pdf-btn");
     pdfBtn.addEventListener("click", (e) => {
@@ -6402,3 +6420,521 @@ async function initiateRazorpayPayment(tier = "scholar") {
     if (btn) btn.innerHTML = `<span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Upgrade to ${tierLabel}`;
   }
 }
+
+
+// ============================================================================
+// GRAND ARCHIVAL LIBRARY & TURNABLE BOOK CODEX CONTROLLER
+// ============================================================================
+
+let currentBookSeriesId = null;
+let currentBookData = null; // { series: {...}, plates: [...], chapters: [...] }
+let currentBookPageIndex = 0; // 0-based index in currentBookData.plates
+let isDualSpreadMode = true;
+let isPageTurnAnimating = false;
+let activeShelfFilter = "all";
+
+async function loadBookView(seriesId = null, initialStudyId = null) {
+  // If specific series requested, open directly into reader
+  if (seriesId) {
+    await openSeriesBook(seriesId, initialStudyId);
+    return;
+  }
+  // Otherwise if a book is already loaded, open reader, else show shelves
+  if (currentBookData && currentBookSeriesId) {
+    setLibraryViewMode("reader");
+    renderBookSpread();
+  } else {
+    setLibraryViewMode("shelves");
+    await loadLibraryShelves();
+  }
+}
+
+window.setLibraryViewMode = function(mode) {
+  const shelvesStage = document.getElementById("libraryShelvesStage");
+  const readerStage = document.getElementById("bookReaderStage");
+  const btnShelves = document.getElementById("btnModeShelves");
+  const btnReader = document.getElementById("btnModeReader");
+  const filterStrip = document.getElementById("bookShelfFilter");
+
+  if (mode === "shelves") {
+    if (shelvesStage) shelvesStage.style.display = "block";
+    if (readerStage) readerStage.style.display = "none";
+    if (btnShelves) btnShelves.classList.add("active");
+    if (btnReader) btnReader.classList.remove("active");
+    if (filterStrip) filterStrip.style.display = "flex";
+  } else {
+    if (shelvesStage) shelvesStage.style.display = "none";
+    if (readerStage) readerStage.style.display = "block";
+    if (btnShelves) btnShelves.classList.remove("active");
+    if (btnReader) btnReader.classList.add("active");
+    if (filterStrip) filterStrip.style.display = "none";
+  }
+};
+
+window.filterBookShelves = function(theme) {
+  activeShelfFilter = theme;
+  document.querySelectorAll(".shelf-pill-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.filter === theme);
+  });
+  renderShelvesRack();
+};
+
+async function loadLibraryShelves() {
+  const rack = document.getElementById("libraryShelfRack");
+  if (!rack) return;
+
+  if (loadedCollectionsData && loadedCollectionsData.length > 0) {
+    renderShelvesRack();
+    return;
+  }
+
+  rack.innerHTML = `
+    <div class="loading-state-box" style="padding:60px; color:var(--muted); text-align:center;">
+      <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
+      <div style="margin-top:12px;">Gathering Canonical Sacred Manuscripts...</div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/collections`);
+    const data = await res.json();
+    loadedCollectionsData = data.collections || data.series || [];
+    renderShelvesRack();
+  } catch (err) {
+    console.error("Failed to load library shelves:", err);
+    rack.innerHTML = `
+      <div style="color:var(--danger); text-align:center; padding:40px;">
+        Failed to arrange library stacks: ${err.message}
+      </div>
+    `;
+  }
+}
+
+function renderShelvesRack() {
+  const rack = document.getElementById("libraryShelfRack");
+  if (!rack || !loadedCollectionsData) return;
+
+  rack.innerHTML = "";
+
+  let list = loadedCollectionsData.filter(s => (s.total_plates || s.total_slides || 0) > 0);
+  if (activeShelfFilter && activeShelfFilter !== "all") {
+    list = list.filter(c => c.theme_tag === activeShelfFilter || (c.title && c.title.includes(activeShelfFilter)) || (c.name && c.name.includes(activeShelfFilter)));
+  }
+
+  if (list.length === 0) {
+    rack.innerHTML = `
+      <div style="text-align:center; padding:50px; color:var(--ink-soft);">
+        <h4 style="font-family:var(--font-serif); font-size:18px; margin-bottom:8px;">No Tomes Found on this Shelf.</h4>
+        <button class="sample-btn" onclick="filterBookShelves('all')">View All Stacks</button>
+      </div>
+    `;
+    return;
+  }
+
+  // Tome styling palettes
+  const TOME_PALETTES = [
+    { class: "tome-crimson", roman: "VOL. I", badge: "Crimson Leather" },
+    { class: "tome-peacock", roman: "VOL. II", badge: "Temple Patina" },
+    { class: "tome-saffron", roman: "VOL. III", badge: "Imperial Cloth" },
+    { class: "tome-obsidian", roman: "VOL. V", badge: "Obsidian Cloth" },
+    { class: "tome-bronze", roman: "VOL. IX", badge: "Panchaloha Foil" },
+  ];
+
+  list.forEach((ser, index) => {
+    const palette = TOME_PALETTES[index % TOME_PALETTES.length];
+    const totalChapters = ser.total_studies || ser.total_plates || 1;
+    const totalPlates = ser.total_plates || ser.total_slides || 1;
+
+    const bookEl = document.createElement("div");
+    bookEl.className = `shelf-book ${palette.class}`;
+    bookEl.setAttribute("title", `Click to open ${ser.name || ser.title} in Book Codex`);
+
+    bookEl.innerHTML = `
+      <div class="shelf-book-binder">
+        <div class="tome-gold-filigree-top"></div>
+        <div class="tome-volume-pill">${palette.roman}</div>
+        
+        <div class="tome-crest">
+          <img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" />
+        </div>
+
+        <div class="tome-cover-title">${sanitizeHTML(ser.name || ser.title)}</div>
+        
+        <div class="tome-cover-badge">
+          <strong>${totalChapters}</strong> Studies · <strong>${totalPlates}</strong> Plates
+        </div>
+
+        <div class="tome-open-prompt">
+          Open Codex 📖
+        </div>
+      </div>
+      <div class="tome-ribbon-tail"></div>
+    `;
+
+    bookEl.addEventListener("click", () => {
+      openSeriesBook(ser.id);
+    });
+
+    rack.appendChild(bookEl);
+  });
+}
+
+window.openSeriesBook = async function(seriesId, initialStudyId = null) {
+  currentBookSeriesId = seriesId;
+  setLibraryViewMode("reader");
+
+  const titleEl = document.getElementById("readerTomeTitle");
+  const volEl = document.getElementById("readerVolumeBadge");
+  const chapterKicker = document.getElementById("studyChapterKicker");
+  const chapterTitle = document.getElementById("studyChapterTitle");
+  const proseEl = document.getElementById("studyShastraProse");
+
+  if (titleEl) titleEl.textContent = "Loading Archival Folio...";
+  if (volEl) volEl.textContent = `Vol. ${seriesId}`;
+  if (chapterTitle) chapterTitle.textContent = "Binding Monograph Codex...";
+  if (proseEl) {
+    proseEl.innerHTML = `
+      <div style="text-align:center; padding:40px; color:var(--muted);">
+        <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:28px; height:28px;" alt="" />
+        <div style="margin-top:10px;">Illuminating Sanskrit Manuscript Pages...</div>
+      </div>
+    `;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/series/${seriesId}/plates`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const ser = data.series || {};
+    const plates = data.plates || [];
+
+    if (plates.length === 0) {
+      if (proseEl) proseEl.innerHTML = `<div style="padding:30px; text-align:center;">This volume has no plates yet.</div>`;
+      return;
+    }
+
+    // Group plates into Studies (Chapters)
+    const chapters = [];
+    const chapterMap = new Map();
+    plates.forEach((p, idx) => {
+      const sid = p.study_id || `study_${idx}`;
+      if (!chapterMap.has(sid)) {
+        const chapterObj = {
+          study_id: sid,
+          study_title: p.study_title || p.title || `Chapter ${chapters.length + 1}`,
+          first_plate_index: idx,
+          plates_count: 0
+        };
+        chapterMap.set(sid, chapterObj);
+        chapters.push(chapterObj);
+      }
+      chapterMap.get(sid).plates_count++;
+    });
+
+    currentBookData = {
+      series: ser,
+      plates: plates,
+      chapters: chapters
+    };
+
+    // Configure PDF download button
+    const pdfBtn = document.getElementById("btnDownloadBookPdf");
+    if (pdfBtn) {
+      pdfBtn.onclick = () => downloadSeriesPdf(ser.id, ser.name);
+    }
+
+    // Setup Table of Contents
+    populateBookToc(chapters);
+
+    // Initial page position
+    currentBookPageIndex = 0;
+    if (initialStudyId) {
+      const chIdx = chapters.findIndex(c => c.study_id === initialStudyId);
+      if (chIdx !== -1) {
+        currentBookPageIndex = chapters[chIdx].first_plate_index;
+      }
+    }
+
+    // Configure Scrubber Slider bounds
+    const slider = document.getElementById("bookProgressSlider");
+    if (slider) {
+      slider.min = 1;
+      slider.max = plates.length;
+      slider.value = currentBookPageIndex + 1;
+    }
+
+    // Render Spread
+    renderBookSpread();
+
+  } catch (err) {
+    console.error("Failed to open book series:", err);
+    if (proseEl) {
+      proseEl.innerHTML = `
+        <div style="color:var(--danger); padding:30px; text-align:center;">
+          Unable to bind manuscript tome: ${err.message}
+          <div style="margin-top:12px;"><button class="sample-btn" onclick="setLibraryViewMode('shelves')">← Return to Stacks</button></div>
+        </div>
+      `;
+    }
+  }
+};
+
+function populateBookToc(chapters) {
+  const tocList = document.getElementById("bookTocList");
+  if (!tocList) return;
+
+  tocList.innerHTML = "";
+  chapters.forEach((ch, idx) => {
+    const item = document.createElement("div");
+    item.className = `toc-item ${ch.first_plate_index === currentBookPageIndex ? 'active' : ''}`;
+    item.dataset.index = idx;
+    item.dataset.plateIndex = ch.first_plate_index;
+
+    item.innerHTML = `
+      <div class="toc-title-area">
+        <div class="toc-chapter-num">Chapter ${idx + 1}</div>
+        <div class="toc-chapter-name">${sanitizeHTML(ch.study_title)}</div>
+      </div>
+      <div class="toc-page-badge">Plate ${ch.first_plate_index + 1}</div>
+    `;
+
+    item.addEventListener("click", () => {
+      jumpToBookChapter(idx);
+    });
+
+    tocList.appendChild(item);
+  });
+}
+
+window.toggleBookToc = function() {
+  const drawer = document.getElementById("bookTocDrawer");
+  if (drawer) {
+    drawer.classList.toggle("open");
+  }
+};
+
+window.filterBookToc = function(query) {
+  const q = (query || "").toLowerCase().trim();
+  document.querySelectorAll(".toc-item").forEach(item => {
+    const text = item.textContent.toLowerCase();
+    item.style.display = text.includes(q) ? "flex" : "none";
+  });
+};
+
+window.jumpToBookChapter = function(chapterIndex) {
+  if (!currentBookData || !currentBookData.chapters[chapterIndex]) return;
+  const targetPlateIdx = currentBookData.chapters[chapterIndex].first_plate_index;
+  currentBookPageIndex = targetPlateIdx;
+  
+  const drawer = document.getElementById("bookTocDrawer");
+  if (drawer) drawer.classList.remove("open");
+
+  renderBookSpread();
+};
+
+window.toggleBookSpreadMode = function() {
+  isDualSpreadMode = !isDualSpreadMode;
+  const binder = document.getElementById("antiqueBookBinder");
+  const label = document.getElementById("spreadModeIcon");
+  
+  if (binder) {
+    binder.classList.toggle("single-page-mode", !isDualSpreadMode);
+  }
+  if (label) {
+    label.textContent = isDualSpreadMode ? "📖 Dual Page" : "📄 Single Page";
+  }
+};
+
+window.onScrubberSlide = function(val) {
+  const targetIdx = parseInt(val, 10) - 1;
+  if (isNaN(targetIdx) || !currentBookData || !currentBookData.plates[targetIdx]) return;
+  currentBookPageIndex = targetIdx;
+  renderBookSpread();
+};
+
+window.handlePageClick = function(side) {
+  if (side === "right") {
+    turnBookNext();
+  } else {
+    turnBookPrev();
+  }
+};
+
+window.turnBookNext = function() {
+  if (!currentBookData || isPageTurnAnimating) return;
+  if (currentBookPageIndex >= currentBookData.plates.length - 1) {
+    showToast("You have reached the final plate of this volume.");
+    return;
+  }
+
+  isPageTurnAnimating = true;
+  const binder = document.getElementById("antiqueBookBinder");
+  if (binder) binder.classList.add("turn-flip-forward");
+
+  setTimeout(() => {
+    currentBookPageIndex++;
+    renderBookSpread();
+    if (binder) binder.classList.remove("turn-flip-forward");
+    isPageTurnAnimating = false;
+  }, 220);
+};
+
+window.turnBookPrev = function() {
+  if (!currentBookData || isPageTurnAnimating) return;
+  if (currentBookPageIndex <= 0) {
+    showToast("You are at the prologue plate of this volume.");
+    return;
+  }
+
+  isPageTurnAnimating = true;
+  const binder = document.getElementById("antiqueBookBinder");
+  if (binder) binder.classList.add("turn-flip-backward");
+
+  setTimeout(() => {
+    currentBookPageIndex--;
+    renderBookSpread();
+    if (binder) binder.classList.remove("turn-flip-backward");
+    isPageTurnAnimating = false;
+  }, 220);
+};
+
+function renderBookSpread() {
+  if (!currentBookData || !currentBookData.plates || currentBookData.plates.length === 0) return;
+
+  const totalPlates = currentBookData.plates.length;
+  const plate = currentBookData.plates[currentBookPageIndex];
+  const ser = currentBookData.series || {};
+  const chapters = currentBookData.chapters || [];
+
+  // Find active chapter
+  let activeChapterIdx = 0;
+  for (let i = chapters.length - 1; i >= 0; i--) {
+    if (currentBookPageIndex >= chapters[i].first_plate_index) {
+      activeChapterIdx = i;
+      break;
+    }
+  }
+  const currentChapter = chapters[activeChapterIdx] || { study_title: plate.title, study_id: plate.study_id };
+
+  // Update Toolbar
+  const volEl = document.getElementById("readerVolumeBadge");
+  const titleEl = document.getElementById("readerTomeTitle");
+  const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
+
+  if (volEl) volEl.textContent = `Vol. ${ser.id || 1}`;
+  if (titleEl) titleEl.textContent = ser.name || "Iconography Monograph";
+  if (chapPillLabel) {
+    chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${currentChapter.study_title.substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
+  }
+
+  // Left Page: Plate Folio
+  const leftCanonHeader = document.getElementById("pageLeftCanonHeader");
+  const leftChapterHeader = document.getElementById("pageLeftChapterHeader");
+  const leftPlateImg = document.getElementById("pageLeftPlateImg");
+  const leftNumArabic = document.getElementById("pageLeftNumArabic");
+  const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
+
+  if (leftCanonHeader) leftCanonHeader.textContent = `Five Metal Masonry · ${ser.name || 'Archival Canon'}`;
+  if (leftChapterHeader) leftChapterHeader.textContent = `Chapter ${activeChapterIdx + 1}`;
+  if (leftPlateImg) {
+    leftPlateImg.src = formatImageUrl(plate.image_url);
+    leftPlateImg.alt = plate.title;
+  }
+  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 1}`;
+  if (leftPlateBadge) leftPlateBadge.textContent = plate.plate_badge || `Plate ${currentBookPageIndex + 1}`;
+
+  // Right Page: Commentary & Epigraphy
+  const rightSeriesHeader = document.getElementById("pageRightSeriesHeader");
+  const rightNumArabic = document.getElementById("pageRightNumArabic");
+  const kickerEl = document.getElementById("studyChapterKicker");
+  const studyTitleEl = document.getElementById("studyChapterTitle");
+  const badgesStrip = document.getElementById("studyMetaBadges");
+  const proseEl = document.getElementById("studyShastraProse");
+  const tierFlagEl = document.getElementById("pageAccessTierFlag");
+  const rightFooterNum = document.getElementById("pageRightFooterNum");
+
+  if (rightSeriesHeader) rightSeriesHeader.textContent = ser.name || "Archival Study";
+  if (rightNumArabic) rightNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
+  if (kickerEl) kickerEl.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
+  if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
+
+  if (badgesStrip) {
+    badgesStrip.innerHTML = `
+      <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
+      ${plate.is_public ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
+      <span class="study-meta-pill">South Indian Sacred Bronze</span>
+      <span class="study-meta-pill">Chola Tradition</span>
+    `;
+  }
+
+  // Format OCR Sanskrit text
+  const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
+  const formattedProse = rawText.replace(/\n/g, "<br/>");
+  if (proseEl) {
+    proseEl.innerHTML = `
+      <p style="margin-bottom:12px;">${formattedProse}</p>
+      ${plate.caption && plate.caption !== rawText ? `<p style="font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--line); padding-top:8px;">${plate.caption}</p>` : ''}
+    `;
+  }
+
+  if (tierFlagEl) {
+    tierFlagEl.textContent = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
+    tierFlagEl.style.color = plate.is_public ? "var(--success)" : "var(--accent)";
+  }
+  if (rightFooterNum) rightFooterNum.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
+
+  // Scrubber Bar Updates
+  const slider = document.getElementById("bookProgressSlider");
+  const currentPlateLabel = document.getElementById("scrubberCurrentPlate");
+  const currentChapterLabel = document.getElementById("scrubberCurrentChapter");
+  const percentLabel = document.getElementById("scrubberPercent");
+
+  if (slider) slider.value = currentBookPageIndex + 1;
+  if (currentPlateLabel) currentPlateLabel.textContent = `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+  if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${(currentChapter.study_title || '').substring(0, 32)}`;
+  if (percentLabel) {
+    const pct = Math.round(((currentBookPageIndex + 1) / totalPlates) * 100);
+    percentLabel.textContent = `${pct}% Complete`;
+  }
+
+  // Prev / Next button states
+  const btnPrev = document.getElementById("btnBookPrev");
+  const btnNext = document.getElementById("btnBookNext");
+  if (btnPrev) btnPrev.disabled = (currentBookPageIndex === 0);
+  if (btnNext) btnNext.disabled = (currentBookPageIndex >= totalPlates - 1);
+
+  // Update Table of Contents highlight
+  document.querySelectorAll(".toc-item").forEach(item => {
+    const chIdx = parseInt(item.dataset.index, 10);
+    item.classList.toggle("active", chIdx === activeChapterIdx);
+  });
+}
+
+window.openCurrentPlateLightbox = function(e) {
+  if (e) e.stopPropagation();
+  if (!currentBookData || !currentBookData.plates[currentBookPageIndex]) return;
+  const plate = currentBookData.plates[currentBookPageIndex];
+  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
+};
+
+window.openStudyInBook = function(seriesId, studyId) {
+  openSeriesBook(seriesId, studyId);
+  switchTab("book_view");
+};
+
+// Keyboard Arrow Listener for Book View
+document.addEventListener("keydown", (e) => {
+  if (state.activeTab === "book_view" && currentBookData) {
+    if (e.key === "ArrowRight") {
+      turnBookNext();
+    } else if (e.key === "ArrowLeft") {
+      turnBookPrev();
+    } else if (e.key === "Escape") {
+      const drawer = document.getElementById("bookTocDrawer");
+      if (drawer && drawer.classList.contains("open")) {
+        drawer.classList.remove("open");
+      }
+    }
+  }
+});
+

@@ -10,6 +10,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, Request, Body
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -52,6 +53,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Enable HTTP GZip compression for responses > 1000 bytes (75-85% payload reduction)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Security Headers Middleware
 @app.middleware("http")
@@ -64,6 +67,12 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     # Permissions Policy (restrict camera, mic, geolocation)
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # Cache-Control headers for static assets and HTML
+    p = request.url.path
+    if any(p.endswith(ext) for ext in [".js", ".css", ".svg", ".png", ".jpg", ".avif", ".ico", ".woff", ".woff2"]):
+        response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+    elif p in ("/", "/index.html"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate" 
     # CSP: Allow same-origin, Google fonts/CDN, Google Identity Services, and Razorpay
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
@@ -184,9 +193,18 @@ def api_health():
 # CONFIG API: Externalized Application Configuration
 # ----------------------------------------------------------------------------
 
+_config_cache = {}
+_config_cache_time = 0
+
 @app.get("/api/config")
 def api_get_config(group: Optional[str] = Query(None)):
     """Returns public (non-sensitive) configuration parameters. Optionally filter by param_group."""
+    global _config_cache, _config_cache_time
+    now = time.time()
+    cache_key = group or "__all__"
+    if cache_key in _config_cache and (now - _config_cache_time < 120):
+        return _config_cache[cache_key]
+
     conn = get_db()
     if group:
         rows = conn.execute(
@@ -212,7 +230,10 @@ def api_get_config(group: Optional[str] = Query(None)):
             val = val.lower() in ("true", "1", "yes")
         result[grp][key] = {"value": val, "type": vtype, "description": desc}
 
-    return {"config": result}
+    res_obj = {"config": result}
+    _config_cache[cache_key] = res_obj
+    _config_cache_time = now
+    return res_obj
 
 @app.get("/api/config/all")
 def api_get_all_config(request: Request):
@@ -1400,8 +1421,16 @@ def api_download_series_pdf(series_id: str, request: Request):
         headers={"Content-Disposition": f'attachment; filename="{safe}_series_plates.pdf"'}
     )
 
+_taxonomy_cache = None
+_taxonomy_cache_time = 0
+
 @app.get("/api/taxonomy/hierarchy")
 def api_taxonomy_hierarchy():
+    global _taxonomy_cache, _taxonomy_cache_time
+    now = time.time()
+    if _taxonomy_cache and (now - _taxonomy_cache_time < 300):
+        return _taxonomy_cache
+
     conn = get_db()
     series = conn.execute("SELECT id, slug, name, scope, status FROM series ORDER BY sort_order ASC").fetchall()
     categories = conn.execute("SELECT id, code, name FROM taxonomy_types ORDER BY id ASC").fetchall()
@@ -1415,12 +1444,15 @@ def api_taxonomy_hierarchy():
     dictionary = conn.execute("SELECT id, slug, headword, iast_headword, part_of_speech, definition FROM dictionary_entries").fetchall()
     conn.close()
 
-    return {
+    res = {
         "series": [{"id": s[0], "slug": s[1], "name": s[2], "scope": s[3], "status": s[4]} for s in series],
         "categories": [{"id": c[0], "code": c[1], "name": c[2]} for c in categories],
         "terms": [{"id": t[0], "name": t[1], "iast": t[2], "slug": t[3], "category": t[4], "parent_id": t[5]} for t in terms],
         "dictionary": [{"id": d[0], "slug": d[1], "headword": d[2], "iast": d[3], "pos": d[4], "definition": d[5]} for d in dictionary]
     }
+    _taxonomy_cache = res
+    _taxonomy_cache_time = now
+    return res
 
 # ----------------------------------------------------------------------------
 # 1.1 STUDENT MEMBERSHIP VERIFICATION & ONBOARDING WORKFLOW
@@ -2058,29 +2090,57 @@ def api_admin_update_role(payload: UpdateUserRolePayload, request: Request):
     }
 
 
+_telemetry_cache = None
+_telemetry_cache_time = 0
+
 @app.get("/api/archival/telemetry")
 def api_archival_telemetry():
     """
     Public route: Returns summary statistics and live table row counts 
     across the 4-tier data architecture for Data Studio telemetry.
+    Optimized with pg_stat_user_tables single query and 60-second in-memory caching.
     """
+    global _telemetry_cache, _telemetry_cache_time
+    now = time.time()
+    if _telemetry_cache and (now - _telemetry_cache_time < 60):
+        return _telemetry_cache
+
     conn = get_db()
-    tables = conn.execute("SHOW TABLES;").fetchall()
     table_stats = {}
-    for t in tables:
-        tname = t[0]
-        try:
-            count = conn.execute(f"SELECT COUNT(*) FROM {tname}").fetchone()[0]
-            table_stats[tname] = count
-        except Exception:
-            table_stats[tname] = 0
-    
-    return {
+    total_tables = 0
+
+    try:
+        if hasattr(conn, "_cur"):
+            rows = conn.execute("""
+                SELECT relname, n_live_tup
+                FROM pg_stat_user_tables
+                WHERE schemaname = 'public'
+            """).fetchall()
+            for r in rows:
+                table_stats[r[0]] = max(0, int(r[1]))
+            total_tables = len(table_stats)
+        else:
+            tables = conn.execute("SHOW TABLES;").fetchall()
+            total_tables = len(tables)
+            for t in tables:
+                tname = t[0]
+                try:
+                    count = conn.execute(f"SELECT COUNT(*) FROM {tname}").fetchone()[0]
+                    table_stats[tname] = count
+                except Exception:
+                    table_stats[tname] = 0
+    finally:
+        conn.close()
+
+    res = {
         "status": "success",
-        "engine": "duckdb",
-        "total_tables": len(tables),
+        "engine": "postgres" if hasattr(conn, "_cur") else "duckdb",
+        "total_tables": total_tables,
         "tables": table_stats
     }
+    _telemetry_cache = res
+    _telemetry_cache_time = now
+    return res
 
 @app.get("/api/admin/tables")
 

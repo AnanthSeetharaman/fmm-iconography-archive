@@ -63,13 +63,13 @@
   <!-- Google Identity Services (OAuth 2.0 Web Client) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
-  <!-- Three.js CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Three.js CDN (Deferred for non-blocking rendering) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 
-  <!-- Razorpay Checkout -->
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 
 <body class="drm-protected">
@@ -96,6 +96,9 @@
         </button>
         <button class="nav-tab-btn" data-tab="collections">
           <span><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span> Collections
+        </button>
+        <button class="nav-tab-btn" data-tab="book_view">
+          <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Book View
         </button>
         <button class="nav-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin">
           <span><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span> Visual OCR Studio
@@ -329,6 +332,209 @@
         <div class="loading-state-box">
           <div class="pulse-dot"></div>
           <span>Loading Panchaloha Sacred Collections...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- SCREEN: THE ARCHIVAL CODEX & BOOK VIEW (Library Shelves & Page Turn) -->
+    <!-- ==================================================================== -->
+    <section class="screen-pane" id="tab-book_view">
+      <!-- Library Desk Header -->
+      <div class="bookview-hero-header" id="bookViewHeroHeader">
+        <div class="collections-eyebrow">
+          <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" style="width:14px; height:14px; vertical-align:middle; margin-right:4px;" /></span>
+          Classical Archival Codex &amp; Library Stacks
+        </div>
+        <h2 class="collections-title">The Grand Iconography Library</h2>
+        <p class="collections-subtitle">
+          Pull a bound sacred monograph from the teakwood shelves to enter the illuminated page-turnable codex.
+          Each tome is chaptered by scholarly studies with high-resolution plates and Sanskrit exegesis.
+        </p>
+
+        <!-- Library View Mode Switcher: Shelves vs Reading Desk -->
+        <div class="library-mode-bar">
+          <div class="library-mode-toggles">
+            <button class="lib-mode-btn active" id="btnModeShelves" onclick="setLibraryViewMode('shelves')">
+              <span><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span> Library Stacks
+            </button>
+            <button class="lib-mode-btn" id="btnModeReader" onclick="setLibraryViewMode('reader')">
+              <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Open Tome Reader
+            </button>
+          </div>
+          <div class="library-shelf-filter" id="bookShelfFilter">
+            <span class="shelf-filter-label">Filter Stacks:</span>
+            <button class="shelf-pill-btn active" data-filter="all" onclick="filterBookShelves('all')">All Tomes</button>
+            <button class="shelf-pill-btn" data-filter="Foundational Canons" onclick="filterBookShelves('Foundational Canons')">Foundations</button>
+            <button class="shelf-pill-btn" data-filter="Iconometry & Tala" onclick="filterBookShelves('Iconometry & Tala')">Tālamāna</button>
+            <button class="shelf-pill-btn" data-filter="Sacred Narratives" onclick="filterBookShelves('Sacred Narratives')">Mythics</button>
+            <button class="shelf-pill-btn" data-filter="Visual Lexicon & Index" onclick="filterBookShelves('Visual Lexicon & Index')">Lexicon</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 1: THE LIBRARY SHELVES (THE STACKS) -->
+      <div id="libraryShelvesStage" class="library-shelves-stage">
+        <div class="wood-shelf-unit">
+          <div class="shelf-cornice">
+            <div class="shelf-cornice-filigree">FIVE METAL MASONRY · ARCHIVAL CODEX STACKS · CANONICAL VOLUMES</div>
+          </div>
+          <div class="shelf-rack" id="libraryShelfRack">
+            <!-- Dynamically populated with realistic 3D books standing on shelf -->
+            <div class="loading-state-box" style="padding:60px; color:var(--muted); text-align:center;">
+              <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
+              <div style="margin-top:12px;">Arranging Monograph Tomes on Archival Shelves...</div>
+            </div>
+          </div>
+          <div class="shelf-wood-beam"></div>
+          <div class="shelf-shadow-base"></div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: THE TURNABLE BOOK READER (OPEN TOME) -->
+      <div id="bookReaderStage" class="book-reader-stage" style="display:none;">
+        <!-- Reader Navigation & Chapter Header Bar -->
+        <div class="reader-toolbar">
+          <div class="reader-toolbar-left">
+            <button class="sample-btn reader-back-btn" onclick="setLibraryViewMode('shelves')" style="display:inline-flex; align-items:center; gap:6px;">
+              <span>←</span> Stacks
+            </button>
+            <div class="reader-book-identity">
+              <span class="reader-volume-badge" id="readerVolumeBadge">Vol. I</span>
+              <h3 class="reader-tome-title" id="readerTomeTitle">Panchaloha Primer</h3>
+            </div>
+          </div>
+
+          <div class="reader-toolbar-center">
+            <button class="reader-chapter-pill" id="btnToggleToc" onclick="toggleBookToc()">
+              <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
+              <span id="readerCurrentChapterLabel">Chapter 1 of 58 · Intro</span>
+              <span class="chapter-arrow">▾</span>
+            </button>
+          </div>
+
+          <div class="reader-toolbar-right">
+            <div class="reader-view-options">
+              <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Toggle Dual / Single Page">
+                <span id="spreadModeIcon">📖 Dual Page</span>
+              </button>
+              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox()" title="Zoom High-Res Plate">
+                <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> 300 DPI
+              </button>
+              <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Table of Contents Slide-Out Drawer (Bookmark Ribbon) -->
+        <div class="book-toc-drawer" id="bookTocDrawer">
+          <div class="book-toc-header">
+            <h4><span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Table of Chapters &amp; Studies</h4>
+            <button class="close-modal-btn" onclick="toggleBookToc()" style="background:none; border:none; font-size:16px; cursor:pointer;">✕</button>
+          </div>
+          <div class="book-toc-search">
+            <input type="text" id="bookTocSearchInput" placeholder="Search chapters, Sanskrit terms, mudras..." oninput="filterBookToc(this.value)" />
+          </div>
+          <div class="book-toc-list" id="bookTocList">
+            <!-- Populated dynamically with chapters -->
+          </div>
+        </div>
+
+        <!-- The Physical Open Book Spread Area -->
+        <div class="book-stage-viewport" id="bookStageViewport">
+          <!-- Floating Page Turn Buttons -->
+          <button class="book-turn-nav prev" id="btnBookPrev" onclick="turnBookPrev()" title="Previous Page (Left Arrow)">
+            <span><img src="assets/icons/arrow-left.svg" class="fmm-icon" alt="Previous" /></span>
+          </button>
+          <button class="book-turn-nav next" id="btnBookNext" onclick="turnBookNext()" title="Next Page (Right Arrow)">
+            <span><img src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></span>
+          </button>
+
+          <!-- Book Desk & Folio -->
+          <div class="antique-book-binder" id="antiqueBookBinder">
+            <!-- Center Leather Binding Spine / Gutter -->
+            <div class="book-gutter-shadow"></div>
+            <div class="book-silk-ribbon"></div>
+
+            <!-- Left Page: Plate Folio -->
+            <div class="book-page left-page" id="bookLeftPage" onclick="handlePageClick('left')">
+              <div class="page-inner-sheet">
+                <div class="page-running-header">
+                  <span class="running-left-title" id="pageLeftCanonHeader">Five Metal Masonry Archival Canon</span>
+                  <span class="running-left-chapter" id="pageLeftChapterHeader">Chapter I</span>
+                </div>
+
+                <div class="plate-frame-wrapper drm-shield-container">
+                  <div class="plate-ornate-border" onclick="openCurrentPlateLightbox(event)">
+                    <img id="pageLeftPlateImg" class="plate-image drm-protected" src="assets/shilpa_shastra_iconography.jpg" alt="Archival Plate" />
+                    <div class="plate-zoom-hint">
+                      <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /> Inspect 300 DPI</span>
+                    </div>
+                  </div>
+                  <div class="plate-seal-emblem">
+                    <img src="assets/icons/chola-seal.svg" class="fmm-icon" alt="Chola Seal" />
+                  </div>
+                </div>
+
+                <div class="page-running-footer">
+                  <span class="page-num-arabic" id="pageLeftNumArabic">Page 1</span>
+                  <span class="plate-canon-citation" id="pageLeftPlateBadge">Plate 01</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Page: Study Commentary & Exegesis -->
+            <div class="book-page right-page" id="bookRightPage" onclick="handlePageClick('right')">
+              <div class="page-inner-sheet">
+                <div class="page-running-header">
+                  <span class="running-right-series" id="pageRightSeriesHeader">Series Vol. I</span>
+                  <span class="running-right-page" id="pageRightNumArabic">Page 2</span>
+                </div>
+
+                <div class="page-commentary-content" id="pageRightCommentary">
+                  <div class="study-chapter-kicker" id="studyChapterKicker">Chapter 1 of 58 · Foundational Monograph</div>
+                  <h3 class="study-chapter-title" id="studyChapterTitle">Canonical Study Title</h3>
+                  
+                  <div class="study-meta-badges-strip" id="studyMetaBadges">
+                    <!-- Badges for Mudra, Asana, Period -->
+                  </div>
+
+                  <div class="study-shastra-prose" id="studyShastraProse">
+                    <!-- Cleaned OCR text, Sanskrit transliteration, Agamic notes -->
+                  </div>
+
+                  <div class="study-shastra-callout" id="studyShastraCallout">
+                    <div class="callout-head">
+                      <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span>
+                      <strong id="calloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
+                    </div>
+                    <p id="calloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
+                  </div>
+                </div>
+
+                <div class="page-running-footer">
+                  <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
+                  <span class="page-num-arabic" id="pageRightFooterNum">Page 2</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Page Scrubber & Quick Chapter Navigator -->
+        <div class="reader-scrubber-bar">
+          <button class="scrubber-btn" onclick="turnBookPrev()">‹ Previous Page</button>
+          <div class="scrubber-track-container">
+            <input type="range" class="book-progress-slider" id="bookProgressSlider" min="1" max="10" value="1" oninput="onScrubberSlide(this.value)" />
+            <div class="scrubber-labels">
+              <span id="scrubberCurrentPlate">Plate 1 of 58</span>
+              <span id="scrubberCurrentChapter">Chapter 1: Title</span>
+              <span id="scrubberPercent">2% Complete</span>
+            </div>
+          </div>
+          <button class="scrubber-btn" onclick="turnBookNext()">Next Page ›</button>
         </div>
       </div>
     </section>
@@ -2537,6 +2743,10 @@
       <span class="tab-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">Scholar</span>
     </button>
+    <button class="mobile-tab-btn" data-tab="book_view" onclick="switchTab('book_view')">
+      <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
+      <span class="tab-label">Book View</span>
+    </button>
     <button class="mobile-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin"
       onclick="switchTab('ocr_studio')">
       <span class="tab-icon"><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span>
@@ -2568,7 +2778,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=41"></script>
+  <script src="app.js?v=42"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
