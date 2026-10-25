@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 
 <body class="drm-protected">
@@ -416,6 +416,9 @@
 
           <div class="reader-toolbar-right">
             <div class="reader-view-options">
+              <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Toggle Dual / Single Page Spread">
+                <span id="spreadModeIcon">📖 Dual Page</span>
+              </button>
               <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
                 <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> 300 DPI
               </button>
@@ -453,10 +456,14 @@
             <span><img src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></span>
           </button>
 
-          <!-- Book Desk & Folio (Single Plate Folio - 1 Plate per Page) -->
-          <div class="antique-book-binder single-plate-folio" id="antiqueBookBinder">
-            <!-- Plate Folio Page -->
-            <div class="book-page single-folio-page" id="bookPlatePage">
+          <!-- Book Desk & Folio (Antique Dual-Page Codex Spread) -->
+          <div class="antique-book-binder" id="antiqueBookBinder">
+            <!-- Center Leather Binding Spine / Gutter Shadow & Silk Ribbon -->
+            <div class="book-gutter-shadow"></div>
+            <div class="book-silk-ribbon"></div>
+
+            <!-- Left Page: Plate Folio -->
+            <div class="book-page left-page" id="bookLeftPage" onclick="handlePageClick('left')">
               <div class="page-inner-sheet">
                 <div class="page-running-header">
                   <span class="running-left-title" id="pageLeftCanonHeader">Five Metal Masonry Archival Canon</span>
@@ -486,11 +493,43 @@
 
                 <div class="page-running-footer">
                   <span class="page-num-arabic" id="pageLeftNumArabic">Page 1</span>
-                  <span class="plate-canon-citation" id="pageLeftPlateBadge">Plate 01 · Open Access</span>
-                  <button type="button" class="folio-footer-text-btn" onclick="openCurrentCuratorialModal(event)" title="Read Curatorial Approved Texts &amp; Epigraphy">
-                    <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
-                    <span>Curatorial Text</span>
-                  </button>
+                  <span class="plate-canon-citation" id="pageLeftPlateBadge">Plate 01</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Page: Study Commentary & Exegesis -->
+            <div class="book-page right-page" id="bookRightPage" onclick="handlePageClick('right')">
+              <div class="page-inner-sheet">
+                <div class="page-running-header">
+                  <span class="running-right-series" id="pageRightSeriesHeader">Series Vol. I</span>
+                  <span class="running-right-page" id="pageRightNumArabic">Page 2</span>
+                </div>
+
+                <div class="page-commentary-content" id="pageRightCommentary">
+                  <div class="study-chapter-kicker" id="studyChapterKicker">Chapter 1 of 58 · Foundational Monograph</div>
+                  <h3 class="study-chapter-title" id="studyChapterTitle">Canonical Study Title</h3>
+                  
+                  <div class="study-meta-badges-strip" id="studyMetaBadges">
+                    <!-- Badges for Mudra, Asana, Period -->
+                  </div>
+
+                  <div class="study-shastra-prose" id="studyShastraProse">
+                    <!-- Cleaned OCR text, Sanskrit transliteration, Agamic notes -->
+                  </div>
+
+                  <div class="study-shastra-callout" id="studyShastraCallout">
+                    <div class="callout-head">
+                      <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                      <strong id="calloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
+                    </div>
+                    <p id="calloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
+                  </div>
+                </div>
+
+                <div class="page-running-footer">
+                  <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
+                  <span class="page-num-arabic" id="pageRightFooterNum">Page 2</span>
                 </div>
               </div>
             </div>
@@ -2554,35 +2593,35 @@
               <div class="modal-title-group">
                 <div class="curatorial-modal-kicker">
                   <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
-                  <span id="studyChapterKicker">Chapter 1 of 58 · Plate 01</span>
+                  <span id="modalCuratorialKicker">Curatorial Monograph &amp; Canonical Epigraphy</span>
                 </div>
-                <h3 class="modal-title" id="studyChapterTitle">Canonical Study Title</h3>
+                <h3 class="modal-title" id="modalCuratorialTitle">Canonical Study Title</h3>
               </div>
               <button class="modal-close-btn" onclick="closeModal('curatorialTextModal')" title="Close">&times;</button>
             </div>
             
             <div class="modal-body curatorial-modal-body">
-              <div class="study-meta-badges-strip" id="studyMetaBadges">
+              <div class="study-meta-badges-strip" id="modalCuratorialBadges">
                 <!-- Badges for Mudra, Asana, Period -->
               </div>
 
               <div class="curatorial-prose-container">
                 <h4 class="curatorial-section-title">Approved Curatorial Exegesis &amp; Sanskrit Epigraphy</h4>
-                <div class="study-shastra-prose" id="studyShastraProse">
+                <div class="study-shastra-prose" id="modalCuratorialProse">
                   <!-- Cleaned OCR text, Sanskrit transliteration, Agamic notes -->
                 </div>
               </div>
 
-              <div class="study-shastra-callout" id="studyShastraCallout">
+              <div class="study-shastra-callout" id="modalCuratorialCallout">
                 <div class="callout-head">
                   <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
-                  <strong id="calloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
+                  <strong id="modalCalloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
                 </div>
-                <p id="calloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
+                <p id="modalCalloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
               </div>
 
               <div class="curatorial-tier-status">
-                <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
+                <span class="page-scholar-tier-flag" id="modalCuratorialTierFlag">✓ Public Scholar Plate</span>
               </div>
             </div>
 
@@ -2816,7 +2855,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=44"></script>
+  <script src="app.js?v=45"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

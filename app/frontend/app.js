@@ -6827,54 +6827,76 @@ function renderBookSpread() {
     chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${currentChapter.study_title.substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
-  // Plate Folio Page (Single Folio Presentation - 1 Plate per Page)
+  // Left Page: Plate Folio
   const leftCanonHeader = document.getElementById("pageLeftCanonHeader");
   const leftChapterHeader = document.getElementById("pageLeftChapterHeader");
   const leftPlateImg = document.getElementById("pageLeftPlateImg");
   const leftNumArabic = document.getElementById("pageLeftNumArabic");
   const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
 
-  if (leftCanonHeader) leftCanonHeader.textContent = `Five Metal Masonry · ${ser.name || 'Archival Canon'}`;
-  if (leftChapterHeader) leftChapterHeader.textContent = `Chapter ${activeChapterIdx + 1}: ${plate.study_title || plate.title}`;
+  if (leftCanonHeader) leftCanonHeader.textContent = `FIVE METAL MASONRY · ${(ser.name || 'Archival Canon').toUpperCase()}`;
+  if (leftChapterHeader) leftChapterHeader.textContent = `CHAPTER ${activeChapterIdx + 1}`;
   if (leftPlateImg) {
     leftPlateImg.src = formatImageUrl(plate.image_url);
     leftPlateImg.alt = plate.title;
   }
-  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex + 1} of ${totalPlates}`;
-  if (leftPlateBadge) leftPlateBadge.textContent = `${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)} · ${plate.is_public ? '✓ Open Access' : '🔒 Scholar Tier'}`;
+  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 1}`;
+  if (leftPlateBadge) leftPlateBadge.textContent = plate.plate_badge || `Plate ${currentBookPageIndex + 1}`;
 
-  // Curatorial Modal elements (kept up to date on page turn)
+  // Right Page: Commentary & Epigraphy (Dual Page Spread)
+  const rightSeriesHeader = document.getElementById("pageRightSeriesHeader");
+  const rightNumArabic = document.getElementById("pageRightNumArabic");
   const kickerEl = document.getElementById("studyChapterKicker");
   const studyTitleEl = document.getElementById("studyChapterTitle");
   const badgesStrip = document.getElementById("studyMetaBadges");
   const proseEl = document.getElementById("studyShastraProse");
   const tierFlagEl = document.getElementById("pageAccessTierFlag");
+  const rightFooterNum = document.getElementById("pageRightFooterNum");
 
-  if (kickerEl) kickerEl.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
+  if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
+  if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
+  if (kickerEl) kickerEl.textContent = `CHAPTER ${activeChapterIdx + 1} OF ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
   if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
 
-  if (badgesStrip) {
-    badgesStrip.innerHTML = `
-      <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
-      ${plate.is_public ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
-      <span class="study-meta-pill">South Indian Sacred Bronze</span>
-      <span class="study-meta-pill">Chola Tradition</span>
-    `;
-  }
+  const badgesHtml = `
+    <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
+    ${plate.is_public ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
+    <span class="study-meta-pill">South Indian Sacred Bronze</span>
+    <span class="study-meta-pill">Chola Tradition</span>
+  `;
+  if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
 
   // Format OCR Sanskrit text
   const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
   const formattedProse = rawText.replace(/\n/g, "<br/>");
-  if (proseEl) {
-    proseEl.innerHTML = `
-      <p style="margin-bottom:12px;">${formattedProse}</p>
-      ${plate.caption && plate.caption !== rawText ? `<p style="font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--line); padding-top:8px;">${plate.caption}</p>` : ''}
-    `;
-  }
+  const proseHtml = `
+    <p style="margin-bottom:12px;">${formattedProse}</p>
+    ${plate.caption && plate.caption !== rawText ? `<p style="font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--line); padding-top:8px;">${plate.caption}</p>` : ''}
+  `;
+  if (proseEl) proseEl.innerHTML = proseHtml;
 
+  const tierText = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
+  const tierColor = plate.is_public ? "var(--success)" : "var(--accent)";
   if (tierFlagEl) {
-    tierFlagEl.textContent = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
-    tierFlagEl.style.color = plate.is_public ? "var(--success)" : "var(--accent)";
+    tierFlagEl.textContent = tierText;
+    tierFlagEl.style.color = tierColor;
+  }
+  if (rightFooterNum) rightFooterNum.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
+
+  // Curatorial Monograph Modal elements (for Single Page Mode / Mobile / On-demand Inspection)
+  const modalKicker = document.getElementById("modalCuratorialKicker");
+  const modalTitle = document.getElementById("modalCuratorialTitle");
+  const modalBadges = document.getElementById("modalCuratorialBadges");
+  const modalProse = document.getElementById("modalCuratorialProse");
+  const modalTierFlag = document.getElementById("modalCuratorialTierFlag");
+
+  if (modalKicker) modalKicker.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
+  if (modalTitle) modalTitle.textContent = plate.study_title || plate.title;
+  if (modalBadges) modalBadges.innerHTML = badgesHtml;
+  if (modalProse) modalProse.innerHTML = proseHtml;
+  if (modalTierFlag) {
+    modalTierFlag.textContent = tierText;
+    modalTierFlag.style.color = tierColor;
   }
 
   // Scrubber Bar Updates
