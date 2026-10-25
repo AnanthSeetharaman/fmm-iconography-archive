@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 
 <body class="drm-protected">
@@ -333,6 +333,7 @@
           <div class="pulse-dot"></div>
           <span>Loading Panchaloha Sacred Collections...</span>
         </div>
+
       </div>
     </section>
 
@@ -415,11 +416,11 @@
 
           <div class="reader-toolbar-right">
             <div class="reader-view-options">
-              <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Toggle Dual / Single Page">
-                <span id="spreadModeIcon">📖 Dual Page</span>
-              </button>
-              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox()" title="Zoom High-Res Plate">
+              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
                 <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> 300 DPI
+              </button>
+              <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
+                <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Curatorial Text
               </button>
               <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
@@ -452,14 +453,10 @@
             <span><img src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></span>
           </button>
 
-          <!-- Book Desk & Folio -->
-          <div class="antique-book-binder" id="antiqueBookBinder">
-            <!-- Center Leather Binding Spine / Gutter -->
-            <div class="book-gutter-shadow"></div>
-            <div class="book-silk-ribbon"></div>
-
-            <!-- Left Page: Plate Folio -->
-            <div class="book-page left-page" id="bookLeftPage" onclick="handlePageClick('left')">
+          <!-- Book Desk & Folio (Single Plate Folio - 1 Plate per Page) -->
+          <div class="antique-book-binder single-plate-folio" id="antiqueBookBinder">
+            <!-- Plate Folio Page -->
+            <div class="book-page single-folio-page" id="bookPlatePage">
               <div class="page-inner-sheet">
                 <div class="page-running-header">
                   <span class="running-left-title" id="pageLeftCanonHeader">Five Metal Masonry Archival Canon</span>
@@ -469,8 +466,17 @@
                 <div class="plate-frame-wrapper drm-shield-container">
                   <div class="plate-ornate-border" onclick="openCurrentPlateLightbox(event)">
                     <img id="pageLeftPlateImg" class="plate-image drm-protected" src="assets/shilpa_shastra_iconography.jpg" alt="Archival Plate" />
-                    <div class="plate-zoom-hint">
-                      <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /> Inspect 300 DPI</span>
+                    
+                    <!-- Dual Action Overlay on Plate -->
+                    <div class="plate-overlay-actions">
+                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openCurrentPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
+                        <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" />
+                        <span>Inspect 300 DPI</span>
+                      </button>
+                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
+                        <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                        <span>Curatorial Text</span>
+                      </button>
                     </div>
                   </div>
                   <div class="plate-seal-emblem">
@@ -480,43 +486,11 @@
 
                 <div class="page-running-footer">
                   <span class="page-num-arabic" id="pageLeftNumArabic">Page 1</span>
-                  <span class="plate-canon-citation" id="pageLeftPlateBadge">Plate 01</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Right Page: Study Commentary & Exegesis -->
-            <div class="book-page right-page" id="bookRightPage" onclick="handlePageClick('right')">
-              <div class="page-inner-sheet">
-                <div class="page-running-header">
-                  <span class="running-right-series" id="pageRightSeriesHeader">Series Vol. I</span>
-                  <span class="running-right-page" id="pageRightNumArabic">Page 2</span>
-                </div>
-
-                <div class="page-commentary-content" id="pageRightCommentary">
-                  <div class="study-chapter-kicker" id="studyChapterKicker">Chapter 1 of 58 · Foundational Monograph</div>
-                  <h3 class="study-chapter-title" id="studyChapterTitle">Canonical Study Title</h3>
-                  
-                  <div class="study-meta-badges-strip" id="studyMetaBadges">
-                    <!-- Badges for Mudra, Asana, Period -->
-                  </div>
-
-                  <div class="study-shastra-prose" id="studyShastraProse">
-                    <!-- Cleaned OCR text, Sanskrit transliteration, Agamic notes -->
-                  </div>
-
-                  <div class="study-shastra-callout" id="studyShastraCallout">
-                    <div class="callout-head">
-                      <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span>
-                      <strong id="calloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
-                    </div>
-                    <p id="calloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
-                  </div>
-                </div>
-
-                <div class="page-running-footer">
-                  <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
-                  <span class="page-num-arabic" id="pageRightFooterNum">Page 2</span>
+                  <span class="plate-canon-citation" id="pageLeftPlateBadge">Plate 01 · Open Access</span>
+                  <button type="button" class="folio-footer-text-btn" onclick="openCurrentCuratorialModal(event)" title="Read Curatorial Approved Texts &amp; Epigraphy">
+                    <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                    <span>Curatorial Text</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -2573,6 +2547,56 @@
   <!-- ==================================================================== -->
   <!-- MODAL 1: HIGH-RES LIGHTBOX VIEWER (WITH DRM PROTECTION)              -->
   <!-- ==================================================================== -->
+          <!-- Curatorial Monograph & Approved Texts Modal -->
+        <div class="modal-backdrop" id="curatorialTextModal" onclick="if (event.target === this) closeModal('curatorialTextModal');">
+          <div class="modal-dialog curatorial-modal-dialog">
+            <div class="modal-header">
+              <div class="modal-title-group">
+                <div class="curatorial-modal-kicker">
+                  <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                  <span id="studyChapterKicker">Chapter 1 of 58 · Plate 01</span>
+                </div>
+                <h3 class="modal-title" id="studyChapterTitle">Canonical Study Title</h3>
+              </div>
+              <button class="modal-close-btn" onclick="closeModal('curatorialTextModal')" title="Close">&times;</button>
+            </div>
+            
+            <div class="modal-body curatorial-modal-body">
+              <div class="study-meta-badges-strip" id="studyMetaBadges">
+                <!-- Badges for Mudra, Asana, Period -->
+              </div>
+
+              <div class="curatorial-prose-container">
+                <h4 class="curatorial-section-title">Approved Curatorial Exegesis &amp; Sanskrit Epigraphy</h4>
+                <div class="study-shastra-prose" id="studyShastraProse">
+                  <!-- Cleaned OCR text, Sanskrit transliteration, Agamic notes -->
+                </div>
+              </div>
+
+              <div class="study-shastra-callout" id="studyShastraCallout">
+                <div class="callout-head">
+                  <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                  <strong id="calloutCanonLabel">Kāśyapa Śilpa Śāstra Canon</strong>
+                </div>
+                <p id="calloutCanonText">Exact iconometrical prescriptions and attributes as recorded in the sacred bronze treatises.</p>
+              </div>
+
+              <div class="curatorial-tier-status">
+                <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
+              </div>
+            </div>
+
+            <div class="modal-footer curatorial-modal-footer">
+              <button type="button" class="btn-secondary" onclick="closeModal('curatorialTextModal'); openCurrentPlateLightbox(event);">
+                <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /> Inspect 300 DPI
+              </button>
+              <button type="button" class="btn-primary" onclick="closeModal('curatorialTextModal')">
+                Return to Tome
+              </button>
+            </div>
+          </div>
+        </div>
+
   <div class="modal-backdrop" id="lightboxModal">
     <div class="modal-dialog" style="max-width:850px;">
       <div class="modal-header">
@@ -2792,7 +2816,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=43"></script>
+  <script src="app.js?v=44"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

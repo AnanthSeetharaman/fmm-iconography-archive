@@ -6827,7 +6827,7 @@ function renderBookSpread() {
     chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${currentChapter.study_title.substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
-  // Left Page: Plate Folio
+  // Plate Folio Page (Single Folio Presentation - 1 Plate per Page)
   const leftCanonHeader = document.getElementById("pageLeftCanonHeader");
   const leftChapterHeader = document.getElementById("pageLeftChapterHeader");
   const leftPlateImg = document.getElementById("pageLeftPlateImg");
@@ -6835,26 +6835,21 @@ function renderBookSpread() {
   const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
 
   if (leftCanonHeader) leftCanonHeader.textContent = `Five Metal Masonry · ${ser.name || 'Archival Canon'}`;
-  if (leftChapterHeader) leftChapterHeader.textContent = `Chapter ${activeChapterIdx + 1}`;
+  if (leftChapterHeader) leftChapterHeader.textContent = `Chapter ${activeChapterIdx + 1}: ${plate.study_title || plate.title}`;
   if (leftPlateImg) {
     leftPlateImg.src = formatImageUrl(plate.image_url);
     leftPlateImg.alt = plate.title;
   }
-  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 1}`;
-  if (leftPlateBadge) leftPlateBadge.textContent = plate.plate_badge || `Plate ${currentBookPageIndex + 1}`;
+  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex + 1} of ${totalPlates}`;
+  if (leftPlateBadge) leftPlateBadge.textContent = `${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)} · ${plate.is_public ? '✓ Open Access' : '🔒 Scholar Tier'}`;
 
-  // Right Page: Commentary & Epigraphy
-  const rightSeriesHeader = document.getElementById("pageRightSeriesHeader");
-  const rightNumArabic = document.getElementById("pageRightNumArabic");
+  // Curatorial Modal elements (kept up to date on page turn)
   const kickerEl = document.getElementById("studyChapterKicker");
   const studyTitleEl = document.getElementById("studyChapterTitle");
   const badgesStrip = document.getElementById("studyMetaBadges");
   const proseEl = document.getElementById("studyShastraProse");
   const tierFlagEl = document.getElementById("pageAccessTierFlag");
-  const rightFooterNum = document.getElementById("pageRightFooterNum");
 
-  if (rightSeriesHeader) rightSeriesHeader.textContent = ser.name || "Archival Study";
-  if (rightNumArabic) rightNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
   if (kickerEl) kickerEl.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
   if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
 
@@ -6881,7 +6876,6 @@ function renderBookSpread() {
     tierFlagEl.textContent = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
     tierFlagEl.style.color = plate.is_public ? "var(--success)" : "var(--accent)";
   }
-  if (rightFooterNum) rightFooterNum.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
 
   // Scrubber Bar Updates
   const slider = document.getElementById("bookProgressSlider");
@@ -6923,6 +6917,13 @@ window.openCurrentPlateLightbox = function(e) {
   openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
 };
 
+window.openCurrentCuratorialModal = function(e) {
+  if (e) e.stopPropagation();
+  if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
+  const modal = document.getElementById("curatorialTextModal");
+  if (modal) modal.classList.add("active");
+};
+
 window.openStudyInBook = function(seriesId, studyId) {
   openSeriesBook(seriesId, studyId);
   switchTab("book_view");
@@ -6940,6 +6941,7 @@ document.addEventListener("keydown", (e) => {
       if (drawer && drawer.classList.contains("open")) {
         drawer.classList.remove("open");
       }
+      closeModal("curatorialTextModal");
     }
   }
 });
