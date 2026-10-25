@@ -6800,6 +6800,22 @@ window.jumpToBookChapter = function(chapterIndex) {
   renderBookSpread();
 };
 
+let isPlatesOnlyMode = false;
+
+window.toggleTomeMode = function() {
+  isPlatesOnlyMode = !isPlatesOnlyMode;
+  if (isPlatesOnlyMode) {
+    if (currentBookPageIndex % 2 !== 0) {
+      currentBookPageIndex = Math.max(0, currentBookPageIndex - 1);
+    }
+  }
+  const btn = document.getElementById("btnTomeMode");
+  const lbl = document.getElementById("tomeModeLabel");
+  if (lbl) lbl.textContent = isPlatesOnlyMode ? "📖 Study View" : "🖼️ Plates Only";
+  if (btn) btn.classList.toggle("active", isPlatesOnlyMode);
+  renderBookSpread();
+};
+
 window.toggleBookSpreadMode = function() {
   isDualSpreadMode = !isDualSpreadMode;
   const binder = document.getElementById("antiqueBookBinder");
@@ -6816,7 +6832,7 @@ window.toggleBookSpreadMode = function() {
 window.onScrubberSlide = function(val) {
   const targetIdx = parseInt(val, 10) - 1;
   if (isNaN(targetIdx) || !currentBookData || !currentBookData.plates[targetIdx]) return;
-  currentBookPageIndex = targetIdx;
+  currentBookPageIndex = isPlatesOnlyMode ? Math.floor(targetIdx / 2) * 2 : targetIdx;
   renderBookSpread();
 };
 
@@ -6830,7 +6846,9 @@ window.handlePageClick = function(side) {
 
 window.turnBookNext = function() {
   if (!currentBookData || isPageTurnAnimating) return;
-  if (currentBookPageIndex >= currentBookData.plates.length - 1) {
+  const total = currentBookData.plates.length;
+  const step = isPlatesOnlyMode ? 2 : 1;
+  if (currentBookPageIndex >= total - 1) {
     showToast("You have reached the final plate of this volume.");
     return;
   }
@@ -6840,7 +6858,7 @@ window.turnBookNext = function() {
   if (binder) binder.classList.add("turn-flip-forward");
 
   setTimeout(() => {
-    currentBookPageIndex++;
+    currentBookPageIndex = Math.min(total - 1, currentBookPageIndex + step);
     renderBookSpread();
     if (binder) binder.classList.remove("turn-flip-forward");
     isPageTurnAnimating = false;
@@ -6849,6 +6867,7 @@ window.turnBookNext = function() {
 
 window.turnBookPrev = function() {
   if (!currentBookData || isPageTurnAnimating) return;
+  const step = isPlatesOnlyMode ? 2 : 1;
   if (currentBookPageIndex <= 0) {
     showToast("You are at the prologue plate of this volume.");
     return;
@@ -6859,19 +6878,33 @@ window.turnBookPrev = function() {
   if (binder) binder.classList.add("turn-flip-backward");
 
   setTimeout(() => {
-    currentBookPageIndex--;
+    currentBookPageIndex = Math.max(0, currentBookPageIndex - step);
     renderBookSpread();
     if (binder) binder.classList.remove("turn-flip-backward");
     isPageTurnAnimating = false;
   }, 220);
 };
 
-
-function formatScholarlyText(text) {
+function formatScholarlyText(text, studyTitle) {
   if (!text) return "";
   let raw = text.trim();
 
-  const hasMarkdown = raw.includes("###") || raw.includes("##") || raw.includes("**") || raw.includes("\n* ") || raw.includes("\n- ");
+  // If text starts with duplicate study title header (e.g. ### Edition 06: ...), strip it
+  if (studyTitle) {
+    const normTitle = studyTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const firstLine = raw.split("\n")[0].trim();
+    const normFirst = firstLine.replace(/^#+\s*/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (normFirst && (normTitle.includes(normFirst) || normFirst.includes(normTitle))) {
+      raw = raw.substring(firstLine.length).trim();
+    }
+  }
+
+  // Clean math markers like $\text{...}$ or KaTeX markers for pristine visual presentation
+  raw = raw.replace(/\$\text\{([^}]+)\}\$/g, "$1");
+  raw = raw.replace(/\text\{([^}]+)\}/g, "$1");
+  raw = raw.replace(/\$([^$]+)\$/g, "$1");
+
+  const hasMarkdown = raw.includes("###") || raw.includes("##") || raw.includes("**") || raw.includes("\n* ") || raw.includes("\n- ") || raw.includes("|");
 
   let safe = raw
     .replace(/&/g, "&amp;")
@@ -6882,6 +6915,9 @@ function formatScholarlyText(text) {
     return safe.split("\n\n").map(p => `<p class="prose-p">${p.replace(/\n/g, "<br/>")}</p>`).join("");
   }
 
+  // Heading replacements in descending order
+  safe = safe.replace(/^#####\s*(.+)$/gm, '<h6 class="prose-minor-heading">$1</h6>');
+  safe = safe.replace(/^####\s*(.+)$/gm, '<h5 class="prose-section-heading">$1</h5>');
   safe = safe.replace(/^###\s*(.+)$/gm, '<h4 class="prose-subheading">$1</h4>');
   safe = safe.replace(/^##\s*(.+)$/gm, '<h3 class="prose-heading">$1</h3>');
   safe = safe.replace(/^#\s*(.+)$/gm, '<h2 class="prose-main-title">$1</h2>');
@@ -6890,10 +6926,51 @@ function formatScholarlyText(text) {
 
   const lines = safe.split("\n");
   let inList = false;
+  let inTable = false;
+  let tableRows = [];
   let formatted = [];
+
+  const flushTable = () => {
+    if (tableRows.length > 0) {
+      let tHtml = '<div class="prose-table-container"><table class="prose-table">';
+      if (tableRows.length > 1) {
+        tHtml += '<thead><tr>' + tableRows[0].map(c => `<th>${c}</th>`).join('') + '</tr></thead>';
+        tHtml += '<tbody>';
+        for (let r = 1; r < tableRows.length; r++) {
+          tHtml += '<tr>' + tableRows[r].map(c => `<td>${c}</td>`).join('') + '</tr>';
+        }
+        tHtml += '</tbody>';
+      } else {
+        tHtml += '<tbody><tr>' + tableRows[0].map(c => `<td>${c}</td>`).join('') + '</tr></tbody>';
+      }
+      tHtml += '</table></div>';
+      formatted.push(tHtml);
+      tableRows = [];
+    }
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
+
+    // Markdown Table Rows: | col1 | col2 |
+    if (line.startsWith("|") && line.endsWith("|")) {
+      if (inList) {
+        formatted.push('</ul>');
+        inList = false;
+      }
+      // Skip separator rows like | :--- | :--- |
+      if (line.replace(/[\s|:\-]/g, "").length === 0) {
+        continue;
+      }
+      const cells = line.split("|").slice(1, -1).map(c => c.trim());
+      tableRows.push(cells);
+      inTable = true;
+      continue;
+    } else if (inTable) {
+      flushTable();
+      inTable = false;
+    }
+
     if (line.startsWith("- ") || line.startsWith("* ")) {
       if (!inList) {
         formatted.push('<ul class="prose-list">');
@@ -6916,9 +6993,8 @@ function formatScholarlyText(text) {
       }
     }
   }
-  if (inList) {
-    formatted.push('</ul>');
-  }
+  if (inTable) flushTable();
+  if (inList) formatted.push('</ul>');
 
   return formatted.join("\n");
 }
@@ -6965,10 +7041,10 @@ function renderBookSpread() {
     leftPlateImg.src = formatImageUrl(plate.image_url);
     leftPlateImg.alt = plate.title;
   }
-  if (leftNumArabic) leftNumArabic.textContent = `Page ${currentBookPageIndex * 2 + 1}`;
+  if (leftNumArabic) leftNumArabic.textContent = isPlatesOnlyMode ? `Page ${currentBookPageIndex + 1}` : `Page ${currentBookPageIndex * 2 + 1}`;
   if (leftPlateBadge) leftPlateBadge.textContent = plate.plate_badge || `Plate ${currentBookPageIndex + 1}`;
 
-  // Right Page: Commentary & Epigraphy (Dual Page Spread)
+  // Right Page Elements
   const rightSeriesHeader = document.getElementById("pageRightSeriesHeader");
   const rightNumArabic = document.getElementById("pageRightNumArabic");
   const kickerEl = document.getElementById("studyChapterKicker");
@@ -6978,10 +7054,10 @@ function renderBookSpread() {
   const tierFlagEl = document.getElementById("pageAccessTierFlag");
   const rightFooterNum = document.getElementById("pageRightFooterNum");
 
-  if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
-  if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
-  if (kickerEl) kickerEl.textContent = `CHAPTER ${activeChapterIdx + 1} OF ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
-  if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
+  const rightCommentaryEl = document.getElementById("pageRightCommentary");
+  const rightPlateWrapper = document.getElementById("pageRightPlateWrapper");
+  const rightPlateImg = document.getElementById("pageRightPlateImg");
+  const rightPlateBadge = document.getElementById("pageRightPlateBadge");
 
   const badgesHtml = `
     <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
@@ -6989,37 +7065,74 @@ function renderBookSpread() {
     <span class="study-meta-pill">South Indian Sacred Bronze</span>
     <span class="study-meta-pill">Chola Tradition</span>
   `;
-  if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
-
-  // Format OCR Sanskrit text
-  const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
-  const formattedHtml = formatScholarlyText(rawText);
-  const proseHtml = `<div class="prose-content">${formattedHtml}</div>`;
-  if (proseEl) proseEl.innerHTML = proseHtml;
 
   const tierText = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
   const tierColor = plate.is_public ? "var(--success)" : "var(--accent)";
-  if (tierFlagEl) {
-    tierFlagEl.textContent = tierText;
-    tierFlagEl.style.color = tierColor;
-  }
-  if (rightFooterNum) rightFooterNum.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
 
-  // Curatorial Monograph Modal elements (for Single Page Mode / Mobile / On-demand Inspection)
-  const modalKicker = document.getElementById("modalCuratorialKicker");
-  const modalTitle = document.getElementById("modalCuratorialTitle");
-  const modalBadges = document.getElementById("modalCuratorialBadges");
-  const modalProse = document.getElementById("modalCuratorialProse");
-  const modalTierFlag = document.getElementById("modalCuratorialTierFlag");
+  if (isPlatesOnlyMode) {
+    // =========================================================================
+    // PLATES ONLY MODE: Facing Plates on Both Left and Right Pages
+    // =========================================================================
+    if (rightCommentaryEl) rightCommentaryEl.style.display = "none";
+    if (rightPlateWrapper) rightPlateWrapper.style.display = "flex";
+    if (rightPlateBadge) rightPlateBadge.style.display = "inline-block";
+    if (tierFlagEl) tierFlagEl.style.display = "none";
 
-  if (modalKicker) modalKicker.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
-  if (modalTitle) modalTitle.textContent = plate.study_title || plate.title;
-  if (modalBadges) modalBadges.innerHTML = badgesHtml;
-  if (modalProse) modalProse.innerHTML = proseHtml;
-  if (modalTierFlag) {
-    modalTierFlag.textContent = tierText;
-    modalTierFlag.style.color = tierColor;
+    const facingIdx = currentBookPageIndex + 1;
+    if (facingIdx < totalPlates) {
+      const facingPlate = currentBookData.plates[facingIdx];
+      if (rightPlateImg) {
+        rightPlateImg.src = formatImageUrl(facingPlate.image_url);
+        rightPlateImg.alt = facingPlate.title;
+      }
+      if (rightPlateBadge) {
+        rightPlateBadge.textContent = facingPlate.plate_badge || `Plate ${facingIdx + 1}`;
+      }
+      if (rightSeriesHeader) {
+        rightSeriesHeader.textContent = (facingPlate.study_title || ser.name || "Archival Plate").toUpperCase();
+      }
+      if (rightNumArabic) rightNumArabic.textContent = `Page ${facingIdx + 1}`;
+      if (rightFooterNum) rightFooterNum.textContent = `Page ${facingIdx + 1}`;
+    } else {
+      if (rightPlateImg) {
+        rightPlateImg.src = "assets/shilpa_shastra_iconography.jpg";
+        rightPlateImg.alt = "End of Volume Colophon";
+      }
+      if (rightPlateBadge) rightPlateBadge.textContent = "Colophon";
+      if (rightSeriesHeader) rightSeriesHeader.textContent = "ARCHIVAL COLOPHON";
+      if (rightNumArabic) rightNumArabic.textContent = `Page ${totalPlates + 1}`;
+      if (rightFooterNum) rightFooterNum.textContent = `Page ${totalPlates + 1}`;
+    }
+  } else {
+    // =========================================================================
+    // STUDY VIEW: Left Page = Plate Image, Right Page = Text Commentary
+    // =========================================================================
+    if (rightCommentaryEl) rightCommentaryEl.style.display = "flex";
+    if (rightPlateWrapper) rightPlateWrapper.style.display = "none";
+    if (rightPlateBadge) rightPlateBadge.style.display = "none";
+    if (tierFlagEl) tierFlagEl.style.display = "inline-block";
+
+    if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
+    if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
+    if (kickerEl) kickerEl.textContent = `CHAPTER ${activeChapterIdx + 1} OF ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
+    if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
+    if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
+
+    // Format OCR Sanskrit text
+    const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
+    const formattedHtml = formatScholarlyText(rawText, plate.title || plate.study_title);
+    const proseHtml = `<div class="prose-content">${formattedHtml}</div>`;
+    if (proseEl) proseEl.innerHTML = proseHtml;
+
+    if (tierFlagEl) {
+      tierFlagEl.textContent = tierText;
+      tierFlagEl.style.color = tierColor;
+    }
+    if (rightFooterNum) rightFooterNum.textContent = `Page ${currentBookPageIndex * 2 + 2}`;
   }
+
+  // Populate Curatorial Modal with Current Left Plate
+  populateCuratorialModal(currentBookPageIndex);
 
   // Scrubber Bar Updates
   const slider = document.getElementById("bookProgressSlider");
@@ -7028,14 +7141,18 @@ function renderBookSpread() {
   const percentLabel = document.getElementById("scrubberPercent");
 
   if (slider) slider.value = currentBookPageIndex + 1;
-  if (currentPlateLabel) currentPlateLabel.textContent = `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+  if (currentPlateLabel) {
+    currentPlateLabel.textContent = isPlatesOnlyMode && (currentBookPageIndex + 1 < totalPlates)
+      ? `Plates ${currentBookPageIndex + 1}–${currentBookPageIndex + 2} of ${totalPlates}`
+      : `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+  }
   if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${(currentChapter.study_title || '').substring(0, 32)}`;
   if (percentLabel) {
     const pct = Math.round(((currentBookPageIndex + 1) / totalPlates) * 100);
     percentLabel.textContent = `${pct}%`;
   }
 
-  // Prev / Next button states (both floating arrows and scrubber bar buttons)
+  // Prev / Next button states
   const isFirst = (currentBookPageIndex === 0);
   const isLast = (currentBookPageIndex >= totalPlates - 1);
   const btnPrev = document.getElementById("btnBookPrev");
@@ -7054,19 +7171,77 @@ function renderBookSpread() {
   });
 }
 
+window.populateCuratorialModal = function(plateIndex) {
+  if (!currentBookData || !currentBookData.plates || !currentBookData.plates[plateIndex]) return;
+  const plate = currentBookData.plates[plateIndex];
+  const chapters = currentBookData.chapters || [];
+  let chIdx = 0;
+  for (let i = chapters.length - 1; i >= 0; i--) {
+    if (plateIndex >= chapters[i].first_plate_index) {
+      chIdx = i;
+      break;
+    }
+  }
+
+  const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
+  const formattedHtml = formatScholarlyText(rawText, plate.title || plate.study_title);
+
+  const modalKicker = document.getElementById("modalCuratorialKicker");
+  const modalTitle = document.getElementById("modalCuratorialTitle");
+  const modalBadges = document.getElementById("modalCuratorialBadges");
+  const modalProse = document.getElementById("modalCuratorialProse");
+  const modalTierFlag = document.getElementById("modalCuratorialTierFlag");
+
+  if (modalKicker) modalKicker.textContent = `Chapter ${chIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (plateIndex + 1)}`;
+  if (modalTitle) modalTitle.textContent = plate.study_title || plate.title;
+  if (modalBadges) {
+    modalBadges.innerHTML = `
+      <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (plateIndex + 1)}</span>
+      ${plate.is_public ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
+      <span class="study-meta-pill">South Indian Sacred Bronze</span>
+      <span class="study-meta-pill">Chola Tradition</span>
+    `;
+  }
+  if (modalProse) modalProse.innerHTML = `<div class="prose-content">${formattedHtml}</div>`;
+  if (modalTierFlag) {
+    modalTierFlag.textContent = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
+    modalTierFlag.style.color = plate.is_public ? "var(--success)" : "var(--accent)";
+  }
+};
+
 window.openCurrentPlateLightbox = function(e) {
   if (e) e.stopPropagation();
-  if (!currentBookData || !currentBookData.plates[currentBookPageIndex]) return;
+  if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
   const plate = currentBookData.plates[currentBookPageIndex];
+  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
+};
+
+window.openRightPlateLightbox = function(e) {
+  if (e) e.stopPropagation();
+  if (!currentBookData || !currentBookData.plates) return;
+  const facingIdx = currentBookPageIndex + 1;
+  if (!currentBookData.plates[facingIdx]) return;
+  const plate = currentBookData.plates[facingIdx];
   openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
 };
 
 window.openCurrentCuratorialModal = function(e) {
   if (e) e.stopPropagation();
-  if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
+  populateCuratorialModal(currentBookPageIndex);
   const modal = document.getElementById("curatorialTextModal");
   if (modal) modal.classList.add("active");
 };
+
+window.openRightCuratorialModal = function(e) {
+  if (e) e.stopPropagation();
+  if (!currentBookData || !currentBookData.plates) return;
+  const facingIdx = currentBookPageIndex + 1;
+  if (!currentBookData.plates[facingIdx]) return;
+  populateCuratorialModal(facingIdx);
+  const modal = document.getElementById("curatorialTextModal");
+  if (modal) modal.classList.add("active");
+};
+
 
 window.openStudyInBook = function(seriesId, studyId) {
   openSeriesBook(seriesId, studyId);

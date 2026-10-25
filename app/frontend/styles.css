@@ -8595,3 +8595,73 @@ body[data-theme="dark"],
   box-shadow: 0 2px 8px rgba(184,80,58,0.25);
   transform: translateY(-1px);
 }
+
+/* Extended Scholarly Typography & Table Styles */
+.prose-section-heading {
+  font-family: var(--font-display, 'Cinzel', serif);
+  font-size: 13.5px;
+  color: var(--accent);
+  margin: 14px 0 6px 0;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.prose-minor-heading {
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 12.5px;
+  color: var(--ink);
+  margin: 10px 0 4px 0;
+  font-weight: 700;
+}
+
+.prose-table-container {
+  overflow-x: auto;
+  margin: 14px 0;
+  border-radius: 4px;
+  border: 1px solid var(--gold-border, rgba(222, 184, 119, 0.3));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+
+.prose-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  background: var(--paper-card, #fbf8f2);
+  line-height: 1.45;
+}
+
+.prose-table th {
+  background: rgba(222, 184, 119, 0.18);
+  color: var(--accent, #b8503a);
+  padding: 8px 10px;
+  font-weight: 700;
+  text-align: left;
+  border-bottom: 1px solid var(--gold-border, rgba(222, 184, 119, 0.3));
+  white-space: nowrap;
+}
+
+.prose-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(222, 184, 119, 0.12);
+  color: var(--ink, #1f1d1a);
+}
+
+.prose-table tr:last-child td {
+  border-bottom: none;
+}
+
+[data-theme="dark"] .prose-table {
+  background: #141720;
+}
+
+[data-theme="dark"] .prose-table th {
+  background: rgba(222, 184, 119, 0.12);
+  color: #deb877;
+}
+
+[data-theme="dark"] .prose-table td {
+  color: #e5e0d8;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}

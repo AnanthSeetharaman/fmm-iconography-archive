@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=27">
 </head>
 
 <body class="drm-protected">
@@ -416,6 +416,9 @@
 
           <div class="reader-toolbar-right">
             <div class="reader-view-options">
+              <button class="reader-opt-btn" id="btnTomeMode" onclick="toggleTomeMode()" title="Switch between Study View (Image + Commentary) and Plates Only (Two Facing Images)">
+                <span id="tomeModeLabel">🖼️ Plates Only</span>
+              </button>
               <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Toggle Dual / Single Page Spread">
                 <span id="spreadModeIcon">📖 Dual Page</span>
               </button>
@@ -527,8 +530,31 @@
                   </div>
                 </div>
 
+                <!-- Facing Plate Image Frame (Plates Only Mode) -->
+                <div class="plate-frame-wrapper drm-shield-container" id="pageRightPlateWrapper" style="display:none;">
+                  <div class="plate-ornate-border" onclick="openRightPlateLightbox(event)">
+                    <img id="pageRightPlateImg" class="plate-image drm-protected" src="assets/shilpa_shastra_iconography.jpg" alt="Facing Archival Plate" />
+                    
+                    <!-- Dual Action Overlay on Right Plate -->
+                    <div class="plate-overlay-actions">
+                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openRightPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
+                        <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" />
+                        <span>Inspect 300 DPI</span>
+                      </button>
+                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openRightCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
+                        <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
+                        <span>Curatorial Text</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="plate-seal-emblem">
+                    <img src="assets/icons/chola-seal.svg" class="fmm-icon" alt="Chola Seal" />
+                  </div>
+                </div>
+
                 <div class="page-running-footer">
                   <span class="page-scholar-tier-flag" id="pageAccessTierFlag">✓ Public Scholar Plate</span>
+                  <span class="plate-canon-citation" id="pageRightPlateBadge" style="display:none;">Plate 02</span>
                   <span class="page-num-arabic" id="pageRightFooterNum">Page 2</span>
                 </div>
               </div>
@@ -2858,7 +2884,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=48"></script>
+  <script src="app.js?v=49"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
