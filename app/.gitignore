@@ -16,3 +16,6 @@ fmil*
 Launcher*
 ClassiCube*
 *.cache
+
+backend/data/fmm_medallion.duckdb
+backend/data/ocr_sor_cache.json

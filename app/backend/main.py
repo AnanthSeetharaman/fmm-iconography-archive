@@ -4,6 +4,7 @@ import os
 import sys
 import uuid
 import shutil
+import re
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -895,6 +896,36 @@ def api_get_collections(request: Request):
         "series": series_list
     }
 
+def clean_archival_title(t: str) -> str:
+    if not t:
+        return ""
+    if "—M—y—t—h—i—c—s—" in t or (t.count("—") > 4 and "—" in t):
+        t = re.sub(r'—+([A-Za-z0-9])', r'\1', t)
+        t = re.sub(r'([A-Za-z0-9])—+', r'\1', t)
+        t = re.sub(r'\s{2,}', ' ', t)
+        t = t.replace('- ', ' - ').replace(' -', ' - ')
+        t = re.sub(r'Mythics(\d+)', r'Mythics #\1: ', t)
+        t = re.sub(r'\s*—+\s*', ' — ', t)
+        t = re.sub(r'\s{2,}', ' ', t).strip(' —-')
+    elif "�" in t:
+        t = t.replace("�", " — ")
+        t = re.sub(r'\s*—+\s*', ' — ', t)
+        t = re.sub(r'\s{2,}', ' ', t).strip()
+    return t
+
+def clean_archival_text(text: str) -> str:
+    if not text:
+        return ""
+    t = text
+    # Strip watermarks dynamically
+    t = re.sub(r'\b5\s*MM\b', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bFIVE METAL MASONRY\b', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'https?://(?:www\.)?fivemetalmasonry\.com[^\s]*', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'(?:^|\s)www\.fivemetalmasonry\.com(?:\s|$)', ' ', t, flags=re.IGNORECASE)
+    # Strip standalone MM watermark lines
+    t = re.sub(r'(?m)^[\s\W]*MM[\s\W]*$', '', t)
+    return t.strip()
+
 @app.get("/api/series/{series_id}/plates")
 def api_get_series_plates(series_id: str, request: Request):
     """
@@ -956,26 +987,27 @@ def api_get_series_plates(series_id: str, request: Request):
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_all or is_plate_public
 
-        display_title = sl_title or st_title or f"Plate {plate_num:02d}"
-        if "�" in display_title:
-            display_title = display_title.replace("�", "—")
+        clean_st_title = clean_archival_title(st_title or "")
+        display_title = clean_archival_title(sl_title or st_title or f"Plate {plate_num:02d}")
+        clean_text_val = clean_archival_text(cleaned_text or "")
+        clean_caption_val = clean_archival_text(caption or "")
 
-        snippet = (cleaned_text or caption or "")[:200].strip()
-        if snippet and len(cleaned_text or caption or "") > 200:
+        snippet = (clean_text_val or clean_caption_val or "")[:200].strip()
+        if snippet and len(clean_text_val or clean_caption_val or "") > 200:
             snippet += "..."
 
         plates.append({
             "plate_number": plate_num,
             "plate_badge": f"Plate {plate_num:02d}",
             "study_id": st_id,
-            "study_title": st_title,
+            "study_title": clean_st_title,
             "slide_id": sl_id,
             "slide_number": sl_num,
             "title": display_title,
             "image_url": img_url,
             "thumbnail_url": thumb_url or img_url,
-            "caption": caption or "",
-            "cleaned_text": cleaned_text or "",
+            "caption": clean_caption_val,
+            "cleaned_text": clean_text_val,
             "snippet": snippet,
             "is_public": is_plate_public,
             "can_access": can_access_plate

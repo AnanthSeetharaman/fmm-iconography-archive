@@ -6761,7 +6761,7 @@ function populateBookToc(chapters) {
     item.innerHTML = `
       <div class="toc-title-area">
         <div class="toc-chapter-num">Chapter ${idx + 1}</div>
-        <div class="toc-chapter-name">${sanitizeHTML(ch.study_title)}</div>
+        <div class="toc-chapter-name">${sanitizeHTML(sanitizeScholarlyTitle(ch.study_title))}</div>
       </div>
       <div class="toc-page-badge">Plate ${ch.first_plate_index + 1}</div>
     `;
@@ -6885,13 +6885,51 @@ window.turnBookPrev = function() {
   }, 220);
 };
 
+function sanitizeScholarlyTitle(title) {
+  if (!title) return "";
+  let t = title.trim();
+  if (t.includes("—M—y—t—h—i—c—s—") || (t.includes("—") && (t.match(/—/g) || []).length > 4)) {
+    t = t.replace(/—+([A-Za-z0-9])/g, "$1");
+    t = t.replace(/([A-Za-z0-9])—+/g, "$1");
+    t = t.replace(/\s{2,}/g, " ");
+    t = t.replace(/- /g, " - ").replace(/ -/g, " - ");
+    t = t.replace(/Mythics(\d+)/g, "Mythics #$1: ");
+    t = t.replace(/\s*—+\s*/g, " — ");
+    t = t.replace(/^[\s—-]+|[\s—-]+$/g, "");
+  } else if (t.includes("�")) {
+    t = t.replace(/�/g, " — ");
+    t = t.replace(/\s*—+\s*/g, " — ");
+    t = t.replace(/\s{2,}/g, " ").trim();
+  }
+  return t;
+}
+
 function formatScholarlyText(text, studyTitle) {
   if (!text) return "";
   let raw = text.trim();
 
+  // Dynamic Watermark & Noise Removal
+  raw = raw.replace(/\b5\s*MM\b/gi, "");
+  raw = raw.replace(/\bFIVE METAL MASONRY\b/gi, "");
+  raw = raw.replace(/https?:\/\/(?:www\.)?fivemetalmasonry\.com[^\s]*/gi, "");
+  raw = raw.replace(/(?:^|\s)www\.fivemetalmasonry\.com(?:\s|$)/gi, " ");
+  raw = raw.replace(/(?:\r?\n)[\s\W]*MM[\s\W]*(?=\r?\n|$)/gi, "\n");
+
+  // Dynamic Auto-Linebreak Recovery for unformatted or OCR-flattened text
+  // Insert \n\n before mid-sentence markdown headers (e.g. "casting. ### Key Alloys")
+  raw = raw.replace(/([^\n])\s*(#{1,6}\s+)/g, "$1\n\n$2");
+  // Insert \n before mid-sentence bullet lists (e.g. "overview. * **Bronze:**...")
+  raw = raw.replace(/([^\n])\s*(\bin\s+)?(\*[\s*]+\b)/gi, (m, p1, p2, p3) => {
+    return p1 ? p1 + "\n* " : "\n* ";
+  });
+  raw = raw.replace(/([^\n])\s*(\b[A-Za-z0-9āīūṛśṣṅñṭḍṇṁḥĀĪŪṚŚṢṄÑṬḌṆṀḤ\.]+\s+)(\*\s+\*\*)/g, "$1$2\n* **");
+  // Insert \n\n before mid-sentence tables
+  raw = raw.replace(/([^\n])\s*(\|[\s\wāīūṛśṣṅñṭḍṇṁḥĀĪŪṚŚṢṄÑṬḌṆṀḤ—\-–]+\|)/g, "$1\n\n$2");
+
   // If text starts with duplicate study title header (e.g. ### Edition 06: ...), strip it
   if (studyTitle) {
-    const normTitle = studyTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const cleanStudyTitle = sanitizeScholarlyTitle(studyTitle);
+    const normTitle = cleanStudyTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
     const firstLine = raw.split("\n")[0].trim();
     const normFirst = firstLine.replace(/^#+\s*/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
     if (normFirst && (normTitle.includes(normFirst) || normFirst.includes(normTitle))) {
@@ -7025,7 +7063,7 @@ function renderBookSpread() {
   if (volEl) volEl.textContent = `Vol. ${ser.id || 1}`;
   if (titleEl) titleEl.textContent = ser.name || "Iconography Monograph";
   if (chapPillLabel) {
-    chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${currentChapter.study_title.substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
+    chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
   // Left Page: Plate Folio
@@ -7115,7 +7153,7 @@ function renderBookSpread() {
     if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
     if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
     if (kickerEl) kickerEl.textContent = `CHAPTER ${activeChapterIdx + 1} OF ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
-    if (studyTitleEl) studyTitleEl.textContent = plate.study_title || plate.title;
+    if (studyTitleEl) studyTitleEl.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
     if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
 
     // Format OCR Sanskrit text
@@ -7146,7 +7184,7 @@ function renderBookSpread() {
       ? `Plates ${currentBookPageIndex + 1}–${currentBookPageIndex + 2} of ${totalPlates}`
       : `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
   }
-  if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${(currentChapter.study_title || '').substring(0, 32)}`;
+  if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${sanitizeScholarlyTitle(currentChapter.study_title || '').substring(0, 32)}`;
   if (percentLabel) {
     const pct = Math.round(((currentBookPageIndex + 1) / totalPlates) * 100);
     percentLabel.textContent = `${pct}%`;
@@ -7193,7 +7231,7 @@ window.populateCuratorialModal = function(plateIndex) {
   const modalTierFlag = document.getElementById("modalCuratorialTierFlag");
 
   if (modalKicker) modalKicker.textContent = `Chapter ${chIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (plateIndex + 1)}`;
-  if (modalTitle) modalTitle.textContent = plate.study_title || plate.title;
+  if (modalTitle) modalTitle.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
   if (modalBadges) {
     modalBadges.innerHTML = `
       <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (plateIndex + 1)}</span>
