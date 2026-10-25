@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
 </head>
 
 <body class="drm-protected">
@@ -525,16 +525,30 @@
 
         <!-- Bottom Page Scrubber & Quick Chapter Navigator -->
         <div class="reader-scrubber-bar">
-          <button class="scrubber-btn" onclick="turnBookPrev()">‹ Previous Page</button>
-          <div class="scrubber-track-container">
+          <!-- Top Tier: Full-Width Scrubber Track -->
+          <div class="scrubber-slider-row">
             <input type="range" class="book-progress-slider" id="bookProgressSlider" min="1" max="10" value="1" oninput="onScrubberSlide(this.value)" />
-            <div class="scrubber-labels">
-              <span id="scrubberCurrentPlate">Plate 1 of 58</span>
-              <span id="scrubberCurrentChapter">Chapter 1: Title</span>
-              <span id="scrubberPercent">2% Complete</span>
-            </div>
           </div>
-          <button class="scrubber-btn" onclick="turnBookNext()">Next Page ›</button>
+
+          <!-- Middle Tier: Chapter Title Context -->
+          <div class="scrubber-chapter-row">
+            <span class="scrubber-chapter-text" id="scrubberCurrentChapter">Chapter 1: Title</span>
+          </div>
+
+          <!-- Bottom Tier: Balanced 3-Column Navigation Controls -->
+          <div class="scrubber-actions-row">
+            <button class="scrubber-nav-btn prev" id="btnScrubberPrev" onclick="turnBookPrev()">
+              <span>‹</span> Previous
+            </button>
+            <div class="scrubber-counter-pill">
+              <span id="scrubberCurrentPlate">Plate 1 of 58</span>
+              <span class="counter-dot">·</span>
+              <span id="scrubberPercent">2%</span>
+            </div>
+            <button class="scrubber-nav-btn next" id="btnScrubberNext" onclick="turnBookNext()">
+              Next <span>›</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -2778,7 +2792,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=42"></script>
+  <script src="app.js?v=43"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

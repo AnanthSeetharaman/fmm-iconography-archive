@@ -8044,74 +8044,171 @@ body[data-theme="dark"],
 }
 
 /* =============================================================================
-   4. BOTTOM PAGE SCRUBBER & QUICK NAVIGATOR
+   4. BOTTOM PAGE SCRUBBER & QUICK NAVIGATOR (MOBILE-FIRST OPTIMIZED)
    ============================================================================= */
 .reader-scrubber-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 18px;
   background: var(--paper-card);
-  padding: 12px 20px;
+  padding: 14px 18px 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
 }
 
-.scrubber-btn {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
+[data-theme="dark"] .reader-scrubber-bar {
+  background: #141720;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
 }
 
-.scrubber-btn:hover {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
-}
-
-.scrubber-track-container {
-  flex: 1;
+/* Tier 1: Full-Width Scrubber Track */
+.scrubber-slider-row {
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
 }
 
 .book-progress-slider {
   width: 100%;
-  accent-color: var(--accent);
+  height: 6px;
+  accent-color: var(--gold);
   cursor: pointer;
+  background: var(--paper-sunken);
+  border-radius: var(--radius-full);
+  outline: none;
+  transition: opacity 0.2s;
 }
 
-.scrubber-labels {
+[data-theme="dark"] .book-progress-slider {
+  background: #252b38;
+}
+
+/* Tier 2: Chapter Title Context */
+.scrubber-chapter-row {
+  width: 100%;
+  text-align: center;
+  overflow: hidden;
+}
+
+.scrubber-chapter-text {
+  display: inline-block;
+  max-width: 95%;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="dark"] .scrubber-chapter-text {
+  color: #f3f4f6;
+}
+
+/* Tier 3: Balanced 3-Column Navigation Controls */
+.scrubber-actions-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-weight: 600;
+  gap: 12px;
+  width: 100%;
+}
+
+.scrubber-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 105px;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .scrubber-nav-btn {
+  background: #1b1f2b;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f3f4f6;
+}
+
+.scrubber-nav-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(183, 91, 52, 0.3);
+}
+
+[data-theme="dark"] .scrubber-nav-btn:hover:not(:disabled) {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #171513;
+  box-shadow: 0 3px 12px rgba(250, 204, 21, 0.35);
+}
+
+.scrubber-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.scrubber-counter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .scrubber-counter-pill {
+  background: #181d26;
+  border-color: rgba(222, 184, 119, 0.35);
+  color: #facc15;
+}
+
+.counter-dot {
+  color: var(--gold);
+  font-weight: 900;
 }
 
 /* Responsive Handling */
 @media (max-width: 900px) {
   .antique-book-binder {
     grid-template-columns: 1fr;
+    max-width: 600px;
   }
   .book-page.right-page {
     display: none;
   }
-  .book-gutter-shadow {
+  .book-gutter-shadow,
+  .book-silk-ribbon {
     display: none;
   }
   .book-stage-viewport {
-    padding: 14px 10px;
+    padding: 12px 6px;
   }
   .shelf-rack {
     gap: 14px;
@@ -8119,5 +8216,92 @@ body[data-theme="dark"],
   .shelf-book {
     width: 150px;
     height: 290px;
+  }
+}
+
+/* Mobile Screens (<= 768px) */
+@media (max-width: 768px) {
+  #tab-book_view {
+    padding-bottom: 95px !important;
+  }
+  .book-reader-stage {
+    padding: 0 4px;
+  }
+  /* Hide the floating arrow circles on mobile so they don't cover the plate image */
+  .book-turn-nav {
+    display: none !important;
+  }
+  .reader-toolbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .reader-toolbar-center {
+    order: 3;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .reader-chapter-pill {
+    width: 100%;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .reader-tome-title {
+    font-size: 15px;
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .book-stage-viewport {
+    padding: 8px 0;
+    background: transparent;
+    border: none;
+  }
+  .antique-book-binder {
+    border-width: 2px;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+  .book-page {
+    padding: 16px 14px;
+    min-height: 480px;
+  }
+  .plate-ornate-border {
+    max-height: 380px;
+    padding: 4px;
+  }
+  .plate-ornate-border img {
+    max-height: 340px;
+  }
+  .reader-scrubber-bar {
+    padding: 12px 14px 14px;
+    margin-top: 14px;
+  }
+  .scrubber-nav-btn {
+    min-width: 85px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .scrubber-counter-pill {
+    font-size: 11.5px;
+    padding: 5px 10px;
+  }
+}
+
+/* Extra Small Phones (<= 400px) */
+@media (max-width: 400px) {
+  .scrubber-nav-btn {
+    min-width: 75px;
+    font-size: 11.5px;
+    padding: 0 8px;
+  }
+  .scrubber-counter-pill {
+    font-size: 11px;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .scrubber-chapter-text {
+    font-size: 12px;
   }
 }

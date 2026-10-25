@@ -6894,14 +6894,20 @@ function renderBookSpread() {
   if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${(currentChapter.study_title || '').substring(0, 32)}`;
   if (percentLabel) {
     const pct = Math.round(((currentBookPageIndex + 1) / totalPlates) * 100);
-    percentLabel.textContent = `${pct}% Complete`;
+    percentLabel.textContent = `${pct}%`;
   }
 
-  // Prev / Next button states
+  // Prev / Next button states (both floating arrows and scrubber bar buttons)
+  const isFirst = (currentBookPageIndex === 0);
+  const isLast = (currentBookPageIndex >= totalPlates - 1);
   const btnPrev = document.getElementById("btnBookPrev");
   const btnNext = document.getElementById("btnBookNext");
-  if (btnPrev) btnPrev.disabled = (currentBookPageIndex === 0);
-  if (btnNext) btnNext.disabled = (currentBookPageIndex >= totalPlates - 1);
+  const btnScrubberPrev = document.getElementById("btnScrubberPrev");
+  const btnScrubberNext = document.getElementById("btnScrubberNext");
+  if (btnPrev) btnPrev.disabled = isFirst;
+  if (btnNext) btnNext.disabled = isLast;
+  if (btnScrubberPrev) btnScrubberPrev.disabled = isFirst;
+  if (btnScrubberNext) btnScrubberNext.disabled = isLast;
 
   // Update Table of Contents highlight
   document.querySelectorAll(".toc-item").forEach(item => {
