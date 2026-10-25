@@ -2184,6 +2184,74 @@ window.ocrResetCleanedText = function () {
   }
 };
 
+window.ocrAiEnrichAndFormat = async function () {
+  const plates = state.ocrPlates || [];
+  const i = state.ocrPlateIndex ?? 0;
+  const plate = plates[i] || state.ocrResult;
+  const cleanedTextEl = document.getElementById("ocrCleanedText");
+  const saveInd = document.getElementById("ocrCleanSaveIndicator");
+  const btn = document.getElementById("btnAiEnrichFormat");
+  if (!cleanedTextEl) return;
+
+  const currentText = cleanedTextEl.value || (plate ? (plate.raw_ocr || "") : "");
+  if (!currentText.trim()) {
+    if (typeof showToast === "function") showToast("No OCR text available to enrich.", "warning");
+    return;
+  }
+
+  const origBtnHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-inline" style="display:inline-block; width:12px; height:12px; border:2px solid var(--accent); border-top-color:transparent; border-radius:50%; animation:spin 0.8s linear infinite;"></span> Enriching...`;
+  }
+  if (saveInd) {
+    saveInd.style.display = "inline";
+    saveInd.style.color = "var(--accent)";
+    saveInd.innerText = "✨ AI cleansing watermarks & enriching IAST...";
+  }
+
+  try {
+    const studyTitle = (plate ? (plate.slide_title || plate.study_title || "") : "");
+    const imageUrl = (plate ? (plate.image_url || "") : "");
+    const res = await fetch(`${API_BASE}/api/ocr/enrich-format`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: currentText,
+        study_title: studyTitle,
+        image_url: imageUrl
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.status === "success" && data.enriched_text) {
+      cleanedTextEl.value = data.enriched_text;
+      if (plate) plate.cleaned_ocr = data.enriched_text;
+      window.ocrHandleCleanedTextEdit(data.enriched_text);
+      if (saveInd) {
+        saveInd.style.color = "#16a34a";
+        saveInd.innerText = "✓ Cleansed & enriched with canonical IAST!";
+        setTimeout(() => { saveInd.style.display = "none"; }, 3500);
+      }
+      if (typeof showToast === "function") showToast("Text cleansed of watermarks & enriched with IAST!", "success");
+    } else {
+      throw new Error(data.detail || data.message || "Failed to enrich text");
+    }
+  } catch (err) {
+    console.error("AI Enrich Error:", err);
+    if (saveInd) {
+      saveInd.style.color = "#ef4444";
+      saveInd.innerText = `⚠ ${err.message || "Enrichment failed"}`;
+      setTimeout(() => { saveInd.style.display = "none"; }, 4000);
+    }
+    if (typeof showToast === "function") showToast(`Enrichment failed: ${err.message}`, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origBtnHtml;
+    }
+  }
+};
+
 window.ocrCopyCleanedText = function () {
   const cleanedTextEl = document.getElementById("ocrCleanedText");
   if (!cleanedTextEl) return;
@@ -6798,6 +6866,63 @@ window.turnBookPrev = function() {
   }, 220);
 };
 
+
+function formatScholarlyText(text) {
+  if (!text) return "";
+  let raw = text.trim();
+
+  const hasMarkdown = raw.includes("###") || raw.includes("##") || raw.includes("**") || raw.includes("\n* ") || raw.includes("\n- ");
+
+  let safe = raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  if (!hasMarkdown) {
+    return safe.split("\n\n").map(p => `<p class="prose-p">${p.replace(/\n/g, "<br/>")}</p>`).join("");
+  }
+
+  safe = safe.replace(/^###\s*(.+)$/gm, '<h4 class="prose-subheading">$1</h4>');
+  safe = safe.replace(/^##\s*(.+)$/gm, '<h3 class="prose-heading">$1</h3>');
+  safe = safe.replace(/^#\s*(.+)$/gm, '<h2 class="prose-main-title">$1</h2>');
+  safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  safe = safe.replace(/\*(.+?)\*/g, '<em class="prose-emphasis">$1</em>');
+
+  const lines = safe.split("\n");
+  let inList = false;
+  let formatted = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!inList) {
+        formatted.push('<ul class="prose-list">');
+        inList = true;
+      }
+      formatted.push(`<li>${line.substring(2).trim()}</li>`);
+    } else {
+      if (inList) {
+        formatted.push('</ul>');
+        inList = false;
+      }
+      if (line.length > 0) {
+        if (line.startsWith('<h') || line.startsWith('<ul') || line.startsWith('<li')) {
+          formatted.push(line);
+        } else if (line.includes("Source:")) {
+          formatted.push(`<div class="prose-citation">${line}</div>`);
+        } else {
+          formatted.push(`<p class="prose-p">${line}</p>`);
+        }
+      }
+    }
+  }
+  if (inList) {
+    formatted.push('</ul>');
+  }
+
+  return formatted.join("\n");
+}
+
 function renderBookSpread() {
   if (!currentBookData || !currentBookData.plates || currentBookData.plates.length === 0) return;
 
@@ -6868,10 +6993,11 @@ function renderBookSpread() {
 
   // Format OCR Sanskrit text
   const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
-  const formattedProse = rawText.replace(/\n/g, "<br/>");
+  const isJunkCaption = (c) => !c || c === rawText || c.includes("MADHYASUTRA") || c.includes("PUTASUTRA") || c.includes("www") || c.includes("USH KE");
+  const formattedHtml = formatScholarlyText(rawText);
   const proseHtml = `
-    <p style="margin-bottom:12px;">${formattedProse}</p>
-    ${plate.caption && plate.caption !== rawText ? `<p style="font-size:12.5px; color:var(--muted); font-style:italic; border-top:1px dashed var(--line); padding-top:8px;">${plate.caption}</p>` : ''}
+    <div class="prose-content">${formattedHtml}</div>
+    ${plate.caption && !isJunkCaption(plate.caption) ? `<div class="prose-citation">${plate.caption}</div>` : ''}
   `;
   if (proseEl) proseEl.innerHTML = proseHtml;
 

@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 
 <body class="drm-protected">
@@ -852,6 +852,9 @@
                   </span>
                   <div style="display:flex; align-items:center; gap:8px;">
                     <span id="ocrCleanSaveIndicator" style="font-size:11px; color:#16a34a; font-weight:600; display:none;">✓ Saved to slide draft</span>
+                    <button type="button" id="btnAiEnrichFormat" class="sample-btn btn-ai-enrich" onclick="window.ocrAiEnrichAndFormat()" title="Cleanse watermarks/typos, enrich Sanskrit IAST, and format into scholarly Markdown" style="font-size:11px; padding:3px 9px; background:linear-gradient(135deg, rgba(199,146,87,0.22), rgba(184,80,58,0.25)); border:1px solid var(--accent); color:var(--accent); font-weight:600; border-radius:var(--radius-sm); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                      ✨ AI Enrich &amp; Format
+                    </button>
                     <button type="button" class="sample-btn" onclick="window.ocrResetCleanedText()" title="Revert edits to raw OCR extraction" style="font-size:11px; padding:3px 8px; color:var(--muted);">
                       ↺ Revert to Raw
                     </button>
@@ -2855,7 +2858,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=46"></script>
+  <script src="app.js?v=47"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

@@ -27,6 +27,7 @@ from ocr_service import (
     get_ocr_context,
     create_new_study,
     create_new_series,
+    enrich_and_format_scholarly_text,
 )
 from ocr_grouping_service import infer_study_groupings
 from auth_service import (
@@ -2041,6 +2042,45 @@ def api_ocr_infer_groups(req: InferGroupsRequest, request: Request):
 
     plates = [p.dict() for p in req.plates]
     return infer_study_groupings(series_id=req.series_id, plates=plates)
+
+
+class EnrichOcrRequest(BaseModel):
+    text: str
+    study_title: Optional[str] = ""
+    image_url: Optional[str] = ""
+
+@app.post("/api/ocr/enrich-format")
+def api_ocr_enrich_format(req: EnrichOcrRequest, request: Request):
+    """
+    Curator/Admin route: Cleanses watermarks & noise, enriches with canonical IAST diacritics,
+    and formats into structured scholarly Markdown paragraphs, lists, and citations.
+    """
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required. Please sign in with an authorized Curator or Administrator account to enrich text."
+        )
+    if user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: Only Curators or Administrators can run curatorial enrichment."
+        )
+
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="No text provided for enrichment.")
+
+    enriched_text, summary = enrich_and_format_scholarly_text(
+        raw_text=req.text,
+        study_title=req.study_title or "",
+        image_url=req.image_url or ""
+    )
+
+    return {
+        "status": "success",
+        "enriched_text": enriched_text,
+        "cleanse_summary": summary
+    }
 
 
 # ----------------------------------------------------------------------------

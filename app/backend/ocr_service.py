@@ -839,3 +839,84 @@ def commit_curator_approval(
         "tables_impacted": tables_impacted
     }
 
+
+
+PROMPT_SCHOLARLY_ENRICHMENT = """You are the Chief Epigraphist and Sanskrit Curator for the Five Metal Masonry (FMM) Digital Iconography Archive, specializing in classical South Indian sacred bronzes (Panchaloha / Pañcaloha), temple architecture, and canonical Shilpa Shastras (Kāśyapa Śilpa Śāstra, Mānasāra, Mayamata, Śrītattvanidhi, Agamas).
+
+TASK:
+Review, Cleanse, Enrich, and Format the raw or preliminary OCR text of a sacred iconography study plate into a world-class, scholarly curatorial reading.
+
+CLEANSING RULES:
+1. Strip all watermark noise, background margins, repetitive banner artifacts, web URLs, and OCR garbage. Specifically remove artifacts like:
+   - "MADHYASUTRA OR BRAHMAS MAULI", "MADHYASUTRA OR RA", "MADHVASUTRA", "PUTASUTRA AHYA SUTRA TRASUTRA TASUTRA SUTRA"
+   - "FIVE METAL MASONRY", "FI METAL MASNRY", "FIVE AL MASONRY", "5 MM", "5 M M", "5.M"
+   - "www", "ww wwwww", "www fivemetalmasonry com"
+   - "USH KE", "USH", "KES BHI AK", "JA JA", "GUBBE", "ASA", "JODID"
+2. Fix all OCR misreadings, typos, and broken words (e.g. "fivel" -> "five", "cconch" -> "conch", "tje" -> "the").
+
+ENRICHMENT RULES:
+1. Use exact International Alphabet of Sanskrit Transliteration (IAST) diacritics for all Sanskrit, Tamil, and Agamic terminology:
+   - Pañcaloha, Madhūcchiṣṭavidhāna, Tālamāna, Sūtra, Makuṭa, Kuṇḍala, Hāra, Yajñopavīta, Skandamālā, Kaṭisūtra, Mekhalā
+   - Āyudhas: Aṅkuśa, Pāśa, Śaṅkha, Cakra, Śūla, Paraśu, Gadā, Śrīvatsa, Agni, Ḍamaru
+   - Hastas & Mudrās: Abhaya, Varada, Katyavilambita, Lola, Kaṭakamukha, Sūcī, Vismaya, Dhyāna, Gajahasta
+   - Postures: Āsīna, Sthānaka, Śayana, Samabhaṅga, Ābhaṅga, Tribhaṅga, Atibhaṅga, Lalitāsana, Padmāsana, Sukhāsana
+   - Architecture & Halo: Prabhāvalī / Prabhāmaṇḍala / Tiruvācci, Kīrtimukha, Pīṭha (Bhadrapīṭha, Padmapīṭha)
+   - Canonical texts: Kāśyapa Śilpa Śāstra, Mayamata, Mānasāra, Śrītattvanidhi, Agamas
+2. Elevate the tone to authoritative, dignified, scholarly English appropriate for museum curators, epigraphists, and art historians.
+
+FORMATTING RULES:
+1. Structure into elegant Markdown:
+   - An informative heading: `### <Subject / Title>`
+   - Polished introductory and explanatory paragraphs.
+   - Bulleted or numbered lists for attributes, dimensions, sequence, or table-of-contents items.
+   - Canonical source citation at the end: `*Source: <Canon/Authority>*`
+2. Output ONLY the cleansed, enriched markdown text. Do not wrap in markdown code blocks (```markdown), do not include chat preamble or meta commentary.
+"""
+
+
+def enrich_and_format_scholarly_text(raw_text: str, study_title: Optional[str] = "", image_url: Optional[str] = "") -> Tuple[str, str]:
+    """
+    Cleanses watermarks, repetitive banners, and OCR noise; enriches with canonical IAST diacritics;
+    and formats into scholarly Markdown paragraphs, lists, and citations.
+    Uses Gemini when API key is available, with high-accuracy heuristic fallback.
+    """
+    if not raw_text or not raw_text.strip():
+        return "", "No text provided to enrich."
+
+    # Heuristic pre-clean of obvious watermark junk
+    cleaned = re.sub(r"(?i)\b(?:MADHYASUTRA\s+OR\s+[A-Z\s]+|PUTASUTRA(?:\s+[A-Z]+)*)\b", " ", raw_text)
+    cleaned = re.sub(r"(?i)\b(?:FIVE\s+METAL\s+MASONRY|FI\s+METAL\s+MASNRY|FIVE\s+AL\s+MASONRY|5\s*M\s*\.?\s*M)\b", " ", cleaned)
+    cleaned = re.sub(r"(?i)\b(?:www(?:\s+w+)?|USH\s+KE|KES\s+BHI\s+AK|GUBBE|JODID)\b", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    api_key = get_gemini_api_key()
+    if api_key:
+        try:
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            prompt = (
+                f"{PROMPT_SCHOLARLY_ENRICHMENT}\n\n"
+                f"PLATE TITLE / CONTEXT: {study_title or 'Archival Plate'}\n"
+                f"RAW / OCR TEXT:\n{raw_text}\n"
+            )
+            response = client.models.generate_content(
+                model=LLM_MODEL,
+                contents=prompt
+            )
+            resp_text = (response.text or "").strip()
+            if resp_text:
+                resp_text = re.sub(r"^```(?:markdown)?\s*", "", resp_text, flags=re.IGNORECASE)
+                resp_text = re.sub(r"\s*```$", "", resp_text).strip()
+                return resp_text, "Cleansed and enriched via Gemini AI scholarly curation."
+        except Exception as e:
+            print(f"Gemini scholarly enrichment error: {e}")
+
+    # Fallback heuristic cleanser + IAST enricher
+    text = clean_ocr_text(cleaned)
+    for p, r in OCR_CORRECTION_RULES:
+        text = re.sub(p, r, text, flags=re.IGNORECASE)
+
+    # Wrap in clean markdown if plain
+    title_line = f"### {study_title}\n\n" if study_title and not text.startswith("#") else ""
+    formatted = f"{title_line}{text}"
+    return formatted, "Cleaned watermarks and normalized IAST diacritics (rule-based)."
