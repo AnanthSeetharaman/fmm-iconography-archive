@@ -6993,12 +6993,8 @@ function renderBookSpread() {
 
   // Format OCR Sanskrit text
   const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
-  const isJunkCaption = (c) => !c || c === rawText || c.includes("MADHYASUTRA") || c.includes("PUTASUTRA") || c.includes("www") || c.includes("USH KE");
   const formattedHtml = formatScholarlyText(rawText);
-  const proseHtml = `
-    <div class="prose-content">${formattedHtml}</div>
-    ${plate.caption && !isJunkCaption(plate.caption) ? `<div class="prose-citation">${plate.caption}</div>` : ''}
-  `;
+  const proseHtml = `<div class="prose-content">${formattedHtml}</div>`;
   if (proseEl) proseEl.innerHTML = proseHtml;
 
   const tierText = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
