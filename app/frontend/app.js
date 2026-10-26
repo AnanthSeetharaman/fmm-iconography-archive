@@ -4675,8 +4675,8 @@ window.downloadSeriesPdf = async function (seriesId, seriesName) {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const safe = (seriesName || "series").replace(/[^a-z0-9]+/gi, "_").toLowerCase();
-    a.download = `FMM_Series_${safe}_plates.pdf`;
+    const safe = (seriesName || "series").replace(/[^a-z0-9]+/gi, "_").toLowerCase().replace(/^_+|_+$/g, "");
+    a.download = `${safe}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -4690,6 +4690,74 @@ window.downloadSeriesPdf = async function (seriesId, seriesName) {
     alert(`Series PDF Download Error:\n${err.message}`);
   }
 };
+
+window.downloadPlate = async function (plateId, format = 'image') {
+  if (!plateId) {
+    if (typeof currentBookData !== "undefined" && currentBookData && currentBookData.plates && currentBookData.plates[currentBookPageIndex]) {
+      plateId = currentBookData.plates[currentBookPageIndex].id;
+    }
+  }
+  if (!plateId) {
+    alert("Please select a plate to download.");
+    return;
+  }
+
+  const label = format === 'pdf' ? "single-plate PDF" : "high-res 300 DPI plate image";
+  if (typeof showToast === "function") {
+    showToast(`Downloading ${label}...`);
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/plates/${plateId}/download?format=${format}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Server returned error ${res.status}`);
+    }
+
+    let filename = `plate_${plateId}.${format === 'pdf' ? 'pdf' : 'png'}`;
+    const disposition = res.headers.get("Content-Disposition");
+    if (disposition && disposition.includes("filename=")) {
+      const match = disposition.match(/filename=["']?([^"';]+)["']?/);
+      if (match && match[1]) filename = match[1];
+    }
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+
+    if (typeof showToast === "function") {
+      showToast(`Saved ${filename}!`);
+    }
+  } catch (err) {
+    console.error("Plate download error:", err);
+    alert(`Plate Download Error:
+${err.message}`);
+  }
+};
+
+window.downloadCurrentPlate = function (format = 'image') {
+  if (typeof currentBookData === "undefined" || !currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) {
+    alert("No active plate selected.");
+    return;
+  }
+  const plate = currentBookData.plates[currentBookPageIndex];
+  downloadPlate(plate.id, format);
+};
+
+window.downloadFacingPlate = function (format = 'image') {
+  if (typeof currentBookData === "undefined" || !currentBookData || !currentBookData.plates) return;
+  const facingIdx = currentBookPageIndex + 1;
+  if (!currentBookData.plates[facingIdx]) return;
+  const plate = currentBookData.plates[facingIdx];
+  downloadPlate(plate.id, format);
+};
+
 
 // ============================================================================
 // STUDENT ONBOARDING & CURATOR APPROVAL QUEUE

@@ -10,6 +10,8 @@ Thumbs.db
 *.log
 scratch/
 backend/storage/images/
+backend/storage/pdf_cache/raw_images/
+backend/storage/pdf_cache/plates/
 *.exe
 minecraft*
 fmil*

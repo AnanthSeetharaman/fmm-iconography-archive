@@ -428,8 +428,11 @@
               <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
                 <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Curatorial Text
               </button>
-              <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF">
-                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
+              <button class="reader-opt-btn" onclick="downloadCurrentPlate('image')" title="Download Current Plate (High-Res Image)">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Plate
+              </button>
+              <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF (Plates Only)">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Series PDF
               </button>
             </div>
           </div>
@@ -486,6 +489,10 @@
                       <button type="button" class="plate-action-pill-btn curatorial" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
                         <span>Curatorial Text</span>
+                      </button>
+                      <button type="button" class="plate-action-pill-btn download-btn" onclick="event.stopPropagation(); downloadCurrentPlate('image')" title="Download Individual Plate (300 DPI Image)">
+                        <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" />
+                        <span>Download</span>
                       </button>
                     </div>
                   </div>
@@ -544,6 +551,10 @@
                       <button type="button" class="plate-action-pill-btn curatorial" onclick="openRightCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
                         <span>Curatorial Text</span>
+                      </button>
+                      <button type="button" class="plate-action-pill-btn download-btn" onclick="event.stopPropagation(); downloadFacingPlate('image')" title="Download Individual Plate (300 DPI Image)">
+                        <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" />
+                        <span>Download</span>
                       </button>
                     </div>
                   </div>
@@ -1714,11 +1725,14 @@
           <span><img src="assets/icons/kavacha-lock.svg" class="fmm-icon"
               style="vertical-align:middle; margin-right:4px;" alt="" /> Licensed Viewing Mode (Copy Protection
             Active)</span>
-          <button class="btn-primary"
-            onclick="closeModal('lightboxModal'); document.querySelector('.request-download-btn').click();"
-            style="padding:6px 14px; font-size:12px;">
-            Request High-Res Download License
-          </button>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-primary" onclick="downloadCurrentPlate('image')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
+              <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download Image
+            </button>
+            <button class="btn-secondary" onclick="downloadCurrentPlate('pdf')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
+              <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download PDF
+            </button>
+          </div>
         </div>
       </div>
     </div>

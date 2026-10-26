@@ -39,7 +39,7 @@ from auth_service import (
     get_current_user_from_request
 )
 from razorpay_service import create_subscription_order, verify_payment_signature
-from pdf_service import generate_study_pdf, generate_image_only_pdf
+from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
 
 # Initialize FastAPI App
 app = FastAPI(
@@ -1397,38 +1397,24 @@ def api_download_series_pdf(series_id: str, request: Request):
     """
     Download an entire curatorial series as a single images-only PDF:
     every plate image from every study in the series, one image per page,
-    ordered by study number then slide number. No text or templates.
+    ordered by study number then slide number.
+    Uses persistent disk cache so repeated requests stream immediately.
+    Named simply by series.pdf (e.g. panchaloha_primer.pdf, tala.pdf, mythics.pdf).
     """
-    user = get_current_user_from_request(request)
-    user_role = user.get("role", "guest") if user else "guest"
     conn = get_db()
+    series = None
+    try:
+        ser_int = int(series_id)
+        series = conn.execute("SELECT id, name, slug FROM series WHERE id = ?", (ser_int,)).fetchone()
+    except ValueError:
+        pass
+    if not series:
+        series = conn.execute("SELECT id, name, slug FROM series WHERE slug = ?", (series_id,)).fetchone()
 
-    series = conn.execute(
-        "SELECT id, name FROM series WHERE id = ?", (series_id,)
-    ).fetchone()
     if not series:
         conn.close()
         raise HTTPException(status_code=404, detail="Series not found")
-    ser_id, ser_name = series[0], series[1]
-
-    # Access: staff or active subscribers may export a full series bundle.
-    is_staff = user_role in ["admin", "curator"]
-    has_sub = False
-    if user and user.get("sub"):
-        sub = conn.execute("""
-            SELECT COUNT(*) FROM user_subscriptions
-            WHERE user_id = ? AND status = 'active'
-              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP);
-        """, (user.get("sub"),)).fetchone()
-        has_sub = bool(sub and sub[0] > 0)
-
-    if not (is_staff or has_sub):
-        conn.close()
-        raise HTTPException(
-            status_code=403,
-            detail=("Full-series PDF export is available to Student (\u20b9350/mo) or "
-                    "Scholar (\u20b9750/mo) members. Individual public studies remain free to download.")
-        )
+    ser_id, ser_name, ser_slug = series[0], series[1], series[2]
 
     rows = conn.execute("""
         SELECT ss.image_url
@@ -1443,16 +1429,59 @@ def api_download_series_pdf(series_id: str, request: Request):
     if not image_urls:
         raise HTTPException(status_code=404, detail="No plate images found for this series.")
 
-    pdf_buffer = generate_image_only_pdf(image_urls)
+    series_slug = ser_slug or ser_name
+    cached_pdf_path, canonical_filename = get_or_create_series_pdf(series_slug, image_urls)
 
-    safe = (ser_name or "series").lower().replace(" ", "_").replace("&", "and")
-    safe = "".join(ch for ch in safe if ch.isalnum() or ch in ("_", "-")) or "series"
-
-    return Response(
-        content=pdf_buffer.getvalue(),
+    return FileResponse(
+        path=str(cached_pdf_path),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{safe}_series_plates.pdf"'}
+        filename=canonical_filename,
+        headers={"Content-Disposition": f'attachment; filename="{canonical_filename}"'}
     )
+
+
+@app.get("/api/plates/{plate_id}/download")
+def api_download_plate(plate_id: str, format: str = "image"):
+    """
+    Download an individual plate either as a high-resolution image (.png/.jpg)
+    or as a standalone single-page PDF, with a clean naming convention:
+    {series_slug}_plate_{number:02d}_{title}.{ext}
+    """
+    conn = get_db()
+    row = conn.execute("""
+        SELECT ss.id, ss.slide_number, ss.slide_title, ss.image_url, ser.slug, ser.name
+        FROM study_slides ss
+        JOIN studies s ON ss.study_id = s.id
+        LEFT JOIN series ser ON s.series_id = ser.id
+        WHERE ss.id = ?
+    """, (plate_id,)).fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Plate not found")
+
+    pid, slide_num, slide_title, image_url, ser_slug, ser_name = row
+    series_slug = ser_slug or ser_name or "series"
+
+    try:
+        file_path, filename, media_type = get_or_create_plate_file(
+            plate_id=pid,
+            series_slug=series_slug,
+            slide_number=slide_num or 1,
+            slide_title=slide_title or f"plate_{slide_num or 1}",
+            image_url=image_url,
+            format_type=format.lower()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to prepare plate download: {str(e)}")
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=media_type,
+        filename=filename,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
 
 _taxonomy_cache = None
 _taxonomy_cache_time = 0
