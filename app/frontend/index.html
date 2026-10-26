@@ -411,8 +411,8 @@
               <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
                 <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Curatorial Text
               </button>
-              <button class="reader-opt-btn" onclick="downloadCurrentPlate('image')" title="Download Current Plate (High-Res Image)">
-                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Plate
+              <button class="reader-opt-btn" onclick="downloadCurrentPlate('pdf')" title="Download Current Plate (300 DPI Single-Plate PDF)">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Plate PDF
               </button>
               <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF (Plates Only)">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Series PDF
@@ -1701,11 +1701,8 @@
               style="vertical-align:middle; margin-right:4px;" alt="" /> Licensed Viewing Mode (Copy Protection
             Active)</span>
           <div style="display:flex; gap:8px;">
-            <button class="btn-primary" onclick="downloadCurrentPlate('image')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
-              <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download Image
-            </button>
-            <button class="btn-secondary" onclick="downloadCurrentPlate('pdf')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
-              <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download PDF
+            <button class="btn-primary" onclick="downloadCurrentPlate('pdf')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
+              <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download Plate PDF
             </button>
           </div>
         </div>

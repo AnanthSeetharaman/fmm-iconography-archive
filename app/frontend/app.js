@@ -4828,7 +4828,9 @@ window.downloadSeriesPdf = async function (seriesId, seriesName) {
   }
 };
 
-window.downloadPlate = async function (plateId, format = 'image') {
+window.downloadPlate = async function (plateId, format = 'pdf') {
+  // STRICT CANONICAL POLICY: All downloads must always be PDF only (never direct images).
+  format = 'pdf';
   if (!plateId) {
     if (typeof currentBookData !== "undefined" && currentBookData && currentBookData.plates && currentBookData.plates[currentBookPageIndex]) {
       const p = currentBookData.plates[currentBookPageIndex];
@@ -4840,19 +4842,19 @@ window.downloadPlate = async function (plateId, format = 'image') {
     return;
   }
 
-  const label = format === 'pdf' ? "single-plate PDF" : "high-res 300 DPI plate image";
+  const label = "single-plate PDF";
   if (typeof showToast === "function") {
     showToast(`Downloading ${label}...`);
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/plates/${plateId}/download?format=${format}`);
+    const res = await fetch(`${API_BASE}/api/plates/${plateId}/download?format=pdf`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || `Server returned error ${res.status}`);
     }
 
-    let filename = `plate_${plateId}.${format === 'pdf' ? 'pdf' : 'png'}`;
+    let filename = `plate_${plateId}.pdf`;
     const disposition = res.headers.get("Content-Disposition");
     if (disposition && disposition.includes("filename=")) {
       const match = disposition.match(/filename=["']?([^"';]+)["']?/);
@@ -4874,16 +4876,16 @@ window.downloadPlate = async function (plateId, format = 'image') {
     }
   } catch (err) {
     console.error("Plate download error:", err);
-    alert(`Plate Download Error:
-${err.message}`);
+    alert(`Plate Download Error:\n${err.message}`);
   }
 };
 
-window.downloadCurrentPlate = function (format = 'image') {
+window.downloadCurrentPlate = function (format = 'pdf') {
+  // STRICT CANONICAL POLICY: All downloads must always be PDF only (never direct images).
   // Check if lightbox is open and has an active plate
   const lightboxModal = document.getElementById("lightboxModal");
   if (lightboxModal && lightboxModal.classList.contains("active") && window._activeLightboxPlateId) {
-    downloadPlate(window._activeLightboxPlateId, format);
+    downloadPlate(window._activeLightboxPlateId, 'pdf');
     return;
   }
   if (typeof currentBookData === "undefined" || !currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) {
@@ -4892,16 +4894,17 @@ window.downloadCurrentPlate = function (format = 'image') {
   }
   const plate = currentBookData.plates[currentBookPageIndex];
   const plateId = plate ? (plate.slide_id || plate.id) : null;
-  downloadPlate(plateId, format);
+  downloadPlate(plateId, 'pdf');
 };
 
-window.downloadFacingPlate = function (format = 'image') {
+window.downloadFacingPlate = function (format = 'pdf') {
+  // STRICT CANONICAL POLICY: All downloads must always be PDF only (never direct images).
   if (typeof currentBookData === "undefined" || !currentBookData || !currentBookData.plates) return;
   const facingIdx = currentBookPageIndex + 1;
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
   const plateId = plate ? (plate.slide_id || plate.id) : null;
-  downloadPlate(plateId, format);
+  downloadPlate(plateId, 'pdf');
 };
 
 

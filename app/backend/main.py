@@ -1442,11 +1442,15 @@ def api_download_series_pdf(series_id: str, request: Request):
 
 
 @app.get("/api/plates/{plate_id}/download")
-def api_download_plate(plate_id: str, format: str = "image"):
+def api_download_plate(plate_id: str, format: str = "pdf"):
     """
-    Download an individual plate either as a high-resolution image (.png/.jpg)
-    or as a standalone single-page PDF, with a clean naming convention:
-    {series_slug}_plate_{number:02d}_{title}.{ext}
+    Download an individual plate strictly as a standalone single-page PDF,
+    with canonical naming convention:
+    {series_slug}_plate_{number:02d}_{title}.pdf
+
+    STRICT CANONICAL POLICY:
+    Direct image downloads (.png/.jpg) are forbidden. All user downloads
+    must strictly be served as PDFs (single-plate PDF, study PDF, or series PDF).
     """
     conn = get_db()
     row = conn.execute("""
@@ -1471,14 +1475,14 @@ def api_download_plate(plate_id: str, format: str = "image"):
             slide_number=slide_num or 1,
             slide_title=slide_title or f"plate_{slide_num or 1}",
             image_url=image_url,
-            format_type=format.lower()
+            format_type="pdf" # Strictly enforce PDF format; no direct images
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to prepare plate download: {str(e)}")
 
     return FileResponse(
         path=str(file_path),
-        media_type=media_type,
+        media_type="application/pdf",
         filename=filename,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
