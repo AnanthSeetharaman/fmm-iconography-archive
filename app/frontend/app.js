@@ -1454,11 +1454,11 @@ function renderSearchResults(studies) {
               </div>
             `}
 
-            <div class="card-actions-row" style="display:flex; gap:10px; align-items:center;">
-              <button class="btn-primary view-study-details-btn" style="flex:1; justify-content:center; padding:10px 16px; font-size:13px;">
+            <div class="card-actions-row" style="display:flex; gap:8px; align-items:center; margin-top:4px;">
+              <button class="btn-primary view-study-details-btn" style="flex:1; justify-content:center; padding:7px 14px; font-size:12px;">
                 <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Study Notes &amp; Corpus
               </button>
-              <button class="btn-primary btn-gold download-study-pdf-btn" style="padding:10px 20px; font-size:13px; font-weight:700;" title="Download Research PDF for this study">
+              <button class="btn-primary btn-gold download-study-pdf-btn" style="padding:7px 16px; font-size:12px; font-weight:700;" title="Download Research PDF for this study">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
               </button>
             </div>
