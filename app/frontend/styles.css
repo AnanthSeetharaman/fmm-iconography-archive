@@ -2741,15 +2741,19 @@ select,
    ========================================================================== */
 .hero-carousel-box {
   width: 100%;
-  height: 100%;
-  min-height: 280px;
-  background: var(--paper-sunken);
+  max-width: 480px;
+  height: 330px;
+  min-height: 330px;
+  max-height: 330px;
+  background: #0e0d0b;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   overflow: hidden;
   position: relative;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  box-shadow: var(--shadow-md);
 }
 
 .hero-carousel-slide {
@@ -2758,7 +2762,7 @@ select,
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .hero-slide-badge {
@@ -2767,7 +2771,7 @@ select,
   left: 12px;
   z-index: 5;
   padding: 4px 10px;
-  background: rgba(26, 24, 21, 0.85);
+  background: rgba(22, 20, 17, 0.88);
   color: var(--gold);
   border: 1px solid var(--gold);
   border-radius: var(--radius-sm);
@@ -2776,29 +2780,36 @@ select,
   text-transform: uppercase;
   letter-spacing: 0.08em;
   backdrop-filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
 }
 
 .hero-slide-img-wrap {
   width: 100%;
-  height: 220px;
+  flex: 1;
+  min-height: 0;
+  height: 266px;
+  max-height: 266px;
   position: relative;
   cursor: pointer;
-  background: #111;
+  background: #0e0d0b;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .hero-slide-img-wrap img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform 0.4s ease;
+  display: block;
+  transition: opacity 0.22s ease, transform 0.4s ease;
 }
 
 .hero-slide-img-wrap:hover img {
-  transform: scale(1.04);
+  transform: scale(1.035);
 }
 
 .hero-slide-overlay {
@@ -2809,7 +2820,7 @@ select,
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.25s ease;
 }
 
 .hero-slide-img-wrap:hover .hero-slide-overlay {
@@ -2828,28 +2839,38 @@ select,
 }
 
 .hero-carousel-controls {
+  height: 64px;
+  min-height: 64px;
+  max-height: 64px;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  background: var(--paper);
+  padding: 8px 14px;
+  background: var(--paper-card);
   border-top: 1px solid var(--line);
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .hero-carousel-btn {
-  width: 32px;
-  height: 32px;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 50%;
   background: var(--paper-sunken);
   border: 1px solid var(--line);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: bold;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  user-select: none;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
 .hero-carousel-btn:hover {
@@ -2858,10 +2879,19 @@ select,
   border-color: var(--accent);
 }
 
+.hero-carousel-btn:active {
+  transform: scale(0.94);
+}
+
 .hero-carousel-meta {
   text-align: center;
   flex: 1;
-  padding: 0 8px;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .hero-slide-title {
@@ -2872,14 +2902,21 @@ select,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 18px;
+  height: 18px;
+  display: block;
 }
 
 .hero-slide-sub {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 16px;
+  height: 16px;
+  margin-top: 2px;
+  display: block;
 }
 
 /* ==========================================================================

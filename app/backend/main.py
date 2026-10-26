@@ -2525,13 +2525,10 @@ def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
     for r in rows:
         slide_number, slide_title, image_url = r[1], r[2], r[3]
         study_title, study_subtitle, access_level, total_slides = r[5], r[6], r[7], r[8]
-        is_public = (access_level or "").lower() == "public"
-        if is_public and total_slides:
-            badge = f"Public Study \u00b7 Plate {slide_number} of {total_slides}"
-        elif is_public:
-            badge = "Public Study \u00b7 Featured Plate"
+        if total_slides:
+            badge = f"Curatorial Accession \u00b7 Plate {slide_number} of {total_slides}"
         else:
-            badge = "Masterpiece Study \u00b7 Featured Plate"
+            badge = "Curatorial Accession \u00b7 Featured Plate"
         slides.append({
             "badge": badge,
             "title": slide_title or study_title or f"Plate {slide_number}",

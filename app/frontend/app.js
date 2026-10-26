@@ -4160,35 +4160,35 @@ let heroCarouselTimer = null;
 
 const HERO_SLIDES = [
   {
-    badge: "Public Study · Plate 1 of 4",
+    badge: "Curatorial Accession · Plate 1 of 4",
     title: "Ganesha with Arch & Asina Mudra",
     sub: "Navatala Proportion · Lost-Wax Panchaloha Bronze",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png",
     study_id: "s_ganesa_001"
   },
   {
-    badge: "Public Study · Plate 2 of 4",
+    badge: "Curatorial Accession · Plate 2 of 4",
     title: "Sthanaka Ganesha on Padmasana",
     sub: "Standing Equilibrium & Brahmasutra Plumb-Line Alignment",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.png",
     study_id: "s_ganesa_001"
   },
   {
-    badge: "Public Study · Plate 3 of 4",
+    badge: "Curatorial Accession · Plate 3 of 4",
     title: "Valampuri & Idampuri Trunk Variations",
     sub: "Agamic Canonical Differentiations in Panchaloha Casting",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_3.png",
     study_id: "s_ganesa_001"
   },
   {
-    badge: "Masterpiece Study · Featured Plate",
+    badge: "Curatorial Accession · Featured Plate",
     title: "Nataraja: Cosmic Dance (Ananda Tandava)",
     sub: "Dasatala Proportion · Prabhavali Flaming Aureole",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/nataraja-cosmic-dance-iconometry/slide_1.png",
     study_id: "s_nataraja_002"
   },
   {
-    badge: "Masterpiece Study · Featured Plate",
+    badge: "Curatorial Accession · Featured Plate",
     title: "Krishna Venugopala: Tribhanga Posture",
     sub: "Triple-Bending Harmonic Symmetry and Bamboo Flute",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/krishna-venugopala-tribhanga-posture/slide_1.png",
@@ -4247,19 +4247,34 @@ function renderHeroSlide(idx) {
   const subEl = document.getElementById("heroSlideSub");
 
   if (badgeEl) badgeEl.textContent = slide.badge;
-  if (imgEl) {
-    imgEl.src = formatImageUrl(slide.img);
-    imgEl.alt = slide.title;
-  }
   if (titleEl) titleEl.textContent = slide.title;
   if (subEl) subEl.textContent = slide.sub;
+
+  if (imgEl) {
+    const nextSrc = formatImageUrl(slide.img);
+    // Smooth cross-fade to eliminate shaky image loading
+    imgEl.style.opacity = "0.35";
+    const temp = new Image();
+    temp.onload = () => {
+      imgEl.src = nextSrc;
+      imgEl.alt = slide.title;
+      imgEl.style.opacity = "1";
+    };
+    temp.onerror = () => {
+      imgEl.src = nextSrc;
+      imgEl.style.opacity = "1";
+    };
+    temp.src = nextSrc;
+  }
 }
 
-window.prevHeroSlide = function () {
+window.prevHeroSlide = function (e) {
+  if (e && e.stopPropagation) e.stopPropagation();
   renderHeroSlide(currentHeroSlideIndex - 1);
 };
 
-window.nextHeroSlide = function () {
+window.nextHeroSlide = function (e) {
+  if (e && e.stopPropagation) e.stopPropagation();
   renderHeroSlide(currentHeroSlideIndex + 1);
 };
 
