@@ -3922,7 +3922,8 @@ async function loadTaxonomyData() {
 // MODAL CONTROLLERS: LIGHTBOX & GPAY PAYMENT
 // ============================================================================
 
-function openLightbox(imageUrl, title) {
+function openLightbox(imageUrl, title, plateId = null) {
+  window._activeLightboxPlateId = plateId;
   const modal = document.getElementById("lightboxModal");
   document.getElementById("lightboxImg").src = imageUrl;
   document.getElementById("lightboxTitle").innerText = title;
@@ -4830,7 +4831,8 @@ window.downloadSeriesPdf = async function (seriesId, seriesName) {
 window.downloadPlate = async function (plateId, format = 'image') {
   if (!plateId) {
     if (typeof currentBookData !== "undefined" && currentBookData && currentBookData.plates && currentBookData.plates[currentBookPageIndex]) {
-      plateId = currentBookData.plates[currentBookPageIndex].id;
+      const p = currentBookData.plates[currentBookPageIndex];
+      plateId = p ? (p.slide_id || p.id) : null;
     }
   }
   if (!plateId) {
@@ -4878,12 +4880,19 @@ ${err.message}`);
 };
 
 window.downloadCurrentPlate = function (format = 'image') {
+  // Check if lightbox is open and has an active plate
+  const lightboxModal = document.getElementById("lightboxModal");
+  if (lightboxModal && lightboxModal.classList.contains("active") && window._activeLightboxPlateId) {
+    downloadPlate(window._activeLightboxPlateId, format);
+    return;
+  }
   if (typeof currentBookData === "undefined" || !currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) {
     alert("No active plate selected.");
     return;
   }
   const plate = currentBookData.plates[currentBookPageIndex];
-  downloadPlate(plate.id, format);
+  const plateId = plate ? (plate.slide_id || plate.id) : null;
+  downloadPlate(plateId, format);
 };
 
 window.downloadFacingPlate = function (format = 'image') {
@@ -4891,7 +4900,8 @@ window.downloadFacingPlate = function (format = 'image') {
   const facingIdx = currentBookPageIndex + 1;
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
-  downloadPlate(plate.id, format);
+  const plateId = plate ? (plate.slide_id || plate.id) : null;
+  downloadPlate(plateId, format);
 };
 
 
@@ -7438,7 +7448,7 @@ window.openCurrentPlateLightbox = function(e) {
   if (e) e.stopPropagation();
   if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
   const plate = currentBookData.plates[currentBookPageIndex];
-  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
+  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
 };
 
 window.openRightPlateLightbox = function(e) {
@@ -7447,7 +7457,7 @@ window.openRightPlateLightbox = function(e) {
   const facingIdx = currentBookPageIndex + 1;
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
-  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`);
+  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
 };
 
 window.openCurrentCuratorialModal = function(e) {

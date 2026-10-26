@@ -997,6 +997,7 @@ def api_get_series_plates(series_id: str, request: Request):
             snippet += "..."
 
         plates.append({
+            "id": sl_id,
             "plate_number": plate_num,
             "plate_badge": f"Plate {plate_num:02d}",
             "study_id": st_id,
