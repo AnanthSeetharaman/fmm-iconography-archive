@@ -444,11 +444,7 @@ function switchTab(tabId) {
     loadBookView();
   }
   if (tabId === "admin_studio") {
-    initDataStudioModes();
-    loadArchivalTelemetry();
-    if (window.setAdminStudioMode) {
-      window.setAdminStudioMode("crud");
-    }
+    loadStudentApplications();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") loadAdminSettings();
@@ -488,7 +484,7 @@ function switchTab(tabId) {
   applyRouteGuards();
 
   if (tabId === "admin_studio" && state.currentUser) {
-    loadAdminTables();
+    loadStudentApplications();
   } else if (tabId === "dictionary") {
     loadDictionaryEntries();
   }
@@ -3105,9 +3101,9 @@ function openTablesImpactedModal(audit) {
       `).join("")}
       <div style="margin-top:20px; display:flex; gap:10px; justify-content:flex-end;">
         <button class="btn-secondary" onclick="closeModal('tablesImpactedModal')" style="padding:10px 18px;">Close</button>
-        <button class="btn-primary" onclick="navigateToDataStudioAndInspect('study_slides')" style="padding:10px 20px;">
-          <span><img src="assets/icons/kalasha-pot.svg" class="fmm-icon" alt="" /></span> Inspect in Data Studio &rarr;
-        </button>
+        <a href="https://supabase.com/dashboard/project/igilbusvqtjrbujrrogb/editor" target="_blank" rel="noopener noreferrer" class="btn-primary" style="padding:10px 20px; text-decoration:none; display:inline-flex; align-items:center; gap:8px;">
+          <span><img src="assets/icons/sasana-registry.svg" class="fmm-icon" alt="" /></span> Open Supabase Table Editor &nearr;
+        </a>
       </div>
     `;
   }
@@ -3117,8 +3113,7 @@ function openTablesImpactedModal(audit) {
 
 window.navigateToDataStudioAndInspect = function (tableName) {
   closeModal('tablesImpactedModal');
-  switchTab('admin_studio');
-  switchToTableInspector(tableName || 'study_slides');
+  window.open("https://supabase.com/dashboard/project/igilbusvqtjrbujrrogb/editor", "_blank");
 };
 
 
@@ -3286,57 +3281,13 @@ let categoryTabsInitialized = false;
 let dataStudioModesInitialized = false;
 
 function initDataStudioModes() {
-  const btnCrud = document.getElementById("btnModeCrud");
-  const btnStudents = document.getElementById("btnModeStudents");
-
-  const viewArch = document.getElementById("dataStudioArchView");
-  const viewLoop = document.getElementById("dataStudioLoopView");
-  const viewTable = document.getElementById("dataStudioTableView");
-  const viewCrud = document.getElementById("dataStudioCrudView");
-  const viewStudents = document.getElementById("dataStudioStudentsView");
-
-  function setMode(mode) {
-    [btnCrud, btnStudents].forEach(b => b && b.classList.remove("active"));
-    [viewArch, viewLoop, viewTable, viewCrud, viewStudents].forEach(v => v && (v.style.display = "none"));
-
-    if (mode === "students") {
-      if (btnStudents) btnStudents.classList.add("active");
-      if (viewStudents) viewStudents.style.display = "block";
-      loadStudentApplications();
-    } else {
-      // Default: Curatorial & Maintenance
-      if (btnCrud) btnCrud.classList.add("active");
-      if (viewCrud) viewCrud.style.display = "block";
-      loadCrudData();
-    }
-  }
-
-  window.setAdminStudioMode = setMode;
-
-  if (dataStudioModesInitialized) return;
-
-  if (btnCrud) btnCrud.addEventListener("click", () => setMode("crud"));
-  if (btnStudents) btnStudents.addEventListener("click", () => setMode("students"));
-
-  // Default to Curatorial & Maintenance
-  setMode("crud");
-
-  dataStudioModesInitialized = true;
+  loadStudentApplications();
 }
-
+window.setAdminStudioMode = function (mode) {
+  loadStudentApplications();
+};
 window.switchToTableInspector = function (tableName) {
-  initDataStudioModes();
-  const btnTable = document.getElementById("btnModeTable");
-  if (btnTable) btnTable.click();
-
-  if (tableName) {
-    state.selectedTable = tableName;
-    state.tablePage = 1;
-    renderTableSelectorCards();
-    loadTableRows();
-    const hero = document.getElementById("tableInspectorHero");
-    if (hero) hero.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  window.open("https://supabase.com/dashboard/project/igilbusvqtjrbujrrogb/editor", "_blank");
 };
 
 window.runKnowledgeLoopSelfTest = async function () {
@@ -4819,22 +4770,54 @@ window.loadStudentApplications = async function () {
   if (!container) return;
 
   container.innerHTML = `
-    <div style="text-align:center; padding:30px;">
+    <div style="text-align:center; padding:40px 20px;">
       <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:24px; height:24px;" alt="" />
-      <div style="margin-top:8px; color:var(--muted); font-size:13px;">Loading student applications...</div>
+      <div style="margin-top:10px; color:var(--muted); font-size:13px;">Loading student applications from archive...</div>
     </div>
   `;
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/student-applications`);
+    if (res.status === 403 || res.status === 401) {
+      container.innerHTML = `
+        <div style="text-align:center; padding:40px 20px; max-width:480px; margin:0 auto;">
+          <img src="assets/icons/kavacha-shield.svg" class="fmm-icon" style="width:44px; height:44px; margin-bottom:12px;" alt="Shield" />
+          <h3 style="font-family:var(--font-serif); font-size:18px; margin:0 0 6px 0; color:var(--ink);">Administrator Access Required</h3>
+          <p style="color:var(--muted); font-size:13px; line-height:1.5; margin:0 0 16px 0;">
+            Reviewing student identification documents and approving subsidized academic tiers requires an authenticated Administrator or Curator session.
+          </p>
+          <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+            <button class="btn-primary" onclick="openAuthModal()" style="padding:9px 18px; font-size:12.5px;">
+              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Sign In
+            </button>
+            <button class="btn-secondary" onclick="executeDemoLogin('admin')" style="padding:9px 18px; font-size:12.5px;">
+              <span><img src="assets/icons/chola-seal.svg" class="fmm-icon" alt="" /></span> Quick Admin Demo
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const apps = data.applications || [];
 
+    // Update KPI metric counters
+    const pendingCount = apps.filter(a => a.verification_status === 'pending' || a.verification_status === 'submitted').length;
+    const approvedCount = apps.filter(a => a.verification_status === 'approved').length;
+    const elPending = document.getElementById("statPendingStudents");
+    if (elPending) elPending.textContent = pendingCount;
+    const elApproved = document.getElementById("statApprovedStudents");
+    if (elApproved) elApproved.textContent = approvedCount;
+    const elTotal = document.getElementById("statTotalStudents");
+    if (elTotal) elTotal.textContent = apps.length;
+
     if (apps.length === 0) {
       container.innerHTML = `
-        <div style="text-align:center; padding:30px; color:var(--muted); font-size:13px;">
-          No student applications currently in the verification queue.
+        <div style="text-align:center; padding:48px 20px; color:var(--muted); font-size:13.5px;">
+          <img src="assets/icons/padma-scholar.svg" class="fmm-icon" style="width:40px; height:40px; opacity:0.6; margin-bottom:12px;" alt="" />
+          <div style="font-weight:600; color:var(--ink); font-size:15px; margin-bottom:4px;">No Student Applications in Queue</div>
+          <p style="margin:0 auto; max-width:440px; line-height:1.5; color:var(--muted); font-size:13px;">When students submit their academic ID cards during onboarding, their credentials and Gemini Vision-extracted verifications will appear here for review and one-click approval.</p>
         </div>
       `;
       return;
