@@ -986,7 +986,6 @@ function initSearch() {
   const searchInput = document.getElementById("scholarSearchInput");
   const searchBtn = document.getElementById("scholarSearchBtn");
   const seriesFilter = document.getElementById("seriesFilterSelect");
-  const accessFilter = document.getElementById("accessFilterSelect");
   const dropdown = document.getElementById("autocompleteDropdown");
 
   let debounceTimer;
@@ -1014,25 +1013,12 @@ function initSearch() {
   });
 
   seriesFilter.addEventListener("change", () => runScholarSearch());
-  accessFilter.addEventListener("change", () => runScholarSearch());
 
   // Quick chip buttons
   document.querySelectorAll(".chip-btn").forEach(chip => {
     chip.addEventListener("click", () => {
       searchInput.value = chip.dataset.query;
       runScholarSearch();
-
-    });
-  });
-
-
-  // Curated category filter chips
-  document.querySelectorAll(".category-chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-      document.querySelectorAll(".category-chip").forEach(c => c.classList.remove("active"));
-      chip.classList.add("active");
-      const cat = chip.dataset.cat.toLowerCase();
-      applyCategoryFilter(cat);
     });
   });
 
@@ -1186,8 +1172,8 @@ window.applySearchSuggestion = applySearchSuggestion;
 async function runScholarSearch(options = {}) {
   const searchInputEl = document.getElementById("scholarSearchInput");
   const query = searchInputEl ? searchInputEl.value.trim() : "";
-  const seriesId = document.getElementById("seriesFilterSelect").value;
-  const accessLevel = document.getElementById("accessFilterSelect").value;
+  const seriesId = document.getElementById("seriesFilterSelect")?.value || "";
+  const accessLevel = document.getElementById("accessFilterSelect")?.value || "all";
 
   // Intercept empty search when Search Archive button is clicked or Enter is pressed
   if (options.isExplicit && !query) {
