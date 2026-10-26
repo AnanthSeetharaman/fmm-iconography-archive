@@ -382,8 +382,8 @@ document.addEventListener("DOMContentLoaded", () => {
   loadTaxonomyData();
   initHeroCarousel();
 
-  // Trigger default initial search to display featured studies
-  runScholarSearch();
+  // On page load keep search area empty until user searches
+  // (No auto-search on page load)
 
   // Restore hash tab if specified
   if (window.location.hash) {
@@ -1110,6 +1110,9 @@ function handleEmptySearchPhrase() {
   state.searchResults = [];
   state.searchQuery = "";
 
+  const headerEl = document.getElementById("featuredStudiesHeader");
+  if (headerEl) headerEl.style.display = "none";
+
   if (countLabel) {
     countLabel.textContent = "0 iconographs · Please enter a search phrase";
   }
@@ -1160,6 +1163,22 @@ function handleEmptySearchPhrase() {
   }
 }
 
+function clearScholarSearch() {
+  const inputEl = document.getElementById("scholarSearchInput");
+  if (inputEl) inputEl.value = "";
+  const seriesSelect = document.getElementById("seriesFilterSelect");
+  if (seriesSelect) seriesSelect.value = "";
+  state.searchQuery = "";
+  state.searchResults = [];
+  const resultsContainer = document.getElementById("scholarResultsContainer");
+  if (resultsContainer) resultsContainer.innerHTML = "";
+  const headerEl = document.getElementById("featuredStudiesHeader");
+  if (headerEl) headerEl.style.display = "none";
+  const countLabel = document.getElementById("resultsCountLabel");
+  if (countLabel) countLabel.textContent = "";
+}
+window.clearScholarSearch = clearScholarSearch;
+
 function applySearchSuggestion(term) {
   const inputEl = document.getElementById("scholarSearchInput");
   if (inputEl) {
@@ -1183,7 +1202,11 @@ async function runScholarSearch(options = {}) {
 
   state.searchQuery = query;
 
-  const resultsContainer = document.getElementById("scholarResultsContainer"); const countLabel = document.getElementById("resultsCountLabel");
+  const headerEl = document.getElementById("featuredStudiesHeader");
+  if (headerEl) headerEl.style.display = "flex";
+
+  const resultsContainer = document.getElementById("scholarResultsContainer");
+  const countLabel = document.getElementById("resultsCountLabel");
 
   resultsContainer.innerHTML = `
     <div class="scholarly-loader-stage">
@@ -1256,7 +1279,7 @@ function renderSearchResults(studies) {
             <span><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span> Open Visual OCR Studio
           </button>
         ` : `
-          <button class="btn-secondary" onclick="document.getElementById('scholarSearchInput').value=''; state.searchQuery=''; runScholarSearch();" style="padding:8px 18px; font-size:12.5px; margin:0 auto;">
+          <button class="btn-secondary" onclick="clearScholarSearch();" style="padding:8px 18px; font-size:12.5px; margin:0 auto;">
             Clear Search Filter
           </button>
         `}
