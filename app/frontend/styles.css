@@ -7137,6 +7137,11 @@ body[data-theme="dark"],
   margin-bottom: 24px;
 }
 
+.bookview-hero-header .collections-subtitle {
+  margin: 0 auto 16px auto;
+  text-align: center;
+}
+
 /* Mode Switcher & Filter Bar */
 .library-mode-bar {
   display: flex;
