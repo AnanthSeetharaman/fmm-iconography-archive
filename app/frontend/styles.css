@@ -384,6 +384,35 @@ body {
   box-shadow: 0 0 0 3px rgba(195, 147, 68, 0.25) !important;
 }
 
+@keyframes fmmSearchShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+.search-input.search-input-empty-alert {
+  animation: fmmSearchShake 0.42s ease-in-out !important;
+  border: 2px solid var(--gold) !important;
+  box-shadow: 0 0 0 4px rgba(195, 147, 68, 0.35) !important;
+  background: #fffdf8 !important;
+}
+
+.empty-search-witty-card {
+  transition: all 0.25s ease;
+}
+
+.empty-search-witty-card .chip-btn {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.empty-search-witty-card .chip-btn:hover {
+  background: var(--gold) !important;
+  color: #fff !important;
+  border-color: var(--gold) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(195, 147, 68, 0.25);
+}
+
 .search-input {
   width: 100%;
   border: 0;

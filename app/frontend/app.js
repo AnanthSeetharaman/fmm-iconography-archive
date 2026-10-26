@@ -1003,15 +1003,13 @@ function initSearch() {
 
   searchBtn.addEventListener("click", () => {
     dropdown.style.display = "none";
-    runScholarSearch();
-
+    runScholarSearch({ isExplicit: true });
   });
 
   searchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       dropdown.style.display = "none";
-      runScholarSearch();
-
+      runScholarSearch({ isExplicit: true });
     }
   });
 
@@ -1080,10 +1078,124 @@ async function fetchAutocomplete(query) {
   }
 }
 
-async function runScholarSearch() {
-  const query = document.getElementById("scholarSearchInput").value.trim();
+const WITTY_EMPTY_SEARCH_MESSAGES = [
+  {
+    title: "Silence is golden, but our archive isn't telepathic!",
+    message: "Even the ancient rishis began with an invocation. Please enter a search phrase — such as a divinity, mudra, or posture — so we know which sacred bronzes to awaken.",
+    toast: "Please enter a search phrase — even the ancient rishis began with an invocation! 📜",
+    tags: ["Ganesha", "Nataraja", "Tribhanga", "Tala", "Abhaya Mudra"]
+  },
+  {
+    title: "Searching for Śūnyatā (the Cosmic Void)?",
+    message: "Philosophically profound, but our cataloguers need at least a syllable or two to summon sacred bronzes! Please enter a search phrase to guide our search.",
+    toast: "Seeking Śūnyatā? Please enter a search phrase to awaken the sacred bronzes! 🪷",
+    tags: ["Lalitasana", "Panchaloha", "Ayudha", "Shilpa Shastra", "Samabhanga"]
+  },
+  {
+    title: "Even Viśvakarmā needed a Dhyāna Śloka!",
+    message: "A divine master craftsman never pours molten panchaloha without a mental blueprint. Whisper a deity or canon into the search box to begin.",
+    toast: "Even Viśvakarmā needed a dhyāna sloka! Please enter a search phrase. 🪔",
+    tags: ["Navatala", "Somaskanda", "Ardhanarishvara", "Jatamukuta", "Chola"]
+  },
+  {
+    title: "A blank query yields Moksha, not iconographs!",
+    message: "While supreme stillness is the ultimate spiritual attainment, our search engine still runs on words. Please enter a divinity name, gesture, or Agamic concept.",
+    toast: "A blank query yields Moksha! Please type a search term to find iconographs. ✨",
+    tags: ["Ananda Tandava", "Mooshika", "Damaru", "Dhyana", "BronzeCast"]
+  },
+  {
+    title: "The parchment awaits your ink!",
+    message: "You clicked Search Archive, but forgot to tell us what you're seeking. Please enter a search phrase to explore our classical bronzes.",
+    toast: "The parchment awaits your ink — please enter a search phrase! ✒️",
+    tags: ["Kasyapa Shilpa Shastra", "Asana", "Mudra", "Tandava", "Ganesha"]
+  }
+];
+
+let _wittySearchIndex = 0;
+
+function handleEmptySearchPhrase() {
+  const inputEl = document.getElementById("scholarSearchInput");
+  const resultsContainer = document.getElementById("scholarResultsContainer");
+  const countLabel = document.getElementById("resultsCountLabel");
+
+  const witty = WITTY_EMPTY_SEARCH_MESSAGES[_wittySearchIndex % WITTY_EMPTY_SEARCH_MESSAGES.length];
+  _wittySearchIndex++;
+
+  state.searchResults = [];
+  state.searchQuery = "";
+
+  if (countLabel) {
+    countLabel.textContent = "0 iconographs · Please enter a search phrase";
+  }
+
+  if (inputEl) {
+    inputEl.classList.remove("search-input-empty-alert");
+    void inputEl.offsetWidth; // force DOM reflow
+    inputEl.classList.add("search-input-empty-alert");
+    inputEl.focus();
+    setTimeout(() => {
+      inputEl.classList.remove("search-input-empty-alert");
+    }, 1200);
+  }
+
+  if (typeof showToast === "function") {
+    showToast(witty.toast);
+  }
+
+  if (resultsContainer) {
+    resultsContainer.innerHTML = `
+      <div class="empty-search-witty-card" style="text-align:center; padding:54px 24px; background:var(--paper-card); border:1.5px dashed var(--gold); border-radius:var(--radius-lg); margin:20px 0; box-shadow:var(--shadow-sm); animation:fadeIn 0.3s ease;">
+        <div style="width:68px; height:68px; border-radius:50%; background:rgba(181, 139, 75, 0.12); border:1px solid rgba(181, 139, 75, 0.35); display:flex; align-items:center; justify-content:center; margin:0 auto 16px auto;">
+          <img src="assets/icons/shastra-search.svg" class="fmm-icon" style="width:34px; height:34px;" alt="Search" />
+        </div>
+        <div style="display:inline-block; font-size:11px; text-transform:uppercase; letter-spacing:1.5px; font-weight:700; color:var(--gold); margin-bottom:8px;">
+          ✦ Search Phrase Required ✦
+        </div>
+        <h3 style="font-family:var(--font-serif); font-size:22px; color:var(--ink); margin-bottom:10px;">
+          ${witty.title}
+        </h3>
+        <p style="font-size:14.5px; color:var(--muted); max-width:560px; margin:0 auto 24px auto; line-height:1.6;">
+          ${witty.message}
+        </p>
+        <div style="margin-top:16px;">
+          <div style="font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:12px; font-weight:600;">
+            Or click a canonical query to begin:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:580px; margin:0 auto;">
+            ${witty.tags.map(tag => `
+              <button type="button" class="chip-btn" onclick="applySearchSuggestion('${tag}')" style="background:var(--paper-raised, #fff); border:1px solid var(--line); color:var(--ink); padding:7px 16px; border-radius:20px; font-size:13px; font-family:var(--font-sans); cursor:pointer; transition:all 0.2s; display:inline-flex; align-items:center; gap:6px;">
+                <span style="color:var(--gold);">✦</span> ${tag}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function applySearchSuggestion(term) {
+  const inputEl = document.getElementById("scholarSearchInput");
+  if (inputEl) {
+    inputEl.value = term;
+  }
+  runScholarSearch({ isExplicit: false });
+}
+window.applySearchSuggestion = applySearchSuggestion;
+
+async function runScholarSearch(options = {}) {
+  const searchInputEl = document.getElementById("scholarSearchInput");
+  const query = searchInputEl ? searchInputEl.value.trim() : "";
   const seriesId = document.getElementById("seriesFilterSelect").value;
   const accessLevel = document.getElementById("accessFilterSelect").value;
+
+  // Intercept empty search when Search Archive button is clicked or Enter is pressed
+  if (options.isExplicit && !query) {
+    handleEmptySearchPhrase();
+    return;
+  }
+
+  state.searchQuery = query;
 
   const resultsContainer = document.getElementById("scholarResultsContainer"); const countLabel = document.getElementById("resultsCountLabel");
 
