@@ -936,17 +936,23 @@ def api_get_series_plates(series_id: str, request: Request):
     user_role = user.get("role") if user else "guest"
     conn = get_db()
 
+    # Check user subscription & tier
     has_active_sub = False
+    sub_tier = "free"
     if user and user.get("sub"):
-        sub = conn.execute("""
-            SELECT COUNT(*) FROM user_subscriptions
+        sub_row = conn.execute("""
+            SELECT tier FROM user_subscriptions
             WHERE user_id = ? AND status = 'active'
-              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP);
+              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP)
+            ORDER BY created_at DESC LIMIT 1;
         """, (user.get("sub"),)).fetchone()
-        if sub and sub[0] > 0:
+        if sub_row:
             has_active_sub = True
+            sub_tier = sub_row[0] or "free"
 
-    can_access_all = user_role in ["admin", "curator"] or has_active_sub
+    is_paid_sub = sub_tier in ["student", "scholar", "scholar_pro", "member", "patron"]
+    is_trial_sub = sub_tier in ["trial_member", "trial"]
+    can_access_all = user_role in ["admin", "curator"] or is_paid_sub
 
     ser = conn.execute("""
         SELECT id, name, slug, scope
@@ -960,6 +966,7 @@ def api_get_series_plates(series_id: str, request: Request):
         raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
 
     s_id, s_name, s_slug, s_scope = ser
+    can_access_volume = can_access_all or (is_trial_sub and s_id in (1, 2, 5))
 
     plates_raw = conn.execute("""
         SELECT 
@@ -985,7 +992,7 @@ def api_get_series_plates(series_id: str, request: Request):
         plate_num, st_id, st_title, sl_id, sl_num, sl_title, img_url, thumb_url, caption, cleaned_text, is_pub = p
         
         is_plate_public = bool(is_pub)
-        can_access_plate = can_access_all or is_plate_public
+        can_access_plate = can_access_volume or is_plate_public
 
         clean_st_title = clean_archival_title(st_title or "")
         display_title = clean_archival_title(sl_title or st_title or f"Plate {plate_num:02d}")
@@ -1090,27 +1097,29 @@ def api_get_study(study_id: str, request: Request):
         if has_paid:
             has_premium_access = True
         elif sub_tier in ("trial_member", "trial"):
-            # Free trial: cap on the number of DISTINCT premium studies viewable.
-            try:
-                study_limit = int(float(get_param(conn, "trial_study_limit", "3") or 3))
-            except Exception:
-                study_limit = 3
-            # The current study_view was already logged at the top of this handler,
-            # so this count includes the study being opened now.
-            distinct_premium = conn.execute("""
-                SELECT COUNT(DISTINCT st.id)
-                FROM user_behavior_logs bl
-                JOIN studies st ON (bl.resource_id = st.id OR bl.resource_id = st.slug)
-                WHERE bl.user_id = ?
-                  AND bl.event_type = 'study_view'
-                  AND st.access_level != 'public'
-                  AND st.id != 's_ganesa_001';
-            """, (user.get("sub", ""),)).fetchone()
-            viewed = distinct_premium[0] if distinct_premium else 0
-            if study_limit <= 0 or viewed <= study_limit:
+            study_series_id = study[10] # ser.id AS series_id
+            # 30-Day Free Trial gives 100% full access to Panchaloha Primer (1), Dictionary (2), and Mythics (5)
+            if study_series_id in (1, 2, 5):
                 has_premium_access = True
             else:
-                trial_limit_reached = True
+                try:
+                    study_limit = int(float(get_param(conn, "trial_study_limit", "3") or 3))
+                except Exception:
+                    study_limit = 3
+                distinct_premium = conn.execute("""
+                    SELECT COUNT(DISTINCT st.id)
+                    FROM user_behavior_logs bl
+                    JOIN studies st ON (bl.resource_id = st.id OR bl.resource_id = st.slug)
+                    WHERE bl.user_id = ?
+                      AND bl.event_type = 'study_view'
+                      AND st.access_level != 'public'
+                      AND st.series_id NOT IN (1, 2, 5);
+                """, (user.get("sub", ""),)).fetchone()
+                viewed = distinct_premium[0] if distinct_premium else 0
+                if study_limit <= 0 or viewed <= study_limit:
+                    has_premium_access = True
+                else:
+                    trial_limit_reached = True
         elif sub_tier:
             # Paid Student / Scholar tiers: full access
             has_premium_access = True
@@ -1442,7 +1451,7 @@ def api_download_series_pdf(series_id: str, request: Request):
 
 
 @app.get("/api/plates/{plate_id}/download")
-def api_download_plate(plate_id: str, format: str = "pdf"):
+def api_download_plate(plate_id: str, request: Request, format: str = "pdf"):
     """
     Download an individual plate strictly as a standalone single-page PDF,
     with canonical naming convention:
@@ -1451,22 +1460,66 @@ def api_download_plate(plate_id: str, format: str = "pdf"):
     STRICT CANONICAL POLICY:
     Direct image downloads (.png/.jpg) are forbidden. All user downloads
     must strictly be served as PDFs (single-plate PDF, study PDF, or series PDF).
+
+    DOWNLOAD QUOTA ENFORCEMENT:
+    - Free Trial members: Exactly 1 single-plate PDF download allowed across the trial period.
+    - Paid Student / Scholar Pro / Admin: Unlimited downloads.
+    - Guest users (not signed in): Prompt to sign in / activate 30-Day Free Trial.
     """
+    user = get_current_user_from_request(request)
+    user_role = user.get("role") if user else "guest"
+    is_admin = user_role in ["admin", "curator"]
+    user_id = user.get("sub") if user else None
+
     conn = get_db()
     row = conn.execute("""
-        SELECT ss.id, ss.slide_number, ss.slide_title, ss.image_url, ser.slug, ser.name
+        SELECT ss.id, ss.slide_number, ss.slide_title, ss.image_url, ser.slug, ser.name, s.id
         FROM study_slides ss
         JOIN studies s ON ss.study_id = s.id
         LEFT JOIN series ser ON s.series_id = ser.id
         WHERE ss.id = ?
     """, (plate_id,)).fetchone()
-    conn.close()
 
     if not row:
+        conn.close()
         raise HTTPException(status_code=404, detail="Plate not found")
 
-    pid, slide_num, slide_title, image_url, ser_slug, ser_name = row
+    pid, slide_num, slide_title, image_url, ser_slug, ser_name, study_id = row
     series_slug = ser_slug or ser_name or "series"
+
+    if not is_admin:
+        if not user or not user_id:
+            conn.close()
+            raise HTTPException(
+                status_code=401,
+                detail="Please sign in or start your 30-Day Free Trial to download your archival plate PDF."
+            )
+
+        sub_row = conn.execute("""
+            SELECT tier FROM user_subscriptions
+            WHERE user_id = ? AND status = 'active'
+              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP)
+            ORDER BY created_at DESC LIMIT 1;
+        """, (user_id,)).fetchone()
+        sub_tier = sub_row[0] if sub_row else "free"
+        is_paid = sub_tier in ["student", "scholar", "scholar_pro", "member", "patron"]
+
+        if not is_paid:
+            try:
+                dl_limit = int(float(get_param(conn, "trial_download_limit", "1") or 1))
+            except Exception:
+                dl_limit = 1
+
+            dl_count = conn.execute("""
+                SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;
+            """, (user_id,)).fetchone()[0]
+
+            if dl_count >= dl_limit:
+                conn.close()
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Free Trial download quota reached ({dl_limit} plate limit). Upgrade to Student (₹350/mo) or Scholar (₹750/mo) for unlimited 300 DPI PDF downloads."
+                )
 
     try:
         file_path, filename, media_type = get_or_create_plate_file(
@@ -1478,13 +1531,31 @@ def api_download_plate(plate_id: str, format: str = "pdf"):
             format_type="pdf" # Strictly enforce PDF format; no direct images
         )
     except Exception as e:
+        conn.close()
         raise HTTPException(status_code=500, detail=f"Failed to prepare plate download: {str(e)}")
+
+    # Record download in user_downloads for quota tracking and licensing
+    dl_id = f"dl_pl_{uuid.uuid4().hex[:8]}"
+    if user_id:
+        try:
+            conn.execute("""
+                INSERT INTO user_downloads (id, user_id, study_id, slide_id, license_ref, resolution, downloaded_at)
+                VALUES (?, ?, ?, ?, ?, '300_dpi', CURRENT_TIMESTAMP);
+            """, (dl_id, user_id, study_id or "study", pid, dl_id))
+            conn.commit()
+        except Exception as e:
+            print(f"[user_downloads] Error logging plate download: {e}")
+
+    conn.close()
 
     return FileResponse(
         path=str(file_path),
         media_type="application/pdf",
         filename=filename,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Download-License": dl_id
+        }
     )
 
 

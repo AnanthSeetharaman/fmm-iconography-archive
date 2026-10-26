@@ -853,7 +853,7 @@ function updateMemberTierHighlights() {
         studentBtn.disabled = true;
       }
     }
-    studentCard.style.outline = "2px solid #4A7C59";
+    studentCard.style.outline = "2px solid var(--accent)";
   } else if (tier === "trial_member") {
     if (trialBtn) { trialBtn.textContent = "Trial Active"; trialBtn.disabled = true; }
     trialCard.style.outline = "2px solid var(--bronze)";
@@ -4851,7 +4851,18 @@ window.downloadPlate = async function (plateId, format = 'pdf') {
     const res = await fetch(`${API_BASE}/api/plates/${plateId}/download?format=pdf`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `Server returned error ${res.status}`);
+      const msg = err.detail || `Server returned error ${res.status}`;
+      if (res.status === 401) {
+        alert(msg);
+        if (typeof openAuthModal === "function") openAuthModal();
+        return;
+      }
+      if (res.status === 403) {
+        alert(msg);
+        if (typeof switchTab === "function") switchTab("member");
+        return;
+      }
+      throw new Error(msg);
     }
 
     let filename = `plate_${plateId}.pdf`;
