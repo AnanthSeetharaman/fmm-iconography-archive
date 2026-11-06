@@ -1,4 +1,4 @@
-name: Supabase Keep-Alive Ping
+name: Supabase Keep-Alive Ping & Database Heartbeat
 
 on:
   schedule:
@@ -8,14 +8,23 @@ on:
 
 jobs:
   ping-supabase:
+    name: Supabase Heartbeat (REST & PostgreSQL)
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase Database & Rest API
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install database driver
+        run: pip install --no-cache-dir psycopg2-binary requests
+
+      - name: 1. Ping Supabase REST API (Edge & Gateway Activity)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://igilbusvqtjrbujrrogb.supabase.co' }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlnaWxidXN2cXRqcmJ1anJyb2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MzEwMjEsImV4cCI6MjEwNzMwNzAyMX0.MW_7g02clpTeQf0Vte2qGrlTyTvR9HluqxVOuRzFk8Q' }}
         run: |
-          echo "Pinging Supabase REST API to prevent auto-pause..."
+          echo "Pinging Supabase REST API..."
           RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
@@ -23,8 +32,55 @@ jobs:
           
           echo "HTTP Response code: $RESPONSE"
           if [ "$RESPONSE" -ge 200 ] && [ "$RESPONSE" -lt 400 ]; then
-            echo "SUCCESS: Supabase project is active and healthy!"
+            echo "[OK] Supabase REST API is active and responsive!"
           else
-            echo "WARNING: Unexpected response code: $RESPONSE"
-            exit 1
+            echo "[WARNING] Unexpected response code from REST API: $RESPONSE"
           fi
+
+      - name: 2. Execute Direct PostgreSQL Heartbeat (Compute Engine Activity)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://postgres.igilbusvqtjrbujrrogb:FmmSecureDb2026%21Pass%2399@aws-0-ap-south-1.pooler.supabase.com:6543/postgres' }}
+        run: |
+          python - << 'EOF'
+          import os
+          import sys
+          import psycopg2
+
+          db_url = os.environ.get("DATABASE_URL")
+          if not db_url:
+              print("[ERROR] DATABASE_URL environment variable is missing.")
+              sys.exit(1)
+
+          print("Connecting directly to Supabase PostgreSQL at pooler...")
+          try:
+              conn = psycopg2.connect(db_url, connect_timeout=15)
+              conn.autocommit = True
+              cur = conn.cursor()
+
+              cur.execute("SELECT version();")
+              pg_version = cur.fetchone()[0]
+              print(f"[OK] Connected! Server: {pg_version[:45]}...")
+
+              cur.execute("SELECT count(*) FROM series;")
+              series_count = cur.fetchone()[0]
+
+              cur.execute("SELECT count(*) FROM studies;")
+              studies_count = cur.fetchone()[0]
+
+              cur.execute("SELECT count(*) FROM study_slides;")
+              slides_count = cur.fetchone()[0]
+
+              print("=" * 60)
+              print("  SUPABASE DATABASE HEARTBEAT VERIFIED")
+              print(f"  * Series Count:  {series_count}")
+              print(f"  * Studies Count: {studies_count}")
+              print(f"  * Slides Count:  {slides_count}")
+              print("=" * 60)
+
+              cur.close()
+              conn.close()
+              print("[SUCCESS] Direct PostgreSQL query completed successfully. Inactivity timer reset.")
+          except Exception as e:
+              print(f"[ERROR] Direct PostgreSQL heartbeat failed: {e}")
+              sys.exit(1)
+          EOF

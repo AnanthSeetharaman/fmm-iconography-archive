@@ -62,3 +62,18 @@ app/backend/storage/pdf_cache/plates/
 *key*.json
 gcp_sa_key.json
 *.pem
+
+# Extraneous local tools & scratch files
+.fmil_profile/
+*.cs
+Play_*.bat
+launch_*
+cleanyourtv_readme.md
+extracted.txt
+guide_chunk.js
+guide_text.txt
+page.html
+smart_mobile_app/
+smart_remote_hub/
+tlauncher.ico
+PROMPT.md
