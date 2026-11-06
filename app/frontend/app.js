@@ -4916,6 +4916,10 @@ window.downloadCurrentPlate = function (format = 'pdf') {
     return;
   }
   const plate = currentBookData.plates[currentBookPageIndex];
+  if (!plate.can_access) {
+    openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
+    return;
+  }
   const plateId = plate ? (plate.slide_id || plate.id) : null;
   downloadPlate(plateId, 'pdf');
 };
@@ -6914,10 +6918,13 @@ window.openSeriesBook = async function(seriesId, initialStudyId = null) {
           study_id: sid,
           study_title: p.study_title || p.title || `Chapter ${chapters.length + 1}`,
           first_plate_index: idx,
-          plates_count: 0
+          plates_count: 0,
+          can_access: Boolean(p.can_access)
         };
         chapterMap.set(sid, chapterObj);
         chapters.push(chapterObj);
+      } else if (p.can_access) {
+        chapterMap.get(sid).can_access = true;
       }
       chapterMap.get(sid).plates_count++;
     });
@@ -6986,7 +6993,7 @@ function populateBookToc(chapters) {
         <div class="toc-chapter-num">Chapter ${idx + 1}</div>
         <div class="toc-chapter-name">${sanitizeHTML(sanitizeScholarlyTitle(ch.study_title))}</div>
       </div>
-      <div class="toc-page-badge">Plate ${ch.first_plate_index + 1}</div>
+      <div class="toc-page-badge">${ch.can_access ? `Plate ${ch.first_plate_index + 1}` : `🔒 Plate ${ch.first_plate_index + 1}`}</div>
     `;
 
     item.addEventListener("click", () => {
@@ -7298,10 +7305,52 @@ function renderBookSpread() {
 
   if (leftCanonHeader) leftCanonHeader.textContent = `FIVE METAL MASONRY · ${(ser.name || 'Archival Canon').toUpperCase()}`;
   if (leftChapterHeader) leftChapterHeader.textContent = `CHAPTER ${activeChapterIdx + 1}`;
+  const canAccessLeft = Boolean(plate && plate.can_access);
+  const leftBorder = leftPlateImg ? leftPlateImg.closest(".plate-ornate-border") : null;
+  const leftActions = leftBorder ? leftBorder.querySelector(".plate-overlay-actions") : null;
+  let leftLockGate = leftBorder ? leftBorder.querySelector(".book-plate-locked-gate") : null;
+
   if (leftPlateImg) {
-    leftPlateImg.src = formatImageUrl(plate.image_url);
+    leftPlateImg.src = formatImageUrl(plate.image_url || plate.thumbnail_url);
     leftPlateImg.alt = plate.title;
+    if (!canAccessLeft) {
+      leftPlateImg.style.filter = "blur(14px) brightness(0.6)";
+      if (leftActions) leftActions.style.display = "none";
+      if (!leftLockGate && leftBorder) {
+        leftLockGate = document.createElement("div");
+        leftLockGate.className = "book-plate-locked-gate";
+        leftBorder.appendChild(leftLockGate);
+      }
+      if (leftLockGate) {
+        leftLockGate.innerHTML = `
+          <div class="lock-gate-badge">
+            <img src="assets/icons/kavacha-shield.svg" class="fmm-icon" alt="" />
+          </div>
+          <div class="lock-gate-tag">🔒 Scholar Pro Archival Plate</div>
+          <h4 class="lock-gate-title">${sanitizeHTML(plate.title || 'Archival Plate')}</h4>
+          <p class="lock-gate-desc">
+            Plate ${plate.plate_number || (currentBookPageIndex + 1)} is part of the restricted Scholar Pro collection.
+            Subscribe or activate your 30-Day Free Trial to unlock high-res plates, Sanskrit exegesis, and research downloads.
+          </p>
+          <div class="lock-gate-buttons">
+            <button class="btn-primary btn-gold" onclick="event.stopPropagation(); openSubscriptionGate({ study_id: '${plate.study_id}', title: '${(plate.title || '').replace(/'/g, "\\'")}', total_slides: 1 })" style="padding:10px 16px; font-size:13px; font-weight:700; justify-content:center;">
+              <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Volume
+            </button>
+            ${!state.currentUser ? `
+              <button class="btn-secondary" onclick="event.stopPropagation(); openAuthModal()" style="padding:8px 14px; font-size:12px; justify-content:center;">
+                <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Sign In
+              </button>
+            ` : ''}
+          </div>
+        `;
+      }
+    } else {
+      leftPlateImg.style.filter = "none";
+      if (leftLockGate) leftLockGate.remove();
+      if (leftActions) leftActions.style.display = "flex";
+    }
   }
+
   if (leftNumArabic) leftNumArabic.textContent = isPlatesOnlyMode ? `Page ${currentBookPageIndex + 1}` : `Page ${currentBookPageIndex * 2 + 1}`;
   if (leftPlateBadge) leftPlateBadge.textContent = plate.plate_badge || `Plate ${currentBookPageIndex + 1}`;
 
@@ -7322,13 +7371,13 @@ function renderBookSpread() {
 
   const badgesHtml = `
     <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
-    ${plate.is_public ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
+    ${canAccessLeft ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
     <span class="study-meta-pill">South Indian Sacred Bronze</span>
     <span class="study-meta-pill">Chola Tradition</span>
   `;
 
-  const tierText = plate.is_public ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
-  const tierColor = plate.is_public ? "var(--success)" : "var(--accent)";
+  const tierText = canAccessLeft ? "✓ Public Archival Plate" : "🔒 Scholar Membership Access";
+  const tierColor = canAccessLeft ? "var(--success)" : "var(--accent)";
 
   if (isPlatesOnlyMode) {
     // =========================================================================
@@ -7340,11 +7389,48 @@ function renderBookSpread() {
     if (tierFlagEl) tierFlagEl.style.display = "none";
 
     const facingIdx = currentBookPageIndex + 1;
+    const rightBorder = rightPlateImg ? rightPlateImg.closest(".plate-ornate-border") : null;
+    const rightActions = rightBorder ? rightBorder.querySelector(".plate-overlay-actions") : null;
+    let rightLockGate = rightBorder ? rightBorder.querySelector(".book-plate-locked-gate") : null;
+
     if (facingIdx < totalPlates) {
       const facingPlate = currentBookData.plates[facingIdx];
+      const canAccessRight = Boolean(facingPlate && facingPlate.can_access);
+
       if (rightPlateImg) {
-        rightPlateImg.src = formatImageUrl(facingPlate.image_url);
+        rightPlateImg.src = formatImageUrl(facingPlate.image_url || facingPlate.thumbnail_url);
         rightPlateImg.alt = facingPlate.title;
+        if (!canAccessRight) {
+          rightPlateImg.style.filter = "blur(14px) brightness(0.6)";
+          if (rightActions) rightActions.style.display = "none";
+          if (!rightLockGate && rightBorder) {
+            rightLockGate = document.createElement("div");
+            rightLockGate.className = "book-plate-locked-gate";
+            rightBorder.appendChild(rightLockGate);
+          }
+          if (rightLockGate) {
+            rightLockGate.innerHTML = `
+              <div class="lock-gate-badge">
+                <img src="assets/icons/kavacha-shield.svg" class="fmm-icon" alt="" />
+              </div>
+              <div class="lock-gate-tag">🔒 Scholar Pro Archival Plate</div>
+              <h4 class="lock-gate-title">${sanitizeHTML(facingPlate.title || 'Archival Plate')}</h4>
+              <p class="lock-gate-desc">
+                Plate ${facingPlate.plate_number || (facingIdx + 1)} is part of the restricted Scholar Pro collection.
+                Subscribe or start a 30-Day Free Trial to unlock high-res plates and exegesis.
+              </p>
+              <div class="lock-gate-buttons">
+                <button class="btn-primary btn-gold" onclick="event.stopPropagation(); openSubscriptionGate({ study_id: '${facingPlate.study_id}', title: '${(facingPlate.title || '').replace(/'/g, "\\'")}', total_slides: 1 })" style="padding:10px 16px; font-size:13px; font-weight:700; justify-content:center;">
+                  <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Volume
+                </button>
+              </div>
+            `;
+          }
+        } else {
+          rightPlateImg.style.filter = "none";
+          if (rightLockGate) rightLockGate.remove();
+          if (rightActions) rightActions.style.display = "flex";
+        }
       }
       if (rightPlateBadge) {
         rightPlateBadge.textContent = facingPlate.plate_badge || `Plate ${facingIdx + 1}`;
@@ -7358,7 +7444,9 @@ function renderBookSpread() {
       if (rightPlateImg) {
         rightPlateImg.src = "assets/shilpa_shastra_iconography.jpg";
         rightPlateImg.alt = "End of Volume Colophon";
+        rightPlateImg.style.filter = "none";
       }
+      if (rightLockGate) rightLockGate.remove();
       if (rightPlateBadge) rightPlateBadge.textContent = "Colophon";
       if (rightSeriesHeader) rightSeriesHeader.textContent = "ARCHIVAL COLOPHON";
       if (rightNumArabic) rightNumArabic.textContent = `Page ${totalPlates + 1}`;
@@ -7379,11 +7467,34 @@ function renderBookSpread() {
     if (studyTitleEl) studyTitleEl.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
     if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
 
-    // Format OCR Sanskrit text
-    const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
-    const formattedHtml = formatScholarlyText(rawText, plate.title || plate.study_title);
-    const proseHtml = `<div class="prose-content">${formattedHtml}</div>`;
-    if (proseEl) proseEl.innerHTML = proseHtml;
+    if (!canAccessLeft) {
+      // Gated Sanskrit commentary
+      const teaserText = (plate.snippet || plate.cleaned_text || plate.caption || "").substring(0, 160).trim();
+      const proseHtml = `
+        <div class="prose-content">
+          ${teaserText ? `<p class="prose-p" style="font-style:italic; color:var(--muted);">${sanitizeHTML(teaserText)}...</p>` : ''}
+          <div class="reader-prose-locked-box">
+            <div style="width:44px; height:44px; border-radius:50%; background:rgba(181, 139, 75, 0.15); display:flex; align-items:center; justify-content:center; margin:0 auto 12px auto;">
+              <img src="assets/icons/kunchika-key.svg" class="fmm-icon" style="width:22px; height:22px;" alt="" />
+            </div>
+            <h4 style="font-family:var(--font-serif); font-size:16px; margin:0 0 6px 0; color:var(--ink);">Sanskrit Exegesis &amp; Epigraphy Restricted</h4>
+            <p style="font-size:12.5px; line-height:1.55; color:var(--muted); max-width:340px; margin:0 auto 16px auto;">
+              Complete Sanskrit shlokas, Grantha transcriptions, IAST epigraphical apparatus, and iconometric measurements for Plate ${plate.plate_number || (currentBookPageIndex + 1)} are reserved for members.
+            </p>
+            <button class="btn-primary btn-gold" onclick="openSubscriptionGate({ study_id: '${plate.study_id}', title: '${(plate.title || '').replace(/'/g, "\\'")}', total_slides: 1 })" style="padding:9px 20px; font-size:13px; font-weight:700; margin:0 auto;">
+              <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Sanskrit Commentary
+            </button>
+          </div>
+        </div>
+      `;
+      if (proseEl) proseEl.innerHTML = proseHtml;
+    } else {
+      // Full OCR Sanskrit text
+      const rawText = plate.cleaned_text || plate.caption || "Archival plate preserved with authenticated Shilpa Shastra iconometry.";
+      const formattedHtml = formatScholarlyText(rawText, plate.title || plate.study_title);
+      const proseHtml = `<div class="prose-content">${formattedHtml}</div>`;
+      if (proseEl) proseEl.innerHTML = proseHtml;
+    }
 
     if (tierFlagEl) {
       tierFlagEl.textContent = tierText;
@@ -7474,6 +7585,10 @@ window.openCurrentPlateLightbox = function(e) {
   if (e) e.stopPropagation();
   if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
   const plate = currentBookData.plates[currentBookPageIndex];
+  if (!plate.can_access) {
+    openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
+    return;
+  }
   openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
 };
 
@@ -7483,11 +7598,21 @@ window.openRightPlateLightbox = function(e) {
   const facingIdx = currentBookPageIndex + 1;
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
+  if (!plate.can_access) {
+    openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
+    return;
+  }
   openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
 };
 
 window.openCurrentCuratorialModal = function(e) {
   if (e) e.stopPropagation();
+  if (!currentBookData || !currentBookData.plates || !currentBookData.plates[currentBookPageIndex]) return;
+  const plate = currentBookData.plates[currentBookPageIndex];
+  if (!plate.can_access) {
+    openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
+    return;
+  }
   populateCuratorialModal(currentBookPageIndex);
   const modal = document.getElementById("curatorialTextModal");
   if (modal) modal.classList.add("active");
@@ -7498,6 +7623,11 @@ window.openRightCuratorialModal = function(e) {
   if (!currentBookData || !currentBookData.plates) return;
   const facingIdx = currentBookPageIndex + 1;
   if (!currentBookData.plates[facingIdx]) return;
+  const plate = currentBookData.plates[facingIdx];
+  if (!plate.can_access) {
+    openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
+    return;
+  }
   populateCuratorialModal(facingIdx);
   const modal = document.getElementById("curatorialTextModal");
   if (modal) modal.classList.add("active");

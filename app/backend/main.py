@@ -966,7 +966,7 @@ def api_get_series_plates(series_id: str, request: Request):
         raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
 
     s_id, s_name, s_slug, s_scope = ser
-    can_access_volume = can_access_all or (is_trial_sub and s_id in (1, 2, 5))
+    can_access_volume = can_access_all or (is_trial_sub and int(s_id) in (1, 2, 5))
 
     plates_raw = conn.execute("""
         SELECT 
@@ -1012,10 +1012,10 @@ def api_get_series_plates(series_id: str, request: Request):
             "slide_id": sl_id,
             "slide_number": sl_num,
             "title": display_title,
-            "image_url": img_url,
+            "image_url": img_url if can_access_plate else None,
             "thumbnail_url": thumb_url or img_url,
-            "caption": clean_caption_val,
-            "cleaned_text": clean_text_val,
+            "caption": clean_caption_val if can_access_plate else ((clean_caption_val[:140] + "...") if clean_caption_val else ""),
+            "cleaned_text": clean_text_val if can_access_plate else (snippet or ""),
             "snippet": snippet,
             "is_public": is_plate_public,
             "can_access": can_access_plate
