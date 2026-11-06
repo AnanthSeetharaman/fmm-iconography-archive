@@ -631,6 +631,20 @@ def scholar_search(
         # Determine subscription requirement from access_level
         needs_sub = acc_lvl in ('scholar_tier', 'premium', 'member_only')
 
+        # Option C: For the monolithic 71-plate Dictionary of Iconography,
+        # when a search query is provided, filter the rendered slides list to ONLY the specific
+        # plate(s) that matched the query, preventing the 71-thumbnail carousel clutter.
+        is_lexicon_filtered = False
+        if (sid == 's_dict_archival_index' or ser_id == 2) and q_clean and slide_hits:
+            hit_slides = [s for s in slides_list if s.get('has_term_hit')]
+            if hit_slides:
+                slides_list = hit_slides
+                tot_slides = len(slides_list)
+                cover_img = slides_list[0]['image_url']
+                plate_word = 'Plate' if tot_slides == 1 else 'Plates'
+                subtitle = f"Alphabetical Shilpa Shastra Lexicon · {tot_slides} Matched Reference {plate_word}"
+                is_lexicon_filtered = True
+
         results.append({
             "study_id": sid,
             "slug": slug,
@@ -649,6 +663,7 @@ def scholar_search(
             "requires_subscription": needs_sub,
             "matched_corpus_snippet": best_text_snippet if (slide_hits and best_text_snippet) else None,
             "matched_slide_number": slide_hits[0] if slide_hits else 1,
+            "is_lexicon_filtered": is_lexicon_filtered,
             "slides": slides_list
         })
 

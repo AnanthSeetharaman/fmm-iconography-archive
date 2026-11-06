@@ -1415,7 +1415,11 @@ function renderSearchResults(studies) {
           <div class="slide-meta-box">
             <div>
               <div class="slide-number-indicator" id="slide-num-lbl-${study.study_id}">
-                ${slides.length > 0 ? `Slide ${curSlideIdx + 1} of ${slides.length}` : 'Awaiting Archival Ingestion'}
+                ${slides.length > 0 ? (
+                  (study.is_lexicon_filtered || (study.study_id === 's_dict_archival_index' && slides.length < 71)) ?
+                    (slides.length > 1 ? `Plate ${slides[curSlideIdx] ? slides[curSlideIdx].slide_number : 1} (${curSlideIdx + 1} of ${slides.length} matches)` : `Plate ${slides[curSlideIdx] ? slides[curSlideIdx].slide_number : 1} (Matched Reference Plate)`) :
+                    `Plate ${slides[curSlideIdx] ? slides[curSlideIdx].slide_number : curSlideIdx + 1} of ${slides.length}`
+                ) : 'Awaiting Archival Ingestion'}
               </div>
               <h4 class="slide-title-head" id="slide-title-${study.study_id}">
                 ${slides[curSlideIdx] ? slides[curSlideIdx].slide_title : (slides.length === 0 ? 'No Plates Ingested Yet' : 'Overview')}
@@ -1492,7 +1496,15 @@ function renderSearchResults(studies) {
       const imgEl = card.querySelector(`#slide-img-${study.study_id}`);
       if (imgEl) imgEl.src = formatImageUrl(sl.image_url);
       const numLbl = card.querySelector(`#slide-num-lbl-${study.study_id}`);
-      if (numLbl) numLbl.innerText = `Plate ${sl.slide_number} of ${slides.length}`;
+      if (numLbl) {
+        if (study.is_lexicon_filtered || (study.study_id === 's_dict_archival_index' && slides.length < 71)) {
+          numLbl.innerText = slides.length > 1 ?
+            `Plate ${sl.slide_number} (${curSlideIdx + 1} of ${slides.length} matches)` :
+            `Plate ${sl.slide_number} (Matched Reference Plate)`;
+        } else {
+          numLbl.innerText = `Plate ${sl.slide_number} of ${slides.length}`;
+        }
+      }
       const titleEl = card.querySelector(`#slide-title-${study.study_id}`);
       if (titleEl) titleEl.innerText = sl.slide_title;
       const capEl = card.querySelector(`#slide-caption-${study.study_id}`);
