@@ -160,15 +160,23 @@
               <div id="dropdownUserRole" class="dropdown-role">Role: Scholar</div>
             </div>
             <div class="dropdown-divider"></div>
-            <button class="dropdown-item" onclick="openMyDownloads()">
+            <button class="dropdown-item" onclick="openMyDownloads(); toggleUserMenu();">
               <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> My Licensed Downloads
             </button>
             <button class="dropdown-item role-gated-tab" data-role-required="curator,admin"
               onclick="switchTab('ocr_studio'); toggleUserMenu();">
               <span><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span> OCR Ingestion Studio
             </button>
+            <button class="dropdown-item role-gated-tab" data-role-required="admin,curator"
+              onclick="switchTab('admin_studio'); toggleUserMenu();">
+              <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Student Approvals Queue
+            </button>
+            <button class="dropdown-item role-gated-tab" data-role-required="admin"
+              onclick="switchTab('settings'); toggleUserMenu();">
+              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> System Settings
+            </button>
             <div class="dropdown-divider"></div>
-            <button class="dropdown-item text-danger" onclick="executeSignOut()">
+            <button class="dropdown-item text-danger" onclick="executeSignOut(); toggleUserMenu();">
               <span><img src="assets/icons/torana-exit.svg" class="fmm-icon" alt="" /></span> Sign Out
             </button>
           </div>
@@ -1867,29 +1875,18 @@
   <nav class="mobile-tab-bar" id="mobileTabBar">
     <button class="mobile-tab-btn active" data-tab="search" onclick="switchTab('search')">
       <span class="tab-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Scholar</span>
+      <span class="tab-label">Archive</span>
+    </button>
+    <button class="mobile-tab-btn" data-tab="collections" onclick="switchTab('collections')">
+      <span class="tab-icon"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span>
+      <span class="tab-label">Collections</span>
     </button>
     <button class="mobile-tab-btn" data-tab="book_view" onclick="switchTab('book_view')">
       <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">Book View</span>
     </button>
-    <button class="mobile-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin"
-      onclick="switchTab('ocr_studio')">
-      <span class="tab-icon"><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">OCR Studio</span>
-    </button>
-    <button class="mobile-tab-btn role-gated-tab" data-tab="admin_studio" data-role-required="admin"
-      onclick="switchTab('admin_studio')">
-      <span class="tab-icon"><img src="assets/icons/sasana-registry.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Data Studio</span>
-    </button>
-    <button class="mobile-tab-btn role-gated-tab" data-tab="settings" data-role-required="admin"
-      onclick="switchTab('settings')">
-      <span class="tab-icon"><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Settings</span>
-    </button>
     <button class="mobile-tab-btn" data-tab="about" onclick="switchTab('about')">
-      <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
+      <span class="tab-icon"><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">About</span>
     </button>
     <button class="mobile-tab-btn" id="mobileAccountTabBtn" onclick="handleMobileAccountClick()">

@@ -430,8 +430,14 @@ function initNavigation() {
   document.addEventListener("click", (e) => {
     const userView = document.getElementById("authUserView");
     const dropdown = document.getElementById("userDropdownMenu");
-    if (userView && dropdown && !userView.contains(e.target)) {
-      dropdown.classList.remove("show");
+    const mobileBtn = document.getElementById("mobileAccountTabBtn");
+    if (dropdown && dropdown.classList.contains("show")) {
+      const insideUserView = userView && userView.contains(e.target);
+      const insideMobileBtn = mobileBtn && mobileBtn.contains(e.target);
+      const insideDropdown = dropdown.contains(e.target);
+      if (!insideUserView && !insideMobileBtn && !insideDropdown) {
+        dropdown.classList.remove("show");
+      }
     }
   });
 }

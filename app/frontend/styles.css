@@ -190,6 +190,27 @@ body {
   padding: 16px 32px 64px;
 }
 
+/* Widescreen Desktop Expansion */
+@media (min-width: 1440px) {
+  .app-shell {
+    max-width: 1720px;
+    padding: 18px 44px 64px;
+  }
+
+  .library-shelves-stage {
+    max-width: 1440px;
+  }
+
+  .book-reader-stage {
+    max-width: 1440px;
+  }
+
+  .collections-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 22px;
+  }
+}
+
 /* Top Navigation Bar */
 .navbar {
   display: flex;
@@ -2138,7 +2159,48 @@ select,
   }
 }
 
+/* Tablet Responsive Optimization (769px - 1040px) */
+@media (min-width: 769px) and (max-width: 1040px) {
+  .navbar {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+
+  .nav-tabs {
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .nav-tab-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .brand-titles h1 {
+    font-size: 15px;
+  }
+
+  .brand-titles p {
+    font-size: 10.5px;
+  }
+}
+
 @media (max-width: 768px) {
+
+  /* Mobile Bottom Action Sheet for User / Account Menu */
+  .user-dropdown-menu {
+    position: fixed;
+    top: auto;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: 380px;
+    margin: 0 auto;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 -8px 36px rgba(0, 0, 0, 0.45);
+    z-index: 1500;
+  }
 
   /* Show Mobile Bottom Bar and Adjust App Shell */
   .mobile-tab-bar {
