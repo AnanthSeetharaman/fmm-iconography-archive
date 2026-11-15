@@ -190,11 +190,11 @@
             enthusiasts, students, and scholars beyond the transient feed of social media.
           </p>
           <div class="hero-buttons">
-            <button class="btn-primary" onclick="switchTab('collections')">
-              <span><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span> Browse Collections
-            </button>
-            <button class="btn-secondary" onclick="document.getElementById('scholarSearchInput').focus()">
+            <button class="btn-primary" onclick="document.getElementById('scholarSearchInput').focus(); document.getElementById('scholarSearchInput').scrollIntoView({behavior: 'smooth', block: 'center'});">
               <span><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span> Search Archive
+            </button>
+            <button class="btn-secondary" onclick="switchTab('collections')">
+              <span><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span> Browse Collections
             </button>
           </div>
           <div class="hero-tags-row">
