@@ -947,11 +947,11 @@ window.openMyDownloads = function () {
     listEl.innerHTML = `
       <div class="download-item-card">
         <div>
-          <strong style="display:block; font-size:14px; color:var(--ink);">Study 001: Ganesa Variations in Iconography</strong>
-          <span style="font-size:12px; color:var(--muted);">4 High-Resolution Archival Plates (300 DPI) · License Active</span>
+          <strong style="display:block; font-size:14px; color:var(--ink);">Panchaloha Primer — Sacred Bronze Foundations</strong>
+          <span style="font-size:12px; color:var(--muted);">58 Canonical Archival Plates (300 DPI) · Folio PDF License Active</span>
         </div>
-        <button class="btn-primary" style="padding:8px 14px; font-size:12px;" onclick="downloadStudyPack('s_ganesa_001')">
-          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download
+        <button class="btn-primary" style="padding:8px 14px; font-size:12px;" onclick="downloadStudyPack('series_panchaloha_primer')">
+          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
         </button>
       </div>
     `;
@@ -967,15 +967,15 @@ window.openMyDownloads = function () {
 };
 
 window.downloadStudyPack = function (studyId) {
-  showToast("Preparing archival print resolution bundle for download...");
-  // Download slide 1 image as proof of concept
+  showToast("Preparing archival print-resolution PDF bundle for download...");
+  const targetId = studyId || "series_panchaloha_primer";
   const link = document.createElement("a");
-  link.href = "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.jpeg";
-  link.download = "FMM_Study_001_Ganesa_Plate_1_300DPI.jpeg";
+  link.href = `${API_BASE}/api/series/${targetId}/download`;
+  link.download = `${targetId}_folio.pdf`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  showToast("Download started!");
+  showToast("PDF Download initiated!");
 };
 
 // ============================================================================
@@ -4196,39 +4196,32 @@ let heroCarouselTimer = null;
 
 const HERO_SLIDES = [
   {
-    badge: "Curatorial Accession · Plate 1 of 4",
-    title: "Ganesha with Arch & Asina Mudra",
-    sub: "Navatala Proportion · Lost-Wax Panchaloha Bronze",
-    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_1.png",
-    study_id: "s_ganesa_001"
+    badge: "Curatorial Accession · Plate 1 of 71",
+    title: "Dictionary of Iconography #01: Master Iconometric Sūtras & Plumbline Systems",
+    sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%201.png",
+    study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Plate 2 of 4",
-    title: "Sthanaka Ganesha on Padmasana",
-    sub: "Standing Equilibrium & Brahmasutra Plumb-Line Alignment",
-    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_2.png",
-    study_id: "s_ganesa_001"
+    badge: "Curatorial Accession · Plate 2 of 71",
+    title: "Dictionary of Iconography #02: Archival Reference Schema & Alphabetic Taxonomy",
+    sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%202.png",
+    study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Plate 3 of 4",
-    title: "Valampuri & Idampuri Trunk Variations",
-    sub: "Agamic Canonical Differentiations in Panchaloha Casting",
-    img: "https://storage.googleapis.com/fmm-iconography-media/images/ganesa-variations-in-iconography/slide_3.png",
-    study_id: "s_ganesa_001"
+    badge: "Curatorial Accession · Plate 3 of 71",
+    title: "Dictionary of Iconography #03: Archival Introduction & Scope of the Tome",
+    sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%203.png",
+    study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Featured Plate",
-    title: "Nataraja: Cosmic Dance (Ananda Tandava)",
-    sub: "Dasatala Proportion · Prabhavali Flaming Aureole",
-    img: "https://storage.googleapis.com/fmm-iconography-media/images/nataraja-cosmic-dance-iconometry/slide_1.png",
-    study_id: "s_nataraja_002"
-  },
-  {
-    badge: "Curatorial Accession · Featured Plate",
-    title: "Krishna Venugopala: Tribhanga Posture",
-    sub: "Triple-Bending Harmonic Symmetry and Bamboo Flute",
-    img: "https://storage.googleapis.com/fmm-iconography-media/images/krishna-venugopala-tribhanga-posture/slide_1.png",
-    study_id: "s_venugopala_005"
+    badge: "Curatorial Accession · Plate 4 of 71",
+    title: "Dictionary of Iconography #04: Canonical Plumblines & Transverse Anatomical Levels",
+    sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
+    img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%204.png",
+    study_id: "s_dict_archival_index"
   }
 ];
 
