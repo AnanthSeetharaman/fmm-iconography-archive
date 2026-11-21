@@ -14,7 +14,7 @@ Thumbs.db
 *.log
 scratch/
 backend/storage/images/
-backend/data/*.duckdb*
+# backend/data/*.duckdb* (include fmm_archive.duckdb in deployment image)
 *.exe
 minecraft*
 fmil*

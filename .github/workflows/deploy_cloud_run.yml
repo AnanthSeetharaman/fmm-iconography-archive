@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  PROJECT_ID: fmm-iconography-archive
+  PROJECT_ID: fivemetalmasonry-archive
   REGION: us-central1
   SERVICE_NAME: fmm-iconography-archive
 
