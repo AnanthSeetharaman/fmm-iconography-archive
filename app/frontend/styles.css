@@ -6158,6 +6158,7 @@ body[data-theme="dark"],
   --gate-grad-1: rgba(11, 10, 8, 0.98) !important;
   --gate-grad-2: rgba(11, 10, 8, 0.95) !important;
   --gate-grad-3: rgba(11, 10, 8, 0.65) !important;
+  --paper-raised: #1e1c18 !important;
 }
 
 /* Global Canvas & Base Text */
@@ -6329,6 +6330,27 @@ body[data-theme="dark"],
   background: #0e0d0b !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
   color: #d1d5db !important;
+}
+
+/* Canonical Query Chip Buttons — Dark Mode Fix */
+[data-theme="dark"] .chip-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(195, 147, 68, 0.35) !important;
+  color: #f5f3ef !important;
+}
+
+[data-theme="dark"] .chip-btn:hover {
+  background: var(--gold) !important;
+  border-color: var(--gold) !important;
+  color: #0b0a08 !important;
+  box-shadow: 0 4px 14px rgba(195, 147, 68, 0.35) !important;
+}
+
+/* Empty Search Witty Card — Dark Mode Fix */
+[data-theme="dark"] .empty-search-witty-card {
+  background: #14120f !important;
+  border-color: rgba(195, 147, 68, 0.4) !important;
+  color: #f5f3ef !important;
 }
 
 /* Soft-Gate / Gated Monograph Overlay (SCREENSHOT 4 FIX) */

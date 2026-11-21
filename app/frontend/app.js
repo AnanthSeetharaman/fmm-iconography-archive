@@ -1158,7 +1158,7 @@ function handleEmptySearchPhrase() {
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:580px; margin:0 auto;">
             ${witty.tags.map(tag => `
-              <button type="button" class="chip-btn" onclick="applySearchSuggestion('${tag}')" style="background:var(--paper-raised, #fff); border:1px solid var(--line); color:var(--ink); padding:7px 16px; border-radius:20px; font-size:13px; font-family:var(--font-sans); cursor:pointer; transition:all 0.2s; display:inline-flex; align-items:center; gap:6px;">
+              <button type="button" class="chip-btn" onclick="applySearchSuggestion('${tag}')" style="padding:7px 16px; border-radius:20px; font-size:13px; font-family:var(--font-sans); cursor:pointer; transition:all 0.2s; display:inline-flex; align-items:center; gap:6px;">
                 <span style="color:var(--gold);">✦</span> ${tag}
               </button>
             `).join("")}
