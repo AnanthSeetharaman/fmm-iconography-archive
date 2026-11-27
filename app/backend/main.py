@@ -553,25 +553,28 @@ def api_request_magic_link(payload: MagicLinkRequest):
 @app.get("/api/auth/magic-link/verify")
 def api_verify_magic_link_get(token: str):
     """
-    Validates token without consuming it on GET (protecting against email security link-scanners),
-    and immediately submits a POST to complete sign-in.
+    Validates token without consuming it on GET and renders a human confirmation button.
+    No auto-submit script is used so headless email security scanners (Google Workspace /
+    Apple Mail / Microsoft Safe Links) cannot consume the one-time token before the user clicks.
     """
     data = _peek_magic_link_token(token)
     if not data:
         return _expired_magic_link_html()
 
     safe_tok = html_escape(token, quote=True)
+    safe_email = html_escape(data.get("email", ""))
     html = (
         "<!doctype html><html><head><meta charset='utf-8'><meta name='robots' content='noindex'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>Signing you in — Archives at Five Metal Masonry</title></head>"
+        "<title>Confirm Sign-In — Archives at Five Metal Masonry</title></head>"
         "<body style='margin:0;background:#f6f1e7;font-family:Georgia,serif;color:#1f1c18;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px'>"
-        "<form id='f' method='POST' action='/api/auth/magic-link/complete' style='max-width:440px;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center'>"
+        "<form method='POST' action='/api/auth/magic-link/complete' style='max-width:440px;width:100%;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center;box-sizing:border-box'>"
         "<input type='hidden' name='token' value='" + safe_tok + "'>"
         "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;margin-bottom:8px'>Five Metal Masonry</div>"
-        "<p style='font-size:16px;margin:0 0 18px'>Completing your sign-in to the Archives…</p>"
-        "<button type='submit' style='padding:12px 24px;background:#8a6d2f;color:#fffdf8;border:0;font-family:Georgia,serif;font-size:14px;border-radius:3px;cursor:pointer'>Continue to the Archives</button>"
-        "</form><script>document.getElementById('f').submit();</script></body></html>"
+        "<h1 style='font-size:22px;font-weight:normal;margin:0 0 10px'>Confirm your sign-in</h1>"
+        "<p style='font-size:14.5px;line-height:1.55;color:#4a4339;margin:0 0 22px'>Tap below to enter the Archives as <strong>" + safe_email + "</strong>.</p>"
+        "<button type='submit' style='width:100%;padding:13px 24px;background:#8a6d2f;color:#fffdf8;border:0;font-family:Georgia,serif;font-size:15px;border-radius:4px;cursor:pointer'>Confirm &amp; Enter the Archives</button>"
+        "</form></body></html>"
     )
     return HTMLResponse(content=html, status_code=200)
 
