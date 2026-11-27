@@ -29,11 +29,19 @@ jobs:
         with:
           project_id: ${{ env.PROJECT_ID }}
 
+      - name: Build & Push Container to Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+          IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE_NAME }}:${{ github.sha }}"
+          cd app
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
       - name: Deploy to Google Cloud Run
         run: |
-          cd app
           gcloud run deploy ${{ env.SERVICE_NAME }} \
-            --source . \
+            --image "${{ env.IMAGE }}" \
             --platform managed \
             --region ${{ env.REGION }} \
             --allow-unauthenticated \
@@ -43,3 +51,12 @@ jobs:
             --max-instances 2 \
             --set-env-vars HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-media,DATABASE_URL="${{ secrets.DATABASE_URL }}",SUPABASE_URL="${{ secrets.SUPABASE_URL }}",SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}",JWT_SECRET_KEY="${{ secrets.JWT_SECRET_KEY }}",GOOGLE_CLIENT_ID="893504416277-m9fr2cmanrj6qh56v3latu38meedmoq4.apps.googleusercontent.com",GOOGLE_CLIENT_SECRET="${{ secrets.GOOGLE_CLIENT_SECRET }}",RAZORPAY_KEY_ID="${{ secrets.RAZORPAY_KEY_ID }}",RAZORPAY_KEY_SECRET="${{ secrets.RAZORPAY_KEY_SECRET }}",SMTP_USER="${{ secrets.SMTP_USER }}",SMTP_PASSWORD="${{ secrets.SMTP_PASSWORD }}",MAIL_FROM="archives@fivemetalmasonry.com",MAIL_FROM_NAME="Archives at Five Metal Masonry",APP_BASE_URL="${{ secrets.APP_BASE_URL }}",ALLOW_DEMO_LOGIN=false \
             --quiet
+
+      - name: Prune Old Images (Stay Within 500 MB Free Tier)
+        if: success()
+        run: |
+          REPO_PATH="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE_NAME }}"
+          ACTIVE_DIGEST=$(gcloud artifacts docker images describe "${{ env.IMAGE }}" --format="value(image_summary.digest)")
+          for DIGEST in $(gcloud artifacts docker images list "$REPO_PATH" --format="value(version)" --filter="version!=$ACTIVE_DIGEST"); do
+            gcloud artifacts docker images delete "${REPO_PATH}@${DIGEST}" --delete-tags --quiet || true
+          done
