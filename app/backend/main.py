@@ -473,7 +473,7 @@ def api_verify_magic_link_get(token: str):
     
     email = data["email"]
     name = data["name"]
-    is_admin = email == "ananth.seetharaman@gmail.com"
+    is_admin = email.lower() in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
     role = "admin" if is_admin else ("curator" if "curator" in email else "scholar")
     
     user = upsert_user(email=email, full_name=name, role=role)
@@ -501,7 +501,7 @@ def api_verify_magic_link_post(payload: MagicLinkVerifyPayload):
     
     email = data["email"]
     name = data["name"]
-    is_admin = email == "ananth.seetharaman@gmail.com"
+    is_admin = email.lower() in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
     role = "admin" if is_admin else ("curator" if "curator" in email else "scholar")
     
     user = upsert_user(email=email, full_name=name, role=role)

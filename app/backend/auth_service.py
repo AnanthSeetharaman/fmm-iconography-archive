@@ -108,7 +108,7 @@ def upsert_user(email: str, full_name: str, avatar_url: str = "", google_sub: st
     ensure_users_table(conn)
     existing = conn.execute("SELECT id, email, full_name, avatar_url, role FROM users WHERE LOWER(email) = LOWER(?);", (email,)).fetchone()
     
-    SUPER_ADMIN_EMAILS = {"ananth.seetharaman@gmail.com"}
+    SUPER_ADMIN_EMAILS = {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
     is_super_admin = email.lower() in SUPER_ADMIN_EMAILS
 
     if existing:

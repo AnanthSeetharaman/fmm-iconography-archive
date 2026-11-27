@@ -836,9 +836,9 @@ def seed_param_config(conn):
         ("security", "csp_enabled", "true", "boolean", "Enable Content Security Policy headers", False),
 
         # Google Cloud
-        ("gcp", "google_client_id", "740115620155-q7r0g6cak77kul4u3te9visjlsiqiluj.apps.googleusercontent.com", "string", "Google OAuth 2.0 Web Client ID", False),
+        ("gcp", "google_client_id", "893504416277-m9fr2cmanrj6qh56v3latu38meedmoq4.apps.googleusercontent.com", "string", "Google OAuth 2.0 Web Client ID", False),
         ("gcp", "google_client_secret", os.environ.get("GOOGLE_CLIENT_SECRET", ""), "string", "Google OAuth 2.0 Web Client Secret", True),
-        ("gcp", "cloud_run_region", "asia-south1", "string", "GCP Cloud Run deployment region", False),
+        ("gcp", "cloud_run_region", "us-central1", "string", "GCP Cloud Run deployment region", False),
         ("gcp", "analytics_tracking_id", "", "string", "Google Analytics 4 Measurement ID", True),
 
         # Cloud Storage (GCS)

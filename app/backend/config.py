@@ -30,7 +30,7 @@ HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", 8000))
 
 # Google OAuth 2.0 Configuration
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "740115620155-q7r0g6cak77kul4u3te9visjlsiqiluj.apps.googleusercontent.com")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "893504416277-m9fr2cmanrj6qh56v3latu38meedmoq4.apps.googleusercontent.com")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 
 # Session signing key. MUST be set in production (same value on every instance).
