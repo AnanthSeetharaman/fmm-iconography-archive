@@ -4810,6 +4810,13 @@ function renderHomepageRecentAdditions(slides) {
   }).join("");
 }
 
+window.scrollMobileStudiesCarousel = function(dir) {
+  const track = document.getElementById("mobileStudiesCarouselTrack");
+  if (!track) return;
+  const scrollAmount = Math.max(220, Math.round(track.clientWidth * 0.72));
+  track.scrollBy({ left: dir * scrollAmount, behavior: "smooth" });
+};
+
 function renderMobileHomeStudiesCarousel(items) {
   const track = document.getElementById("mobileStudiesCarouselTrack");
   const dotsWrap = document.getElementById("mobileStudiesCarouselDots");
@@ -4822,14 +4829,16 @@ function renderMobileHomeStudiesCarousel(items) {
     const coverSrc = formatThumbUrl(c.cover_image_url, 480);
     const title = sanitizeHTML(c.name || c.title || "Study");
     const plates = Number(c.total_plates || c.total_slides || 0);
+    const desc = sanitizeHTML(c.scope || c.summary || c.subtitle || "");
     return `
-      <article class="mobile-study-slide-card" onclick="openStudyFromNav(${c.id})">
-        <div class="mobile-study-slide-img">
+      <article class="home-recent-card" onclick="openStudyFromNav(${c.id})">
+        <div class="home-recent-thumb">
           <img src="${coverSrc}" alt="${title}" decoding="async" />
         </div>
-        <div class="mobile-study-slide-body">
-          <h3 class="mobile-study-slide-title">${title}</h3>
-          <div class="mobile-study-slide-meta">${plates} Plates</div>
+        <div class="home-recent-body">
+          <div class="home-recent-kicker">${plates} Archival Plates</div>
+          <h3 class="home-recent-title">${title}</h3>
+          <p class="home-recent-sub">${desc}</p>
         </div>
       </article>
     `;
@@ -4846,9 +4855,8 @@ function renderMobileHomeStudiesCarousel(items) {
   if (!track.dataset.dotBound) {
     track.dataset.dotBound = "1";
     track.addEventListener("scroll", () => {
-      const cards = track.querySelectorAll(".mobile-study-slide-card");
+      const cards = track.querySelectorAll(".home-recent-card");
       if (!cards.length) return;
-      const cardStep = cards[0].offsetWidth + 10;
       const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
       const ratio = track.scrollLeft / maxScroll;
       const activeIdx = Math.min(cards.length - 1, Math.max(0, Math.round(ratio * (cards.length - 1))));
@@ -4861,7 +4869,7 @@ function renderMobileHomeStudiesCarousel(items) {
 window.scrollMobileStudiesToIndex = function(idx) {
   const track = document.getElementById("mobileStudiesCarouselTrack");
   if (!track) return;
-  const cards = track.querySelectorAll(".mobile-study-slide-card");
+  const cards = track.querySelectorAll(".home-recent-card");
   if (!cards[idx]) return;
   track.scrollTo({ left: cards[idx].offsetLeft - 2, behavior: "smooth" });
 };

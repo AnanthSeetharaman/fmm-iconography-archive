@@ -335,18 +335,25 @@
       <!-- Dynamic Study Results Container -->
       <div id="scholarResultsContainer"></div>
 
-      <!-- Mobile-Only Browse Iconographic Studies Carousel (Replaces "From the Archives" on <= 768px) -->
-      <div class="mobile-home-studies-section" id="mobileStudiesCarouselSection">
-        <div class="mobile-home-studies-head">
+      <!-- Mobile-Only Browse Iconographic Studies Carousel (Matches Recently Added Design) -->
+      <div class="home-section-block home-recent-prominent mobile-home-studies-section" id="mobileStudiesCarouselSection">
+        <div class="home-section-head split">
           <div>
             <div class="eyebrow">Thematic Studies</div>
             <h2 class="home-section-title">Browse Iconographic Studies</h2>
+            <p class="home-section-desc">
+              Explore structured studies across traditional Indian iconography, iconometry and śilpa-śāstra traditions.
+            </p>
           </div>
-          <button type="button" class="mobile-studies-viewall" onclick="switchTab('collections')">
-            All Studies &rarr;
-          </button>
+          <div class="home-recent-nav-controls">
+            <button type="button" class="home-recent-arrow-btn" onclick="scrollMobileStudiesCarousel(-1)" aria-label="Scroll left" title="Previous">&lsaquo;</button>
+            <button type="button" class="home-recent-arrow-btn" onclick="scrollMobileStudiesCarousel(1)" aria-label="Scroll right" title="Next">&rsaquo;</button>
+            <button type="button" class="btn-secondary home-section-link-btn" onclick="switchTab('collections')">
+              All Studies &rarr;
+            </button>
+          </div>
         </div>
-        <div class="mobile-studies-carousel-track" id="mobileStudiesCarouselTrack">
+        <div class="home-recent-carousel-track" id="mobileStudiesCarouselTrack">
           <!-- Populated dynamically from /api/collections -->
         </div>
         <div class="mobile-studies-dots" id="mobileStudiesCarouselDots" role="tablist" aria-label="Iconographic Studies carousel pagination"></div>
@@ -2482,7 +2489,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=92"></script>
+  <script src="app.js?v=93"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
