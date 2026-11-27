@@ -388,6 +388,7 @@ const state = {
 
 document.addEventListener("DOMContentLoaded", () => {
   initNavigation();
+  if (typeof initCountrySelectors === "function") initCountrySelectors();
   initDRMProtection();
   initAuth();
   applyRouteGuards();
@@ -7443,34 +7444,136 @@ function updateErDiagramCounts(telemetry) {
 // ============================================================================
 
 let _pendingCheckoutTier = "scholar";
+let _checkoutInFlight = false;
+const _GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-window.openMembershipCheckoutConfirm = function (tier = "scholar") {
-  _pendingCheckoutTier = String(tier || "scholar").toLowerCase();
-  const isStudent = _pendingCheckoutTier === "student";
-  const billingCycle = window._selectedBillingCycle || "monthly";
-  const isAnnual = billingCycle === "annual";
+function _fmtInrFromPaise(paise) {
+  return "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
-  const planName = isStudent ? "Student Access" : "Scholar Access";
-  const durationText = isAnnual ? "Annual (365 days)" : "Monthly (30 days)";
+function _calcClientGstPaise(tier, billingCycle, stateName, countryIso) {
+  const isStudent = String(tier || "scholar").toLowerCase() === "student";
+  const isAnnual = String(billingCycle || "monthly").toLowerCase() === "annual";
+  const iso = String(countryIso || "IN").trim().toUpperCase();
+  const isIndia = iso === "IN" || iso === "INDIA";
 
-  let amountDisplay = "";
-  if (isStudent) {
-    const domPrice = document.getElementById("cfgStudentPrice")?.textContent?.trim();
-    amountDisplay = "₹" + (domPrice || (isAnnual ? "1,499" : "149"));
+  let basePaise;
+  if (isIndia) {
+    basePaise = isStudent ? (isAnnual ? 149900 : 14900) : (isAnnual ? 399900 : 39900);
   } else {
-    const domPrice = document.getElementById("cfgScholarPrice")?.textContent?.trim();
-    amountDisplay = "₹" + (domPrice || (isAnnual ? "3,999" : "399"));
+    basePaise = isStudent ? (isAnnual ? 550000 : 50000) : (isAnnual ? 1100000 : 100000);
   }
+
+  let gstPaise = 0;
+  let cgstPaise = 0;
+  let sgstPaise = 0;
+  let igstPaise = 0;
+  let isIntra = false;
+
+  if (isIndia) {
+    gstPaise = Math.round(basePaise * 18 / 100);
+    const normState = (stateName || "").trim().toLowerCase();
+    isIntra = normState === "tamil nadu" || normState === "tamilnadu" || normState === "tn";
+    cgstPaise = isIntra ? Math.floor(gstPaise / 2) : 0;
+    sgstPaise = isIntra ? (gstPaise - cgstPaise) : 0;
+    igstPaise = isIntra ? 0 : gstPaise;
+  }
+
+  const totalPaise = basePaise + gstPaise;
+  return { basePaise, gstPaise, totalPaise, cgstPaise, sgstPaise, igstPaise, isIntra, isIndia, isStudent, isAnnual, countryIso: iso };
+}
+
+window.handleCheckoutCountryChange = function () {
+  const iso = (document.getElementById("chkBillingCountry")?.value || "IN").toUpperCase();
+  const isIndia = iso === "IN";
+  const inWrap = document.getElementById("chkStateIndiaWrap");
+  const intlWrap = document.getElementById("chkStateIntlWrap");
+  const gstinWrap = document.getElementById("chkGstinWrap");
+  if (inWrap) inWrap.style.display = isIndia ? "block" : "none";
+  if (intlWrap) intlWrap.style.display = isIndia ? "none" : "block";
+  if (gstinWrap) gstinWrap.style.display = isIndia ? "block" : "none";
+  refreshCheckoutTaxSummary();
+};
+
+window.refreshCheckoutTaxSummary = function () {
+  const billingCycle = window._selectedBillingCycle || "monthly";
+  const countryIso = (document.getElementById("chkBillingCountry")?.value || window._selectedPricingCountry || "IN").toUpperCase();
+  const isIndia = countryIso === "IN";
+  const stateVal = isIndia
+    ? (document.getElementById("chkBillingState")?.value || "Tamil Nadu")
+    : (document.getElementById("chkBillingStateIntl")?.value || "");
+  const calc = _calcClientGstPaise(_pendingCheckoutTier, billingCycle, stateVal, countryIso);
 
   const setTxt = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  setTxt("chkPlanName", planName);
-  setTxt("chkDuration", durationText);
-  setTxt("chkTotalAmount", amountDisplay);
-  setTxt("chkCurrencyTaxes", "INR · Inclusive of applicable taxes (or as shown on invoice)");
-  setTxt("chkRenewalMode", "Fixed-term — expires without automatic renewal");
+  const regionLabel = calc.isIndia ? "India" : "International";
+  setTxt("chkPlanName", `${calc.isStudent ? "Student" : "Scholar"} · ${calc.isAnnual ? "Annual" : "Monthly"} · ${regionLabel}`);
+  setTxt("chkBaseFee", _fmtInrFromPaise(calc.basePaise));
+  setTxt("chkGstLabel", calc.isIndia ? "GST (18%)" : "Indian GST*");
+  setTxt("chkGstAmount", calc.isIndia ? _fmtInrFromPaise(calc.gstPaise) : "₹0.00*");
+  setTxt("chkTotalLabel", calc.isIndia ? "Total payable" : "Total payable (provisional)");
+  setTxt("chkTotalAmount", _fmtInrFromPaise(calc.totalPaise));
+  setTxt(
+    "chkRenewalMode",
+    calc.isAnnual
+      ? "One year from activation. Manual renewal; no automatic debit."
+      : "One month from activation. Manual renewal; no automatic debit."
+  );
+
+  const line1 = document.getElementById("chkTaxSplitLine1");
+  const line2 = document.getElementById("chkTaxSplitLine2");
+  const exportNotice = document.getElementById("chkExportNotice");
+
+  if (!calc.isIndia) {
+    if (line1) line1.style.display = "none";
+    if (line2) line2.style.display = "none";
+    if (exportNotice) {
+      exportNotice.style.display = "block";
+      exportNotice.textContent = "*Zero Indian GST applies only to qualifying zero-rated exports under LUT. Final tax treatment is confirmed server-side from your billing details.";
+    }
+  } else {
+    if (exportNotice) exportNotice.style.display = "none";
+    if (calc.isIntra) {
+      if (line1) {
+        line1.style.display = "flex";
+        line1.querySelector("span:first-child").textContent = "CGST (9%)";
+        line1.querySelector("span:last-child").textContent = _fmtInrFromPaise(calc.cgstPaise);
+      }
+      if (line2) {
+        line2.style.display = "flex";
+        line2.querySelector("span:first-child").textContent = "SGST (9%)";
+        line2.querySelector("span:last-child").textContent = _fmtInrFromPaise(calc.sgstPaise);
+      }
+    } else {
+      if (line1) {
+        line1.style.display = "flex";
+        line1.querySelector("span:first-child").textContent = "IGST (18%)";
+        line1.querySelector("span:last-child").textContent = _fmtInrFromPaise(calc.igstPaise);
+      }
+      if (line2) line2.style.display = "none";
+    }
+  }
+};
+
+window.openMembershipCheckoutConfirm = function (tier = "scholar") {
+  _pendingCheckoutTier = String(tier || "scholar").toLowerCase();
+  _checkoutInFlight = false;
+
+  const nameEl = document.getElementById("chkBillingName");
+  const emailEl = document.getElementById("chkBillingEmail");
+  const countryEl = document.getElementById("chkBillingCountry");
+  if (nameEl && !nameEl.value && state.currentUser?.full_name) {
+    nameEl.value = state.currentUser.full_name;
+  }
+  if (emailEl) {
+    emailEl.value = state.currentUser?.email || "";
+  }
+  if (countryEl) {
+    const defaultIso = window._selectedPricingCountry || state.currentUser?.country_of_residence || "IN";
+    countryEl.value = defaultIso;
+  }
 
   const cb = document.getElementById("chkPoliciesAccept");
   if (cb) cb.checked = false;
@@ -7480,7 +7583,19 @@ window.openMembershipCheckoutConfirm = function (tier = "scholar") {
     errEl.style.display = "none";
     errEl.textContent = "";
   }
+  const statusEl = document.getElementById("chkStatusBanner");
+  if (statusEl) {
+    statusEl.style.display = "none";
+    statusEl.textContent = "";
+    statusEl.className = "checkout-status-banner";
+  }
+  const payBtn = document.getElementById("chkProceedPayBtn");
+  if (payBtn) {
+    payBtn.disabled = false;
+    payBtn.textContent = "Proceed to Secure Payment";
+  }
 
+  handleCheckoutCountryChange();
   openModal("membershipCheckoutConfirmModal");
 };
 
@@ -7493,18 +7608,60 @@ window.handleCheckoutPolicyCheckboxChange = function () {
   }
 };
 
+function _setCheckoutStatus(kind, msg) {
+  const el = document.getElementById("chkStatusBanner");
+  if (!el) return;
+  el.className = `checkout-status-banner checkout-status-${kind}`;
+  el.textContent = msg;
+  el.style.display = "block";
+}
+
 window.confirmAndProceedRazorpay = function () {
-  const cb = document.getElementById("chkPoliciesAccept");
+  if (_checkoutInFlight) return;
   const errEl = document.getElementById("chkFormError");
-  if (!cb || !cb.checked) {
+  const showErr = (m) => {
     if (errEl) {
-      errEl.textContent = "Please agree to the Membership & Refund Policy and the Copyright & Usage Policy before proceeding to payment.";
+      errEl.textContent = m;
       errEl.style.display = "block";
     }
-    return;
+  };
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
   }
-  closeModal("membershipCheckoutConfirmModal");
-  initiateRazorpayPayment(_pendingCheckoutTier, { confirmedPolicy: true });
+
+  const billingName = (document.getElementById("chkBillingName")?.value || "").trim();
+  const billingCountry = (document.getElementById("chkBillingCountry")?.value || "IN").trim().toUpperCase();
+  const isIndia = billingCountry === "IN";
+  const billingState = isIndia
+    ? (document.getElementById("chkBillingState")?.value || "").trim()
+    : (document.getElementById("chkBillingStateIntl")?.value || "").trim();
+  const billingAddress = (document.getElementById("chkBillingAddress")?.value || "").trim();
+  const billingPostal = (document.getElementById("chkBillingPostal")?.value || "").trim();
+  const customerGstin = isIndia ? (document.getElementById("chkCustomerGstin")?.value || "").trim().toUpperCase() : "";
+  const cb = document.getElementById("chkPoliciesAccept");
+
+  if (!billingName) return showErr("Please enter your full name for the invoice.");
+  if (!billingCountry || !billingState) return showErr("Please provide your billing country and state/province.");
+  if (!billingAddress || !billingPostal) return showErr("Please enter your billing address and postal code.");
+  if (isIndia && customerGstin && !_GSTIN_REGEX.test(customerGstin)) {
+    return showErr("Invalid GSTIN format. Enter a valid 15-character GSTIN (e.g. 33ADGPV3799Q1ZG) or leave it blank.");
+  }
+  if (!cb || !cb.checked) {
+    return showErr("Please agree to the Terms of Service, Membership & Refund Policy, and Copyright & Usage Policy before proceeding to payment.");
+  }
+
+  initiateRazorpayPayment(_pendingCheckoutTier, {
+    confirmedPolicy: true,
+    billingDetails: {
+      billing_name: billingName,
+      billing_country: billingCountry,
+      billing_state: billingState,
+      billing_address: billingAddress,
+      billing_postal_code: billingPostal,
+      customer_gstin: customerGstin || null,
+    },
+  });
 };
 
 async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
@@ -7520,21 +7677,41 @@ async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
     return;
   }
 
+  if (_checkoutInFlight) return;
+  _checkoutInFlight = true;
+
   const isStudent = String(tier).toLowerCase() === "student";
   const tierLabel = isStudent ? "Student" : "Scholar";
+  const billingCycle = window._selectedBillingCycle || "monthly";
+  const cycleLabel = billingCycle === "annual" ? "Annual" : "Monthly";
+  const bd = opts.billingDetails || {};
+
+  const payBtn = document.getElementById("chkProceedPayBtn");
+  if (payBtn) {
+    payBtn.disabled = true;
+    payBtn.textContent = "Creating Secure Order...";
+  }
+  _setCheckoutStatus("pending", "Preparing your GST-inclusive order with Razorpay...");
 
   const btn = document.getElementById("gateModalPayBtn");
   if (btn) btn.innerHTML = `<span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Processing...`;
 
-  const billingCycle = window._selectedBillingCycle || "monthly";
-  const cycleLabel = billingCycle === "annual" ? "Annual" : "Monthly";
-
   try {
-    // 1. Create Order on Backend (tier + billing_cycle + explicit policy acceptance)
+    // 1. Create Order on Backend (exact server-side GST paise + billing snapshot + policy acceptance)
     const response = await fetch(`${API_BASE}/api/payment/create-order`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tier, billing_cycle: billingCycle, policies_accepted: true })
+      body: JSON.stringify({
+        tier,
+        billing_cycle: billingCycle,
+        policies_accepted: true,
+        billing_name: bd.billing_name,
+        billing_country: bd.billing_country,
+        billing_state: bd.billing_state,
+        billing_address: bd.billing_address,
+        billing_postal_code: bd.billing_postal_code,
+        customer_gstin: bd.customer_gstin,
+      })
     });
 
     if (!response.ok) {
@@ -7543,6 +7720,7 @@ async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
     }
 
     const orderData = await response.json();
+    _setCheckoutStatus("pending", "Awaiting payment completion in Razorpay checkout...");
 
     // 2. Initialize Razorpay Checkout
     const options = {
@@ -7550,11 +7728,22 @@ async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
       amount: orderData.amount,
       currency: orderData.currency,
       name: "Five Metal Masonry",
-      description: `${tierLabel} ${cycleLabel} Membership`,
+      description: `${tierLabel} ${cycleLabel} Membership (incl. 18% GST)`,
       image: "assets/icons/5mm_website_logo.avif",
       order_id: orderData.order_id,
-      handler: async function (response) {
-        // 3. Verify Payment Signature on Backend
+      modal: {
+        ondismiss: function () {
+          _checkoutInFlight = false;
+          if (payBtn) {
+            payBtn.disabled = false;
+            payBtn.textContent = "Proceed to Secure Payment";
+          }
+          _setCheckoutStatus("failed", "Payment window was closed before completion. No charge was confirmed. You may retry when ready.");
+        }
+      },
+      handler: async function (rzpResponse) {
+        // 3. Verify Payment Signature & Order Binding on Backend
+        _setCheckoutStatus("pending", "Confirming payment & generating your GST tax invoice...");
         try {
           const verifyRes = await fetch(`${API_BASE}/api/payment/verify`, {
             method: "POST",
@@ -7562,31 +7751,49 @@ async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
               "Content-Type": "application/json"
             },
             body: JSON.stringify({
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_signature: response.razorpay_signature,
+              razorpay_payment_id: rzpResponse.razorpay_payment_id,
+              razorpay_order_id: rzpResponse.razorpay_order_id,
+              razorpay_signature: rzpResponse.razorpay_signature,
               tier: tier,
               billing_cycle: billingCycle
             })
           });
 
+          const verifyData = await verifyRes.json().catch(() => ({}));
           if (!verifyRes.ok) {
-            throw new Error("Payment verification failed");
+            throw new Error(verifyData.detail || "Payment verification failed");
           }
 
-          alert(`Payment Successful! Welcome to ${tierLabel} membership.`);
-          closeModal("subscriptionGateModal");
-          // Refresh user session state
+          _setCheckoutStatus(
+            "confirmed",
+            verifyData.message || `Payment confirmed! Welcome to ${tierLabel} membership.`
+          );
+          if (payBtn) {
+            payBtn.disabled = true;
+            payBtn.textContent = "Payment Confirmed";
+          }
           await checkSession();
-          window.location.reload();
+          setTimeout(() => {
+            closeModal("membershipCheckoutConfirmModal");
+            closeModal("subscriptionGateModal");
+            window.location.reload();
+          }, 1800);
 
         } catch (verifyErr) {
           console.error("Verification error:", verifyErr);
-          alert("Payment was successful but verification failed. Please contact support.");
+          _checkoutInFlight = false;
+          if (payBtn) {
+            payBtn.disabled = false;
+            payBtn.textContent = "Retry Payment";
+          }
+          _setCheckoutStatus(
+            "failed",
+            "Payment was received by the gateway, but verification could not complete. Please do not pay again — email archives@fivemetalmasonry.com with your payment reference."
+          );
         }
       },
       prefill: {
-        name: state.currentUser.full_name || "Scholar",
+        name: bd.billing_name || state.currentUser.full_name || "Scholar",
         email: state.currentUser.email || ""
       },
       theme: {
@@ -7595,15 +7802,28 @@ async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
     };
 
     const rzp = new window.Razorpay(options);
-    rzp.on('payment.failed', function (response) {
-      console.error("Payment Failed", response.error);
-      alert("Payment Failed: " + response.error.description);
+    rzp.on('payment.failed', function (rzpFail) {
+      console.error("Payment Failed", rzpFail.error);
+      _checkoutInFlight = false;
+      if (payBtn) {
+        payBtn.disabled = false;
+        payBtn.textContent = "Retry Secure Payment";
+      }
+      _setCheckoutStatus(
+        "failed",
+        `Payment failed: ${rzpFail.error?.description || "Transaction declined"}. Please retry or contact archives@fivemetalmasonry.com if your account was debited.`
+      );
     });
     rzp.open();
 
   } catch (error) {
     console.error("Payment initiation error:", error);
-    alert("Could not start payment process: " + error.message);
+    _checkoutInFlight = false;
+    if (payBtn) {
+      payBtn.disabled = false;
+      payBtn.textContent = "Proceed to Secure Payment";
+    }
+    _setCheckoutStatus("failed", error.message || "Could not start payment process. Please try again.");
   } finally {
     if (btn) btn.innerHTML = `<span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Upgrade to ${tierLabel}`;
   }
@@ -8973,6 +9193,7 @@ window.handleArchiveRegisterSubmit = async function (event) {
   const lastName = (document.getElementById("regLastName")?.value || "").trim();
   const email = (document.getElementById("regEmail")?.value || "").trim();
   const contactNumber = (document.getElementById("regContactNumber")?.value || "").trim();
+  const countryOfResidence = (document.getElementById("regCountryOfResidence")?.value || "IN").trim().toUpperCase();
   const termsPrivacyAccepted = Boolean(document.getElementById("regTermsPrivacyAccept")?.checked);
   const marketingUpdatesOptIn = Boolean(document.getElementById("regMarketingOptIn")?.checked);
   const whatsappOptIn = Boolean(document.getElementById("regWhatsappOptIn")?.checked);
@@ -8982,6 +9203,9 @@ window.handleArchiveRegisterSubmit = async function (event) {
   const digits = contactNumber.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) {
     return showErr("Please enter a valid Contact Number (7 to 15 digits, including country code if outside India).");
+  }
+  if (!countryOfResidence || countryOfResidence.length !== 2) {
+    return showErr("Please select your Country of Residence.");
   }
   if (!termsPrivacyAccepted) {
     return showErr("You must agree to the Terms of Service and acknowledge the Privacy Policy to register.");
@@ -8993,6 +9217,7 @@ window.handleArchiveRegisterSubmit = async function (event) {
   fd.append("last_name", lastName);
   fd.append("email", email);
   fd.append("contact_number", contactNumber);
+  fd.append("country_of_residence", countryOfResidence);
   fd.append("terms_privacy_accepted", "true");
   fd.append("marketing_updates_opt_in", marketingUpdatesOptIn ? "true" : "false");
   fd.append("whatsapp_opt_in", whatsappOptIn ? "true" : "false");
@@ -9209,31 +9434,78 @@ window.setBillingCycle = function (cycle) {
   const scholarAlt = document.getElementById("cfgScholarAltPrice");
   const scholarBtn = document.getElementById("memberTabPayBtn");
 
-  if (isAnnual) {
-    if (studentPrice) studentPrice.textContent = "1,499";
-    if (studentPeriod) studentPeriod.textContent = "/year";
-    if (studentAlt) studentAlt.textContent = "~₹125/mo · 2 months free (vs ₹149/mo)";
-    if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-      studentBtn.textContent = studentBtn.textContent.replace(/₹[\d,]+\/(mo|yr)/, "₹1,499/yr");
-    }
-    if (scholarPrice) scholarPrice.textContent = "3,999";
-    if (scholarPeriod) scholarPeriod.textContent = "/year";
-    if (scholarAlt) scholarAlt.textContent = "~₹333/mo · 2 months free (vs ₹399/mo)";
-    if (scholarBtn && !scholarBtn.disabled) {
-      scholarBtn.textContent = "Upgrade to Scholar (₹3,999/yr)";
+  const studentGst = document.getElementById("cfgStudentGstLine");
+  const scholarGst = document.getElementById("cfgScholarGstLine");
+  const savePill = document.getElementById("billingSavePill");
+  const isIndia = (window._selectedPricingCountry || "IN").toUpperCase() === "IN";
+
+  if (savePill) {
+    savePill.textContent = isIndia ? "Save ~16%" : "Save ~8%";
+  }
+
+  if (isIndia) {
+    if (isAnnual) {
+      if (studentPrice) studentPrice.textContent = "1,768.82";
+      if (studentPeriod) studentPeriod.textContent = "/year";
+      if (studentGst) studentGst.textContent = "Base ₹1,499.00 + GST (18%) ₹269.82";
+      if (studentAlt) studentAlt.textContent = "~₹147.40/mo incl. GST · Save ~16%";
+      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹1,768.82/yr");
+      }
+      if (scholarPrice) scholarPrice.textContent = "4,718.82";
+      if (scholarPeriod) scholarPeriod.textContent = "/year";
+      if (scholarGst) scholarGst.textContent = "Base ₹3,999.00 + GST (18%) ₹719.82";
+      if (scholarAlt) scholarAlt.textContent = "~₹393.24/mo incl. GST · Save ~16%";
+      if (scholarBtn && !scholarBtn.disabled) {
+        scholarBtn.textContent = "Upgrade to Scholar (₹4,718.82/yr)";
+      }
+    } else {
+      if (studentPrice) studentPrice.textContent = "175.82";
+      if (studentPeriod) studentPeriod.textContent = "/month";
+      if (studentGst) studentGst.textContent = "Base ₹149.00 + GST (18%) ₹26.82";
+      if (studentAlt) studentAlt.textContent = "or ₹1,768.82/year incl. 18% GST (Save ~16%)";
+      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹175.82/mo");
+      }
+      if (scholarPrice) scholarPrice.textContent = "470.82";
+      if (scholarPeriod) scholarPeriod.textContent = "/month";
+      if (scholarGst) scholarGst.textContent = "Base ₹399.00 + GST (18%) ₹71.82";
+      if (scholarAlt) scholarAlt.textContent = "or ₹4,718.82/year incl. 18% GST (Save ~16%)";
+      if (scholarBtn && !scholarBtn.disabled) {
+        scholarBtn.textContent = "Upgrade to Scholar (₹470.82/mo)";
+      }
     }
   } else {
-    if (studentPrice) studentPrice.textContent = "149";
-    if (studentPeriod) studentPeriod.textContent = "/month";
-    if (studentAlt) studentAlt.textContent = "or ₹1,499/year (2 months free)";
-    if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-      studentBtn.textContent = studentBtn.textContent.replace(/₹[\d,]+\/(mo|yr)/, "₹149/mo");
-    }
-    if (scholarPrice) scholarPrice.textContent = "399";
-    if (scholarPeriod) scholarPeriod.textContent = "/month";
-    if (scholarAlt) scholarAlt.textContent = "or ₹3,999/year (2 months free)";
-    if (scholarBtn && !scholarBtn.disabled) {
-      scholarBtn.textContent = "Upgrade to Scholar (₹399/mo)";
+    if (isAnnual) {
+      if (studentPrice) studentPrice.textContent = "5,500.00";
+      if (studentPeriod) studentPeriod.textContent = "/year";
+      if (studentGst) studentGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
+      if (studentAlt) studentAlt.textContent = "~₹458.33/mo · Save ~8% vs 12 monthly fees";
+      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹5,500.00/yr");
+      }
+      if (scholarPrice) scholarPrice.textContent = "11,000.00";
+      if (scholarPeriod) scholarPeriod.textContent = "/year";
+      if (scholarGst) scholarGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
+      if (scholarAlt) scholarAlt.textContent = "~₹916.67/mo · Save ~8% vs 12 monthly fees";
+      if (scholarBtn && !scholarBtn.disabled) {
+        scholarBtn.textContent = "Upgrade to Scholar (₹11,000.00/yr)";
+      }
+    } else {
+      if (studentPrice) studentPrice.textContent = "500.00";
+      if (studentPeriod) studentPeriod.textContent = "/month";
+      if (studentGst) studentGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
+      if (studentAlt) studentAlt.textContent = "or ₹5,500.00/year (Save ~8%)";
+      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹500.00/mo");
+      }
+      if (scholarPrice) scholarPrice.textContent = "1,000.00";
+      if (scholarPeriod) scholarPeriod.textContent = "/month";
+      if (scholarGst) scholarGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
+      if (scholarAlt) scholarAlt.textContent = "or ₹11,000.00/year (Save ~8%)";
+      if (scholarBtn && !scholarBtn.disabled) {
+        scholarBtn.textContent = "Upgrade to Scholar (₹1,000.00/mo)";
+      }
     }
   }
 };
@@ -9257,14 +9529,14 @@ const POLICIES_CONTENT = {
         id: "effective-date-and-operator",
         heading: "Effective date and operator",
         paragraphs: [
-          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives (the Archives) is operated by Five Metal Masonry, at 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. This policy explains how we handle personal information when you browse, register, subscribe or contact us.`
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives (the Archives) is operated by Five Metal Masonry, at 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. This policy explains how we handle personal information when you browse, register, subscribe or contact us.`
         ]
       },
       {
         id: "information-we-collect",
         heading: "Information we collect",
         paragraphs: [
-          "Depending on your use, we may collect your name, email address, account identifier, authentication details, membership plan and status, payment reference, billing details required for invoicing, communications, and technical information such as IP address, device/browser details and security logs. Optional preferences are collected only when provided. We do not require sensitive personal information for ordinary browsing."
+          "Depending on your use, we may collect your name, email address, country of residence, account identifier, authentication details, membership plan and status, payment reference, billing address and optional GSTIN required for invoicing, communications, and technical information such as IP address, server-side IP location checks, device/browser details and security logs. Optional preferences are collected only when provided. We do not require sensitive personal information for ordinary browsing."
         ]
       },
       {
@@ -9327,7 +9599,7 @@ const POLICIES_CONTENT = {
         id: "contact-and-updates",
         heading: "Contact and updates",
         paragraphs: [
-          "Contact archives@fivemetalmasonry.com for privacy requests. Grievance contact: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com. We will respond within applicable statutory periods. We may update this policy and notify users of material changes; the current version and effective date will be displayed here."
+          "Contact archives@fivemetalmasonry.com for privacy requests. Grievance contact: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, Email: archives@fivemetalmasonry.com. We will respond within applicable statutory periods. We may update this policy and notify users of material changes; the current version and effective date will be displayed here."
         ]
       }
     ]
@@ -9345,7 +9617,7 @@ const POLICIES_CONTENT = {
         id: "effective-date-and-agreement",
         heading: "Effective date and agreement",
         paragraphs: [
-          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. These terms govern use of Indian Iconography Archives, operated by Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. By registering or using the service you agree to applicable terms. Paid memberships are also governed by the Membership & Refund Policy, and use of content by the Copyright & Usage Policy.`
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. These terms govern use of Indian Iconography Archives, operated by Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. By registering or using the service you agree to applicable terms. Paid memberships are also governed by the Membership & Refund Policy, and use of content by the Copyright & Usage Policy.`
         ]
       },
       {
@@ -9408,7 +9680,7 @@ const POLICIES_CONTENT = {
         id: "governing-law-and-grievances",
         heading: "Governing law and grievances",
         paragraphs: [
-          "These terms are governed by the laws of India, subject to mandatory rights and competent consumer or other forums available under applicable law. Please contact archives@fivemetalmasonry.com for support or grievances. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com."
+          "These terms are governed by the laws of India, subject to mandatory rights and competent consumer or other forums available under applicable law. Please contact archives@fivemetalmasonry.com for support or grievances. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, Email: archives@fivemetalmasonry.com."
         ]
       },
       {
@@ -9494,7 +9766,7 @@ const POLICIES_CONTENT = {
         id: "plans-and-pricing",
         heading: "Plans and pricing",
         paragraphs: [
-          "Available membership plans, including Student and Scholar where offered, their duration, access privileges, download limits and eligibility requirements are displayed on the Membership page. The checkout will show the applicable currency, taxes and total payable before confirmation. No unapproved price or eligibility conditions are implied by this policy."
+          "Available membership plans, including Student and Scholar where offered, their duration, regional pricing (India domestic with 18% GST and International in INR), access privileges, download limits and eligibility requirements are displayed on the Membership page. The checkout will show the applicable currency, taxes (CGST/SGST, IGST, or qualifying zero-rated export under LUT) and total payable before confirmation. Plans currently operate on manual renewal with no automatic debit."
         ]
       },
       {
@@ -9550,7 +9822,7 @@ const POLICIES_CONTENT = {
         id: "contact-and-grievances",
         heading: "Contact and grievances",
         paragraphs: [
-          "Membership support: archives@fivemetalmasonry.com. Operator: Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com. Users retain access to applicable consumer grievance and dispute-resolution mechanisms."
+          "Membership support: archives@fivemetalmasonry.com. Operator: Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, Email: archives@fivemetalmasonry.com. Users retain access to applicable consumer grievance and dispute-resolution mechanisms."
         ]
       },
       {
@@ -9558,6 +9830,89 @@ const POLICIES_CONTENT = {
         heading: "Policy updates",
         paragraphs: [
           "The current effective date and version will be displayed on this page. Material changes will be communicated as appropriate and will not remove rights already accrued."
+        ]
+      }
+    ]
+  },
+
+  "digital-delivery": {
+    slug: "digital-delivery",
+    eyebrow: "05 / DIGITAL DELIVERY & ACCESS POLICY",
+    title: "Digital Delivery & Access Policy",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "digital-access-scope",
+        heading: "Digital access to the Archives",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives provides digital access to iconographic studies, archival material and research resources.`
+        ]
+      },
+      {
+        id: "electronic-activation",
+        heading: "Electronic activation",
+        paragraphs: [
+          "Membership access is activated electronically through the registered user account once the applicable activation requirements have been fulfilled, for the stated membership period."
+        ]
+      },
+      {
+        id: "no-physical-shipping",
+        heading: "Digital-only delivery (no physical shipping)",
+        paragraphs: [
+          "All services and downloadable resources are delivered digitally. No physical products are shipped, and no shipping charges apply."
+        ]
+      },
+      {
+        id: "access-assistance",
+        heading: "Delays or technical issues",
+        paragraphs: [
+          "In the event of a delay or technical issue relating to membership activation or access, members may contact archives@fivemetalmasonry.com for assistance."
+        ]
+      }
+    ]
+  },
+
+  "contact-grievance": {
+    slug: "contact-grievance",
+    eyebrow: "06 / CONTACT US & GRIEVANCE REDRESSAL",
+    title: "Contact Us & Grievance Redressal",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "general-enquiries",
+        heading: "Enquiries & archival support",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. For enquiries about the Archives, assistance with your account, access to archival material, corrections or complaints, please contact archives@fivemetalmasonry.com.`
+        ]
+      },
+      {
+        id: "operator-and-grievance-officer",
+        heading: "Operator & Grievance Officer details",
+        paragraphs: [
+          "Operator: Five Metal Masonry",
+          "Principal business address: 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India",
+          "Customer support email: archives@fivemetalmasonry.com",
+          "Customer support telephone: +91 9940152725",
+          "Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, Email: archives@fivemetalmasonry.com",
+          "Registration disclosures: GSTIN 33ADGPV3799Q1ZG"
+        ]
+      },
+      {
+        id: "grievance-procedure",
+        heading: "Submitting a grievance",
+        paragraphs: [
+          "To submit a grievance, describe the issue and provide your registered email address and any relevant reference. Do not send passwords or sensitive credentials. We will acknowledge consumer grievances within 48 hours and aim to resolve them within one month, or sooner where applicable law requires. Users retain access to applicable statutory grievance and dispute-resolution mechanisms."
+        ]
+      },
+      {
+        id: "academic-and-research-disclaimer",
+        heading: "Academic and research disclaimer",
+        paragraphs: [
+          "The material presented in the Indian Iconography Archives is intended for educational, academic and research purposes. The Archives is an evolving body of research, documentation and interpretation. While every effort is made to ensure accuracy through textual references, field documentation and iconographic study, interpretations may vary across texts, regional traditions and scholarly perspectives. Content may be revised or updated as further information becomes available."
         ]
       }
     ]
@@ -9659,4 +10014,288 @@ window.openPolicyPage = function (policySlug, pushHistory = true) {
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// ============================================================================
+// SELF-SERVICE PRIVACY PREFERENCES & ACCOUNT DELETION CONTROLS
+// ============================================================================
+window.openPrivacyControlsModal = async function () {
+  const signedOutEl = document.getElementById("privacyControlsSignedOut");
+  const signedInEl = document.getElementById("privacyControlsSignedIn");
+  const feedbackEl = document.getElementById("privacyControlsFeedback");
+  const delStatusEl = document.getElementById("privacyDeletionStatus");
+
+  if (feedbackEl) {
+    feedbackEl.style.display = "none";
+    feedbackEl.textContent = "";
+  }
+  if (delStatusEl) {
+    delStatusEl.style.display = "none";
+    delStatusEl.textContent = "";
+  }
+
+  openModal("privacyControlsModal");
+
+  if (!state.currentUser || !state.currentUser.id) {
+    if (signedOutEl) signedOutEl.style.display = "block";
+    if (signedInEl) signedInEl.style.display = "none";
+    return;
+  }
+
+  if (signedOutEl) signedOutEl.style.display = "none";
+  if (signedInEl) signedInEl.style.display = "block";
+  const emailEl = document.getElementById("privacyUserEmail");
+  if (emailEl) emailEl.textContent = state.currentUser.email || "";
+
+  try {
+    const res = await fetch(`${API_BASE}/api/account/preferences`, { credentials: "same-origin" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const ctryEl = document.getElementById("prefCountryOfResidence");
+    const mktCb = document.getElementById("prefMarketingOptIn");
+    const waCb = document.getElementById("prefWhatsappOptIn");
+    if (ctryEl && data.country_of_residence) ctryEl.value = data.country_of_residence;
+    if (mktCb) mktCb.checked = Boolean(data.marketing_updates_opt_in);
+    if (waCb) waCb.checked = Boolean(data.whatsapp_opt_in);
+    if (data.deletion_request && delStatusEl) {
+      delStatusEl.textContent = `Active deletion request (${data.deletion_request.id}) — Status: ${data.deletion_request.status}`;
+      delStatusEl.style.display = "block";
+    }
+  } catch (err) {
+    console.warn("Could not load privacy preferences:", err);
+  }
+};
+
+window.savePrivacyPreferences = async function () {
+  const btn = document.getElementById("savePrivacyPrefsBtn");
+  const feedbackEl = document.getElementById("privacyControlsFeedback");
+  const ctry = (document.getElementById("prefCountryOfResidence")?.value || "IN").toUpperCase();
+  const mkt = Boolean(document.getElementById("prefMarketingOptIn")?.checked);
+  const wa = Boolean(document.getElementById("prefWhatsappOptIn")?.checked);
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/account/preferences`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        country_of_residence: ctry,
+        marketing_updates_opt_in: mkt,
+        whatsapp_opt_in: wa,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Could not save preferences.");
+    if (data.country_of_residence) {
+      if (state.currentUser) state.currentUser.country_of_residence = data.country_of_residence;
+      setMemberPricingCountry(data.country_of_residence);
+    }
+    if (feedbackEl) {
+      feedbackEl.style.color = "#86c89a";
+      feedbackEl.textContent = data.message || "Preferences updated.";
+      feedbackEl.style.display = "block";
+    }
+    if (typeof showToast === "function") showToast("Privacy preferences saved.");
+  } catch (err) {
+    if (feedbackEl) {
+      feedbackEl.style.color = "#e07a6f";
+      feedbackEl.textContent = err.message || "Error saving preferences.";
+      feedbackEl.style.display = "block";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Save Preferences";
+    }
+  }
+};
+
+window.submitAccountDeletionRequest = async function () {
+  if (!confirm("Are you sure you want to request deletion of your Archives account and personal data? This will be logged for processing within statutory timelines.")) {
+    return;
+  }
+  const btn = document.getElementById("requestAccountDeleteBtn");
+  const feedbackEl = document.getElementById("privacyControlsFeedback");
+  const delStatusEl = document.getElementById("privacyDeletionStatus");
+  const reason = (document.getElementById("privacyDeletionReason")?.value || "").trim();
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Submitting...";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/account/delete-request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Could not submit deletion request.");
+    if (delStatusEl) {
+      delStatusEl.textContent = `Deletion request logged (${data.request_id}) — Status: requested`;
+      delStatusEl.style.display = "block";
+    }
+    if (feedbackEl) {
+      feedbackEl.style.color = "#86c89a";
+      feedbackEl.textContent = data.message || "Account deletion request submitted.";
+      feedbackEl.style.display = "block";
+    }
+    if (typeof showToast === "function") showToast("Account deletion request submitted.");
+  } catch (err) {
+    if (feedbackEl) {
+      feedbackEl.style.color = "#e07a6f";
+      feedbackEl.textContent = err.message || "Error submitting request.";
+      feedbackEl.style.display = "block";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Request Account Deletion";
+    }
+  }
+};
+
+// WCAG 2.2 AA: Close topmost open modal on Escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const openModals = Array.from(document.querySelectorAll(".modal-backdrop.open, .modal-backdrop.show"));
+  if (openModals.length > 0) {
+    const topModal = openModals[openModals.length - 1];
+    if (topModal && topModal.id && typeof closeModal === "function") {
+      closeModal(topModal.id);
+    }
+  }
+});
+
+// ============================================================================
+// ISO 3166-1 ALPHA-2 COUNTRY SELECTORS & REGIONAL MEMBERSHIP PRICING
+// ============================================================================
+const SUPPORTED_COUNTRIES = [
+  { code: "IN", name: "India" },
+  { code: "AR", name: "Argentina" },
+  { code: "AU", name: "Australia" },
+  { code: "AT", name: "Austria" },
+  { code: "BH", name: "Bahrain" },
+  { code: "BD", name: "Bangladesh" },
+  { code: "BE", name: "Belgium" },
+  { code: "BT", name: "Bhutan" },
+  { code: "BR", name: "Brazil" },
+  { code: "CA", name: "Canada" },
+  { code: "CL", name: "Chile" },
+  { code: "CN", name: "China" },
+  { code: "DK", name: "Denmark" },
+  { code: "EG", name: "Egypt" },
+  { code: "FI", name: "Finland" },
+  { code: "FR", name: "France" },
+  { code: "DE", name: "Germany" },
+  { code: "GR", name: "Greece" },
+  { code: "HK", name: "Hong Kong" },
+  { code: "ID", name: "Indonesia" },
+  { code: "IE", name: "Ireland" },
+  { code: "IL", name: "Israel" },
+  { code: "IT", name: "Italy" },
+  { code: "JP", name: "Japan" },
+  { code: "KE", name: "Kenya" },
+  { code: "KW", name: "Kuwait" },
+  { code: "MY", name: "Malaysia" },
+  { code: "MV", name: "Maldives" },
+  { code: "MU", name: "Mauritius" },
+  { code: "MX", name: "Mexico" },
+  { code: "NP", name: "Nepal" },
+  { code: "NL", name: "Netherlands" },
+  { code: "NZ", name: "New Zealand" },
+  { code: "NO", name: "Norway" },
+  { code: "OM", name: "Oman" },
+  { code: "PH", name: "Philippines" },
+  { code: "PL", name: "Poland" },
+  { code: "PT", name: "Portugal" },
+  { code: "QA", name: "Qatar" },
+  { code: "SA", name: "Saudi Arabia" },
+  { code: "SG", name: "Singapore" },
+  { code: "ZA", name: "South Africa" },
+  { code: "KR", name: "South Korea" },
+  { code: "ES", name: "Spain" },
+  { code: "LK", name: "Sri Lanka" },
+  { code: "SE", name: "Sweden" },
+  { code: "CH", name: "Switzerland" },
+  { code: "TW", name: "Taiwan" },
+  { code: "TH", name: "Thailand" },
+  { code: "TR", name: "Turkey" },
+  { code: "AE", name: "United Arab Emirates" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "US", name: "United States" },
+  { code: "VN", name: "Vietnam" },
+];
+
+window._selectedPricingCountry = "IN";
+
+function _getCountryNameByCode(code) {
+  const up = String(code || "IN").toUpperCase();
+  const found = SUPPORTED_COUNTRIES.find((c) => c.code === up);
+  return found ? found.name : up;
+}
+
+window.populateCountrySelect = function (selectId, selectedCode = "IN", filterQuery = "") {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const q = String(filterQuery || "").trim().toLowerCase();
+  const filtered = q
+    ? SUPPORTED_COUNTRIES.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))
+    : SUPPORTED_COUNTRIES;
+  const prevVal = selectedCode || sel.value || "IN";
+  sel.innerHTML = filtered.map((c) =>
+    `<option value="${c.code}"${c.code === prevVal ? " selected" : ""}>${c.name}${c.code === "IN" ? " (default)" : ""} (${c.code})</option>`
+  ).join("");
+  if (filtered.length > 0 && !filtered.some((c) => c.code === prevVal)) {
+    sel.value = filtered[0].code;
+  }
+};
+
+window.filterCountrySelect = function (searchInputId, selectId) {
+  const q = document.getElementById(searchInputId)?.value || "";
+  const cur = document.getElementById(selectId)?.value || "IN";
+  populateCountrySelect(selectId, cur, q);
+};
+
+window.initCountrySelectors = function () {
+  const defaultIso = state.currentUser?.country_of_residence || window._selectedPricingCountry || "IN";
+  populateCountrySelect("regCountryOfResidence", "IN");
+  populateCountrySelect("memberCountrySelect", defaultIso);
+  populateCountrySelect("chkBillingCountry", defaultIso);
+  populateCountrySelect("prefCountryOfResidence", defaultIso);
+  setMemberPricingCountry(defaultIso);
+};
+
+window.toggleMemberRegionEditor = function () {
+  const ed = document.getElementById("memberRegionEditor");
+  if (!ed) return;
+  const isOpen = ed.style.display !== "none";
+  ed.style.display = isOpen ? "none" : "inline-flex";
+  if (!isOpen) {
+    const sel = document.getElementById("memberCountrySelect");
+    if (sel) sel.focus();
+  }
+};
+
+window.setMemberPricingCountry = function (isoCode) {
+  const iso = String(isoCode || "IN").trim().toUpperCase();
+  window._selectedPricingCountry = iso;
+  const labelEl = document.getElementById("memberRegionLabel");
+  if (labelEl) {
+    const name = _getCountryNameByCode(iso);
+    const tag = iso === "IN" ? `${name} (IN · Domestic)` : `${name} (${iso} · International)`;
+    labelEl.textContent = tag;
+  }
+  const sel = document.getElementById("memberCountrySelect");
+  if (sel && sel.value !== iso) sel.value = iso;
+  const ed = document.getElementById("memberRegionEditor");
+  if (ed) ed.style.display = "none";
+  if (typeof setBillingCycle === "function") {
+    setBillingCycle(window._selectedBillingCycle || "monthly");
+  }
 };

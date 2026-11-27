@@ -521,11 +521,12 @@ def _expired_magic_link_html() -> HTMLResponse:
 
 
 @app.post("/api/auth/magic-link/request")
-def api_request_magic_link(payload: MagicLinkRequest):
+def api_request_magic_link(payload: MagicLinkRequest, request: Request):
     """
     Generates a secure, passwordless magic link token persisted in the database
     so it survives Cloud Run scale-to-zero and multi-instance routing.
     """
+    _check_rate_limit(request, "auth_magic_link", max_requests=12, window_seconds=600)
     email = payload.email.strip().lower()
     if not email or "@" not in email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
@@ -698,10 +699,154 @@ def _ensure_registration_tables(conn) -> None:
         conn.execute("ALTER TABLE archive_registrations ADD COLUMN IF NOT EXISTS email_updates_opt_in BOOLEAN DEFAULT FALSE;")
     except Exception:
         pass
+    try:
+        conn.execute("ALTER TABLE archive_registrations ADD COLUMN IF NOT EXISTS country_of_residence VARCHAR DEFAULT 'IN';")
+    except Exception:
+        pass
+    try:
+        conn.execute("ALTER TABLE archive_registrations ADD COLUMN IF NOT EXISTS ip_country VARCHAR;")
+    except Exception:
+        pass
     _ensure_policy_acceptances_table(conn)
+    _ensure_user_profiles_table(conn)
+
+
+ISO_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def _normalize_country_iso(val: Optional[str], default: str = "IN") -> str:
+    raw = (val or "").strip()
+    if not raw:
+        return default
+    up = raw.upper()
+    if ISO_COUNTRY_RE.match(up):
+        return up
+    name_map = {
+        "INDIA": "IN",
+        "UNITED STATES": "US",
+        "USA": "US",
+        "UNITED KINGDOM": "GB",
+        "UK": "GB",
+        "SINGAPORE": "SG",
+        "AUSTRALIA": "AU",
+        "CANADA": "CA",
+        "GERMANY": "DE",
+        "FRANCE": "FR",
+        "UNITED ARAB EMIRATES": "AE",
+        "UAE": "AE",
+        "MALAYSIA": "MY",
+        "NEW ZEALAND": "NZ",
+        "JAPAN": "JP",
+        "NETHERLANDS": "NL",
+        "SWITZERLAND": "CH",
+        "IRELAND": "IE",
+        "SRI LANKA": "LK",
+        "NEPAL": "NP",
+    }
+    return name_map.get(up, default)
+
+
+def _derive_ip_country(request: Optional[Request]) -> Optional[str]:
+    """Derives trusted server-side IP country from cloud edge/proxy headers (never client params)."""
+    if not request:
+        return None
+    for hdr in ("x-appengine-country", "cf-ipcountry", "x-country-code"):
+        val = (request.headers.get(hdr) or "").strip().upper()
+        if ISO_COUNTRY_RE.match(val) and val not in {"XX", "T1", "ZZ"}:
+            return val
+    return None
+
+
+def _ensure_user_profiles_table(conn) -> None:
+    """Stores user-editable ISO 3166-1 alpha-2 country of residence (PostgreSQL & DuckDB safe)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS user_profiles (
+            user_id VARCHAR PRIMARY KEY,
+            country_of_residence VARCHAR NOT NULL DEFAULT 'IN',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+
+
+def _get_user_country_of_residence(conn, user_id: str) -> str:
+    _ensure_user_profiles_table(conn)
+    row = conn.execute(
+        "SELECT country_of_residence FROM user_profiles WHERE user_id = ? LIMIT 1;",
+        (user_id,),
+    ).fetchone()
+    if row and row[0]:
+        return _normalize_country_iso(row[0], default="IN")
+    return "IN"
+
+
+def _set_user_country_of_residence(conn, user_id: str, country_iso: str) -> str:
+    from datetime import datetime, timezone
+    iso = _normalize_country_iso(country_iso, default="IN")
+    _ensure_user_profiles_table(conn)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    existing = conn.execute(
+        "SELECT user_id FROM user_profiles WHERE user_id = ? LIMIT 1;",
+        (user_id,),
+    ).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE user_profiles SET country_of_residence = ?, updated_at = ? WHERE user_id = ?;",
+            (iso, now_utc, user_id),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO user_profiles (user_id, country_of_residence, updated_at) VALUES (?, ?, ?);",
+            (user_id, iso, now_utc),
+        )
+    return iso
 
 
 POLICY_VERSION_CURRENT = "1.0"
+
+# Lightweight in-memory sliding-window rate limiter (auth, search, downloads)
+from collections import deque as _rl_deque
+import threading as _rl_threading
+
+_RATE_LIMIT_LOCK = _rl_threading.Lock()
+_RATE_LIMIT_BUCKETS: Dict[str, Any] = {}
+
+
+def _check_rate_limit(request: Optional[Request], bucket: str, max_requests: int, window_seconds: int) -> None:
+    """Enforces per-IP sliding-window rate limit on sensitive endpoints."""
+    ip_addr, _ = _extract_client_meta(request)
+    key = f"{bucket}:{ip_addr or 'unknown'}"
+    now = time.time()
+    cutoff = now - window_seconds
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_BUCKETS.get(key)
+        if dq is None:
+            dq = _rl_deque()
+            _RATE_LIMIT_BUCKETS[key] = dq
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_requests:
+            retry_after = max(1, int(window_seconds - (now - dq[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please wait a moment and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        dq.append(now)
+
+
+def _ensure_account_deletion_table(conn) -> None:
+    """Creates account deletion & data erasure request tracking table (PostgreSQL & DuckDB safe)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS account_deletion_requests (
+            id VARCHAR PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            email VARCHAR NOT NULL,
+            reason TEXT,
+            status VARCHAR DEFAULT 'requested',
+            requested_at_utc TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            ip_address VARCHAR
+        );
+    """)
 
 
 def _ensure_policy_acceptances_table(conn) -> None:
@@ -808,6 +953,7 @@ async def api_archive_register(
     email_updates_opt_in: bool = Form(False),
     terms_privacy_accepted: bool = Form(False),
     marketing_updates_opt_in: bool = Form(False),
+    country_of_residence: str = Form("IN"),
     institution_name: Optional[str] = Form(None),
     id_valid_until: Optional[str] = Form(None),
     college_id_file: Optional[UploadFile] = File(None),
@@ -824,6 +970,8 @@ async def api_archive_register(
     import base64
     import hashlib
     from datetime import date
+
+    _check_rate_limit(request, "auth_register", max_requests=12, window_seconds=600)
 
     if not terms_privacy_accepted:
         raise HTTPException(
@@ -959,20 +1107,26 @@ async def api_archive_register(
 
         reg_status = "pending_student_verification" if atype == "student" else "active_trial"
         effective_updates_opt_in = bool(marketing_updates_opt_in or email_updates_opt_in)
+        clean_country = _normalize_country_iso(country_of_residence, default="")
+        if not clean_country:
+            raise HTTPException(status_code=400, detail="Please select your country of residence.")
+        ip_country = _derive_ip_country(request)
+        _set_user_country_of_residence(conn, user_id, clean_country)
         conn.execute(
             """
             INSERT INTO archive_registrations (
                 id, user_id, access_type, first_name, last_name, email, contact_number,
                 whatsapp_opt_in, email_updates_opt_in, institution_name, id_valid_until,
                 id_proof_file_id, id_proof_url, id_proof_filename, id_proof_mime,
-                id_proof_size_bytes, id_card_hash, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                id_proof_size_bytes, id_card_hash, status, country_of_residence, ip_country
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
                 reg_id, user_id, atype, fname, lname, clean_email, phone,
                 bool(whatsapp_opt_in), effective_updates_opt_in, clean_inst, clean_expiry,
                 file_id, proof_url, proof_filename, proof_mime,
                 len(proof_bytes) if proof_bytes else None, doc_hash, reg_status,
+                clean_country, ip_country,
             ),
         )
         # Immutable policy acceptance & consent audit records
@@ -1352,6 +1506,15 @@ def api_auth_me(request: Request):
         tier = sub_tier if sub_tier else "free"
         tier_name = "Visiting Scholar (Free)"
 
+    try:
+        pconn = get_db()
+        try:
+            user_country = _get_user_country_of_residence(pconn, user_id)
+        finally:
+            pconn.close()
+    except Exception:
+        user_country = "IN"
+
     return {
         "authenticated": True,
         "user": {
@@ -1364,7 +1527,8 @@ def api_auth_me(request: Request):
             "subscription_tier": tier,
             "subscription_status": sub_status,
             "verification_status": verification_status,
-            "tier_name": tier_name
+            "tier_name": tier_name,
+            "country_of_residence": user_country,
         }
     }
 
@@ -1376,8 +1540,202 @@ def api_auth_logout():
     return response
 
 # ----------------------------------------------------------------------------
-# PAYMENT & SUBSCRIPTION ENDPOINTS (Razorpay)
+# PAYMENT & SUBSCRIPTION ENDPOINTS (Domestic GST 18% + International Export)
 # ----------------------------------------------------------------------------
+from decimal import Decimal, ROUND_HALF_UP
+
+GST_SAC_CODE = "998439"
+GST_RATE_PERCENT = Decimal("18")
+SUPPLIER_GSTIN = "33ADGPV3799Q1ZG"
+SUPPLIER_STATE = "Tamil Nadu"
+GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+
+# Eight approved pricing configurations in exact integer INR paise (Pricing v1.0)
+APPROVED_PRICING_PAISE = {
+    ("IN", "student", "monthly"): 14900,
+    ("IN", "student", "annual"): 149900,
+    ("IN", "scholar_pro", "monthly"): 39900,
+    ("IN", "scholar_pro", "annual"): 399900,
+    ("INTL", "student", "monthly"): 50000,
+    ("INTL", "student", "annual"): 550000,
+    ("INTL", "scholar_pro", "monthly"): 100000,
+    ("INTL", "scholar_pro", "annual"): 1100000,
+}
+
+
+def _evaluate_country_tax_matrix(
+    tier_key: str,
+    cycle: str,
+    residence_iso: str,
+    billing_iso: str,
+    billing_state: str = "",
+    ip_country: Optional[str] = None,
+    override_base_paise: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Implements the consolidated Country & Tax Validation Decision Matrix:
+    - Billing address is the primary operational reference; IP is corroborating evidence.
+    - Maintains independent pricing_region ('IN' | 'INTL') and tax_treatment fields.
+    - Domestic (India) supplies: base + 18% GST (CGST 9% + SGST 9% in Tamil Nadu; IGST 18% elsewhere).
+    - International supplies: qualifying zero-rated export under LUT (0% Indian GST) only when
+      billing is outside India; flags discrepancies rather than silently waiving GST on Indian billing.
+    """
+    res_iso = _normalize_country_iso(residence_iso, default="IN")
+    bill_iso = _normalize_country_iso(billing_iso, default=res_iso)
+    ip_iso = _normalize_country_iso(ip_country, default="") if ip_country else None
+
+    validation_status = "verified"
+    review_reason = None
+    tax_provisional = False
+
+    if bill_iso == "IN":
+        # Billing in India -> always domestic pricing & 18% Indian GST (no zero-rating)
+        pricing_region = "IN"
+        if res_iso != "IN":
+            validation_status = "review_required"
+            review_reason = "Declared residence is overseas while billing address is in India — Indian GST assessed."
+    else:
+        # Billing is overseas
+        pricing_region = "INTL"
+        if res_iso == "IN":
+            validation_status = "review_required"
+            tax_provisional = True
+            review_reason = "Declared residence is India while billing address is overseas — please confirm residence and billing details."
+        elif ip_iso == "IN":
+            validation_status = "review_required"
+            tax_provisional = True
+            review_reason = "IP location indicates India while residence and billing are overseas — export eligibility is provisional pending confirmation."
+        elif ip_iso and ip_iso != bill_iso:
+            validation_status = "verified"
+            tax_provisional = False
+            review_reason = f"Overseas IP ({ip_iso}) differs from billing country ({bill_iso}); travel or VPN noted."
+        elif not ip_iso:
+            # Unavailable IP data — provisional export until billing evidence confirmed
+            tax_provisional = True
+
+    base_paise = (
+        int(override_base_paise)
+        if override_base_paise is not None
+        else APPROVED_PRICING_PAISE[(pricing_region, tier_key, cycle)]
+    )
+
+    if pricing_region == "IN":
+        gst_paise = int((Decimal(base_paise) * GST_RATE_PERCENT / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        total_paise = base_paise + gst_paise
+        norm_state = (billing_state or "").strip().lower()
+        is_intra_state = norm_state in {"tamil nadu", "tamilnadu", "tn"}
+        if is_intra_state:
+            cgst_paise = gst_paise // 2
+            sgst_paise = gst_paise - cgst_paise
+            igst_paise = 0
+            tax_type = "CGST+SGST"
+            tax_treatment = "DOMESTIC_CGST_SGST"
+        else:
+            cgst_paise = 0
+            sgst_paise = 0
+            igst_paise = gst_paise
+            tax_type = "IGST"
+            tax_treatment = "DOMESTIC_IGST"
+        gst_rate_pct = 18
+    else:
+        gst_paise = 0
+        cgst_paise = 0
+        sgst_paise = 0
+        igst_paise = 0
+        total_paise = base_paise
+        tax_type = "EXPORT_ZERO_RATED"
+        tax_treatment = "EXPORT_ZERO_RATED_LUT"
+        gst_rate_pct = 0
+
+    return {
+        "sac_code": GST_SAC_CODE,
+        "currency": "INR",
+        "pricing_region": pricing_region,
+        "residence_country": res_iso,
+        "billing_country": bill_iso,
+        "ip_country": ip_iso,
+        "gst_rate_percent": gst_rate_pct,
+        "tax_type": tax_type,
+        "tax_treatment": tax_treatment,
+        "validation_status": validation_status,
+        "tax_provisional": tax_provisional,
+        "review_reason": review_reason,
+        "base_paise": base_paise,
+        "gst_paise": gst_paise,
+        "cgst_paise": cgst_paise,
+        "sgst_paise": sgst_paise,
+        "igst_paise": igst_paise,
+        "total_paise": total_paise,
+        "base_inr": float(Decimal(base_paise) / Decimal("100")),
+        "gst_inr": float(Decimal(gst_paise) / Decimal("100")),
+        "cgst_inr": float(Decimal(cgst_paise) / Decimal("100")),
+        "sgst_inr": float(Decimal(sgst_paise) / Decimal("100")),
+        "igst_inr": float(Decimal(igst_paise) / Decimal("100")),
+        "total_inr": float(Decimal(total_paise) / Decimal("100")),
+    }
+
+
+def _compute_gst_breakdown(base_inr: float, billing_state: str = "", billing_country: str = "IN") -> Dict[str, Any]:
+    """Backward-compatible wrapper around _evaluate_country_tax_matrix for domestic/international breakdowns."""
+    bill_iso = _normalize_country_iso(billing_country, default="IN")
+    base_paise = int((Decimal(str(base_inr)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) * 100))
+    return _evaluate_country_tax_matrix(
+        tier_key="scholar_pro",
+        cycle="monthly",
+        residence_iso=bill_iso,
+        billing_iso=bill_iso,
+        billing_state=billing_state,
+        ip_country=None,
+        override_base_paise=base_paise,
+    )
+
+
+def _ensure_payment_orders_table(conn) -> None:
+    """Creates bound payment order & GST/Export invoice snapshot table (PostgreSQL & DuckDB safe)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS payment_orders_invoices (
+            order_id VARCHAR PRIMARY KEY,
+            invoice_number VARCHAR,
+            user_id VARCHAR NOT NULL,
+            email VARCHAR,
+            tier VARCHAR NOT NULL,
+            billing_cycle VARCHAR NOT NULL,
+            duration_days INTEGER NOT NULL,
+            sac_code VARCHAR NOT NULL,
+            currency VARCHAR NOT NULL,
+            tax_type VARCHAR NOT NULL,
+            base_paise BIGINT NOT NULL,
+            gst_paise BIGINT NOT NULL,
+            cgst_paise BIGINT NOT NULL,
+            sgst_paise BIGINT NOT NULL,
+            igst_paise BIGINT NOT NULL,
+            total_paise BIGINT NOT NULL,
+            billing_name VARCHAR,
+            billing_country VARCHAR,
+            billing_state VARCHAR,
+            billing_address TEXT,
+            billing_postal_code VARCHAR,
+            customer_gstin VARCHAR,
+            status VARCHAR DEFAULT 'created',
+            razorpay_payment_id VARCHAR,
+            policy_version VARCHAR,
+            created_at_utc TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            paid_at_utc TIMESTAMP
+        );
+    """)
+    for col_ddl in (
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS residence_country VARCHAR;",
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS ip_country VARCHAR;",
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS pricing_region VARCHAR;",
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS tax_treatment VARCHAR;",
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS validation_status VARCHAR;",
+        "ALTER TABLE payment_orders_invoices ADD COLUMN IF NOT EXISTS review_reason TEXT;",
+    ):
+        try:
+            conn.execute(col_ddl)
+        except Exception:
+            pass
+
 
 class PaymentVerifyRequest(BaseModel):
     razorpay_payment_id: str
@@ -1390,6 +1748,12 @@ class CreateOrderPayload(BaseModel):
     tier: str = "scholar"
     billing_cycle: str = "monthly"
     policies_accepted: bool = False
+    billing_name: Optional[str] = None
+    billing_country: Optional[str] = "India"
+    billing_state: Optional[str] = None
+    billing_address: Optional[str] = None
+    billing_postal_code: Optional[str] = None
+    customer_gstin: Optional[str] = None
 
 def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "monthly"):
     """Maps a requested tier + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
@@ -1404,9 +1768,36 @@ def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "mont
         return "scholar_pro", "scholar_annual_inr", 3999.0, "annual", days
     return "scholar_pro", "scholar_monthly_inr", 399.0, "monthly", days
 
+
+@app.get("/api/payment/quote")
+def api_payment_quote(
+    request: Request,
+    tier: str = Query("scholar"),
+    billing_cycle: str = Query("monthly"),
+    billing_state: str = Query("Tamil Nadu"),
+    billing_country: str = Query("IN"),
+    residence_country: Optional[str] = Query(None),
+):
+    """Returns server-calculated regional pricing, GST/Export tax split, SAC 998439, and exact total in paise & INR."""
+    tier_key, _, _, cycle, duration_days = _resolve_paid_tier(tier, billing_cycle)
+    bill_iso = _normalize_country_iso(billing_country, default="IN")
+    res_iso = _normalize_country_iso(residence_country, default=bill_iso) if residence_country else bill_iso
+    ip_iso = _derive_ip_country(request)
+    breakdown = _evaluate_country_tax_matrix(
+        tier_key=tier_key,
+        cycle=cycle,
+        residence_iso=res_iso,
+        billing_iso=bill_iso,
+        billing_state=billing_state,
+        ip_country=ip_iso,
+    )
+    breakdown.update({"tier": tier_key, "billing_cycle": cycle, "duration_days": duration_days})
+    return breakdown
+
+
 @app.post("/api/payment/create-order")
 def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = Body(default=None)):
-    """Creates a Razorpay order for a Student (requires approval) or Scholar upgrade (monthly or annual)."""
+    """Creates a Razorpay order for the exact regional/GST total in paise and binds it to user & billing record."""
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized. Please sign in to upgrade.")
@@ -1414,13 +1805,35 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
     if not (payload and payload.policies_accepted):
         raise HTTPException(
             status_code=400,
-            detail="You must agree to the Membership & Refund Policy and the Copyright & Usage Policy before proceeding to payment.",
+            detail="You must agree to the Terms of Service, Membership & Refund Policy, and Copyright & Usage Policy before proceeding to payment.",
         )
 
-    tier_key, price_key, default_price, cycle, _ = _resolve_paid_tier(
+    b_name = (payload.billing_name or user.get("name") or "").strip()
+    b_country_iso = _normalize_country_iso(payload.billing_country, default="IN")
+    b_state = (payload.billing_state or "").strip()
+    b_addr = (payload.billing_address or "").strip()
+    b_postal = (payload.billing_postal_code or "").strip()
+    b_gstin = (payload.customer_gstin or "").strip().upper() or None
+
+    if not b_name:
+        raise HTTPException(status_code=400, detail="Please enter your full name for billing.")
+    if not b_country_iso or not b_state:
+        raise HTTPException(status_code=400, detail="Please provide your billing country and state/province.")
+    if not b_addr or not b_postal:
+        raise HTTPException(status_code=400, detail="Please provide your billing address and postal code.")
+    if b_gstin and b_country_iso == "IN" and not GSTIN_REGEX.match(b_gstin):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GSTIN format. Please enter a valid 15-character GSTIN (e.g. 33ADGPV3799Q1ZG) or leave it blank.",
+        )
+    if b_country_iso != "IN":
+        b_gstin = None
+
+    tier_key, _, _, cycle, duration_days = _resolve_paid_tier(
         payload.tier if payload else "scholar",
         payload.billing_cycle if payload else "monthly",
     )
+    ip_iso = _derive_ip_country(request)
 
     conn = get_db()
     try:
@@ -1437,13 +1850,21 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
                     detail="Your Student application must be approved by a curator before payment. Please submit your Student ID for review first."
                 )
 
-        price_raw = get_param(conn, price_key, str(default_price))
-        try:
-            amount_inr = float(price_raw)
-        except Exception:
-            amount_inr = default_price
+        res_iso = _get_user_country_of_residence(conn, user["sub"])
+        tax = _evaluate_country_tax_matrix(
+            tier_key=tier_key,
+            cycle=cycle,
+            residence_iso=res_iso,
+            billing_iso=b_country_iso,
+            billing_state=b_state,
+            ip_country=ip_iso,
+        )
 
-        # Log immutable membership & copyright policy acceptance before creating payment order
+        # Log immutable policy acceptances before creating payment order
+        _record_policy_acceptance(
+            conn, user["sub"], user.get("email"), "terms_of_service", "accepted", "membership_checkout",
+            request=request,
+        )
         _record_policy_acceptance(
             conn, user["sub"], user.get("email"), "membership_refund", "accepted", "membership_checkout",
             request=request,
@@ -1456,25 +1877,76 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
     finally:
         conn.close()
 
-    order = create_subscription_order(amount_inr, user["sub"], tier=f"{tier_key}_{cycle}")
+    order = create_subscription_order(
+        amount_inr=tax["total_inr"],
+        user_id=user["sub"],
+        tier=f"{tax['pricing_region']}_{tier_key}_{cycle}",
+        amount_paise=tax["total_paise"],
+        extra_notes={
+            "sac_code": GST_SAC_CODE,
+            "pricing_region": tax["pricing_region"],
+            "tax_treatment": tax["tax_treatment"],
+            "base_paise": tax["base_paise"],
+            "gst_paise": tax["gst_paise"],
+            "place_of_supply": f"{b_state}, {b_country_iso}",
+            "customer_gstin": b_gstin or "",
+        },
+    )
     if "error" in order:
         raise HTTPException(status_code=500, detail=order["error"])
 
+    order_id = order.get("id")
+    # Persist bound order + immutable regional & tax snapshot
+    conn2 = get_db()
+    try:
+        from datetime import datetime, timezone
+        _ensure_payment_orders_table(conn2)
+        conn2.execute(
+            """
+            INSERT INTO payment_orders_invoices (
+                order_id, user_id, email, tier, billing_cycle, duration_days,
+                sac_code, currency, tax_type,
+                base_paise, gst_paise, cgst_paise, sgst_paise, igst_paise, total_paise,
+                billing_name, billing_country, billing_state, billing_address, billing_postal_code,
+                customer_gstin, status, policy_version, created_at_utc,
+                residence_country, ip_country, pricing_region, tax_treatment, validation_status, review_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                order_id, user["sub"], user.get("email"), tier_key, cycle, duration_days,
+                GST_SAC_CODE, "INR", tax["tax_type"],
+                tax["base_paise"], tax["gst_paise"], tax["cgst_paise"], tax["sgst_paise"],
+                tax["igst_paise"], tax["total_paise"],
+                b_name, b_country_iso, b_state, b_addr, b_postal,
+                b_gstin, POLICY_VERSION_CURRENT, datetime.now(timezone.utc).replace(tzinfo=None),
+                tax["residence_country"], tax["ip_country"], tax["pricing_region"],
+                tax["tax_treatment"], tax["validation_status"], tax["review_reason"],
+            ),
+        )
+        conn2.commit()
+    finally:
+        conn2.close()
+
     from config import RAZORPAY_KEY_ID
     return {
-        "order_id": order.get("id"),
+        "order_id": order_id,
         "amount": order.get("amount"),
         "currency": order.get("currency"),
         "key_id": RAZORPAY_KEY_ID,
         "tier": tier_key,
         "billing_cycle": cycle,
-        "amount_inr": amount_inr
+        "amount_inr": tax["total_inr"],
+        "tax_breakdown": tax,
     }
 
 @app.post("/api/payment/verify")
 def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
-    """Verifies payment and activates the purchased tier (Student or Scholar, monthly or annual)."""
+    """
+    Verifies Razorpay signature, order binding, amount, currency & status idempotently,
+    activates membership, records GST invoice number, and emails the GST Tax Invoice.
+    """
     from datetime import datetime, timedelta, timezone
+    from razorpay_service import fetch_payment_details
 
     user = get_current_user_from_request(request)
     if not user:
@@ -1490,17 +1962,78 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
         raise HTTPException(status_code=400, detail="Invalid payment signature")
 
     user_id = user["sub"]
-    tier_key, price_key, default_price, cycle, duration_days = _resolve_paid_tier(payload.tier, payload.billing_cycle)
-    next_billing_dt = datetime.now(timezone.utc) + timedelta(days=duration_days)
+    now_utc = datetime.now(timezone.utc)
 
-    # Update Subscription in Database
     conn = get_db()
     try:
-        price_raw = get_param(conn, price_key, str(default_price))
-        try:
-            amount_inr = float(price_raw)
-        except Exception:
-            amount_inr = default_price
+        _ensure_payment_orders_table(conn)
+        ord_row = conn.execute(
+            """
+            SELECT order_id, invoice_number, user_id, email, tier, billing_cycle, duration_days,
+                   sac_code, currency, tax_type, base_paise, gst_paise, cgst_paise, sgst_paise,
+                   igst_paise, total_paise, billing_name, billing_country, billing_state,
+                   billing_address, billing_postal_code, customer_gstin, status, razorpay_payment_id
+            FROM payment_orders_invoices
+            WHERE order_id = ? LIMIT 1;
+            """,
+            (payload.razorpay_order_id,),
+        ).fetchone()
+
+        if ord_row:
+            if str(ord_row[2]) != str(user_id):
+                raise HTTPException(status_code=403, detail="Order does not belong to the signed-in account.")
+            # Idempotency: if already verified & paid, return success without double-activating
+            if ord_row[22] == "paid":
+                return {
+                    "status": "success",
+                    "idempotent": True,
+                    "invoice_number": ord_row[1],
+                    "tier": ord_row[4],
+                    "billing_cycle": ord_row[5],
+                    "amount_inr": float(Decimal(ord_row[15]) / Decimal("100")),
+                    "message": f"Payment already confirmed (Invoice {ord_row[1]}). Your membership is active.",
+                }
+            tier_key = ord_row[4]
+            cycle = ord_row[5]
+            duration_days = int(ord_row[6])
+            expected_paise = int(ord_row[15])
+            expected_currency = ord_row[8] or "INR"
+        else:
+            tier_key, price_key, default_price, cycle, duration_days = _resolve_paid_tier(payload.tier, payload.billing_cycle)
+            price_raw = get_param(conn, price_key, str(default_price))
+            try:
+                base_inr = float(price_raw)
+            except Exception:
+                base_inr = default_price
+            fallback_tax = _compute_gst_breakdown(base_inr)
+            expected_paise = fallback_tax["total_paise"]
+            expected_currency = "INR"
+
+        # Confirm captured status, amount, currency & order binding from Razorpay when reachable
+        rzp_payment = fetch_payment_details(payload.razorpay_payment_id)
+        if rzp_payment:
+            if rzp_payment.get("order_id") and rzp_payment.get("order_id") != payload.razorpay_order_id:
+                raise HTTPException(status_code=400, detail="Payment order mismatch.")
+            if rzp_payment.get("amount") is not None and int(rzp_payment.get("amount")) != expected_paise:
+                raise HTTPException(status_code=400, detail="Paid amount does not match expected order total.")
+            if rzp_payment.get("currency") and str(rzp_payment.get("currency")).upper() != expected_currency:
+                raise HTTPException(status_code=400, detail="Payment currency mismatch.")
+            if rzp_payment.get("status") not in {"captured", "authorized"}:
+                raise HTTPException(status_code=400, detail=f"Payment is not captured (status: {rzp_payment.get('status')}).")
+
+        amount_inr = float(Decimal(expected_paise) / Decimal("100"))
+        next_billing_dt = now_utc + timedelta(days=duration_days)
+        invoice_number = f"FMM-INV-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+        if ord_row:
+            conn.execute(
+                """
+                UPDATE payment_orders_invoices
+                SET status = 'paid', razorpay_payment_id = ?, invoice_number = ?, paid_at_utc = ?
+                WHERE order_id = ?;
+                """,
+                (payload.razorpay_payment_id, invoice_number, now_utc.replace(tzinfo=None), payload.razorpay_order_id),
+            )
 
         sub_id = f"sub_{uuid.uuid4().hex[:12]}"
         res = conn.execute("SELECT id FROM user_subscriptions WHERE user_id = ?", (user_id,)).fetchone()
@@ -1523,16 +2056,46 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
         conn.commit()
 
         tier_label = "Student Scholar" if tier_key == "student" else "Scholar Pro"
-        unit = "yr" if cycle == "annual" else "mo"
+        invoice_data = None
+        if ord_row:
+            invoice_data = {
+                "invoice_number": invoice_number,
+                "invoice_date": now_utc.strftime("%d %b %Y"),
+                "order_id": payload.razorpay_order_id,
+                "payment_id": payload.razorpay_payment_id,
+                "valid_from": now_utc.strftime("%d %b %Y"),
+                "valid_until": next_billing_dt.strftime("%d %b %Y"),
+                "sac_code": ord_row[7],
+                "tax_type": ord_row[9],
+                "base_inr": float(Decimal(ord_row[10]) / Decimal("100")),
+                "gst_inr": float(Decimal(ord_row[11]) / Decimal("100")),
+                "cgst_inr": float(Decimal(ord_row[12]) / Decimal("100")),
+                "sgst_inr": float(Decimal(ord_row[13]) / Decimal("100")),
+                "igst_inr": float(Decimal(ord_row[14]) / Decimal("100")),
+                "total_inr": amount_inr,
+                "place_of_supply": f"{ord_row[18]}, {ord_row[17]}",
+                "billing_address": f"{ord_row[19]}, {ord_row[18]} - {ord_row[20]}, {ord_row[17]}",
+                "customer_gstin": ord_row[21],
+            }
         if user.get("email"):
-            send_payment_receipt(user["email"], user.get("name") or "Scholar", f"{tier_label} ({cycle.title()})", amount_inr)
+            send_payment_receipt(
+                user["email"],
+                (ord_row[16] if ord_row and ord_row[16] else user.get("name") or "Scholar"),
+                f"{tier_label} ({cycle.title()})",
+                amount_inr,
+                invoice_data=invoice_data,
+            )
         return {
             "status": "success",
+            "invoice_number": invoice_number,
             "tier": tier_key,
             "billing_cycle": cycle,
             "amount_inr": amount_inr,
-            "message": f"Upgraded to {tier_label} (\u20b9{int(amount_inr)}/{unit}) successfully! All premium iconographs and unlimited PDF downloads are now active."
+            "valid_until": next_billing_dt.strftime("%d %b %Y"),
+            "message": f"Payment confirmed! Invoice {invoice_number} emailed. Your {tier_label} ({cycle.title()}) membership is active until {next_billing_dt.strftime('%d %b %Y')}."
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -1554,6 +2117,7 @@ def api_search(
     offset: int = Query(0, ge=0)
 ):
     from database import log_behavior
+    _check_rate_limit(request, "search", max_requests=120, window_seconds=60)
     user = get_current_user_from_request(request)
     log_behavior(
         user_id=user["sub"] if user else None,
@@ -1871,6 +2435,7 @@ def api_get_series_plates(series_id: str, request: Request):
 @app.get("/api/studies/{study_id}")
 def api_get_study(study_id: str, request: Request):
     from database import log_behavior
+    _check_rate_limit(request, "search", max_requests=120, window_seconds=60)
     user = get_current_user_from_request(request)
     log_behavior(
         user_id=user["sub"] if user else None,
@@ -2220,6 +2785,7 @@ def api_download_series_pdf(series_id: str, request: Request):
     ordered by study number then slide number.
     Enforces the 1-PDF Free Trial limit (Admins, Curators, and paid Student/Scholar tiers get unlimited downloads).
     """
+    _check_rate_limit(request, "plate_download", max_requests=30, window_seconds=60)
     user = get_current_user_from_request(request)
     user_role = user.get("role") if user else "guest"
     is_staff = user_role in ["admin", "curator"]
@@ -2318,6 +2884,7 @@ def api_download_plate(plate_id: str, request: Request, format: str = "pdf"):
     - Paid Student / Scholar Pro / Admin: Unlimited downloads.
     - Guest users (not signed in): Prompt to sign in / activate 7-Day Free Trial.
     """
+    _check_rate_limit(request, "plate_download", max_requests=30, window_seconds=60)
     user = get_current_user_from_request(request)
     user_role = user.get("role") if user else "guest"
     is_admin = user_role in ["admin", "curator"]
@@ -3658,11 +4225,183 @@ def _on_startup_prewarm():
 @app.get("/terms-of-service")
 @app.get("/copyright-usage")
 @app.get("/membership-refund")
+@app.get("/digital-delivery")
+@app.get("/contact-grievance")
 def serve_frontend_index():
     index_file = FRONTEND_DIR / "index.html"
     if index_file.exists():
         return FileResponse(index_file, headers={"Cache-Control": "no-cache, must-revalidate"})
     return {"message": "FMM Iconography Archive API is running. Angular UI loading..."}
+
+
+class AccountPreferencesPayload(BaseModel):
+    marketing_updates_opt_in: bool = False
+    whatsapp_opt_in: bool = False
+    country_of_residence: Optional[str] = None
+
+
+class AccountDeletionPayload(BaseModel):
+    reason: Optional[str] = None
+
+
+@app.get("/api/account/preferences")
+def api_get_account_preferences(request: Request):
+    """Returns the signed-in user's communication consent status and pending deletion request, if any."""
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to view your privacy preferences.")
+
+    user_id = user["sub"]
+    conn = get_db()
+    try:
+        _ensure_policy_acceptances_table(conn)
+        _ensure_account_deletion_table(conn)
+
+        def _latest_opt_in(policy_id: str) -> bool:
+            row = conn.execute(
+                """
+                SELECT acceptance_action FROM policy_acceptances
+                WHERE user_id = ? AND policy_id = ?
+                ORDER BY accepted_at_utc DESC LIMIT 1;
+                """,
+                (user_id, policy_id),
+            ).fetchone()
+            if not row:
+                return False
+            return str(row[0]).lower() == "opted_in"
+
+        marketing_opt_in = _latest_opt_in("marketing_updates")
+        whatsapp_opt_in = _latest_opt_in("whatsapp_updates")
+
+        del_row = conn.execute(
+            """
+            SELECT id, status, requested_at_utc FROM account_deletion_requests
+            WHERE user_id = ? ORDER BY requested_at_utc DESC LIMIT 1;
+            """,
+            (user_id,),
+        ).fetchone()
+        deletion_request = None
+        if del_row:
+            deletion_request = {
+                "id": del_row[0],
+                "status": del_row[1],
+                "requested_at_utc": str(del_row[2]) if del_row[2] is not None else None,
+            }
+
+        country_of_residence = _get_user_country_of_residence(conn, user_id)
+
+        return {
+            "status": "success",
+            "email": user.get("email"),
+            "country_of_residence": country_of_residence,
+            "marketing_updates_opt_in": marketing_opt_in,
+            "whatsapp_opt_in": whatsapp_opt_in,
+            "deletion_request": deletion_request,
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/account/preferences")
+def api_update_account_preferences(payload: AccountPreferencesPayload, request: Request):
+    """Allows signed-in users to grant or withdraw optional marketing and WhatsApp consent."""
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to update your privacy preferences.")
+
+    user_id = user["sub"]
+    email = user.get("email")
+    conn = get_db()
+    try:
+        _ensure_policy_acceptances_table(conn)
+        _record_policy_acceptance(
+            conn,
+            user_id,
+            email,
+            "marketing_updates",
+            "opted_in" if payload.marketing_updates_opt_in else "withdrawn",
+            "marketing_updates",
+            request=request,
+        )
+        _record_policy_acceptance(
+            conn,
+            user_id,
+            email,
+            "whatsapp_updates",
+            "opted_in" if payload.whatsapp_opt_in else "withdrawn",
+            "whatsapp_updates",
+            request=request,
+        )
+        try:
+            conn.execute(
+                """
+                UPDATE archive_registrations
+                SET email_updates_opt_in = ?, whatsapp_opt_in = ?
+                WHERE user_id = ?;
+                """,
+                (bool(payload.marketing_updates_opt_in), bool(payload.whatsapp_opt_in), user_id),
+            )
+        except Exception:
+            pass
+        updated_country = None
+        if payload.country_of_residence:
+            updated_country = _set_user_country_of_residence(conn, user_id, payload.country_of_residence)
+        conn.commit()
+        return {
+            "status": "success",
+            "country_of_residence": updated_country or _get_user_country_of_residence(conn, user_id),
+            "marketing_updates_opt_in": bool(payload.marketing_updates_opt_in),
+            "whatsapp_opt_in": bool(payload.whatsapp_opt_in),
+            "message": "Your account and privacy preferences have been updated.",
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/account/delete-request")
+def api_request_account_deletion(payload: AccountDeletionPayload, request: Request):
+    """Logs an authenticated account deletion & personal data erasure request."""
+    from datetime import datetime, timezone
+
+    _check_rate_limit(request, "account_delete", max_requests=5, window_seconds=3600)
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to submit an account deletion request.")
+
+    user_id = user["sub"]
+    email = (user.get("email") or "").strip().lower()
+    reason = (payload.reason or "").strip()[:500] or None
+    req_id = f"del_{uuid.uuid4().hex[:10]}"
+    ip_addr, _ = _extract_client_meta(request)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    conn = get_db()
+    try:
+        _ensure_account_deletion_table(conn)
+        conn.execute(
+            """
+            INSERT INTO account_deletion_requests (id, user_id, email, reason, status, requested_at_utc, ip_address)
+            VALUES (?, ?, ?, ?, 'requested', ?, ?);
+            """,
+            (req_id, user_id, email, reason, now_utc, ip_addr),
+        )
+        _record_policy_acceptance(
+            conn,
+            user_id,
+            email,
+            "privacy_policy",
+            "account_deletion_requested",
+            "account_deletion",
+            request=request,
+        )
+        conn.commit()
+        return {
+            "status": "success",
+            "request_id": req_id,
+            "message": f"Account deletion request ({req_id}) received. We will acknowledge within 48 hours and process erasure in accordance with our Privacy Policy and applicable legal retention duties.",
+        }
+    finally:
+        conn.close()
 
 
 @app.get("/api/admin/policy-acceptances")

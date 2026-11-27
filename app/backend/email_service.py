@@ -202,8 +202,73 @@ def send_student_decision(to_email: str, name: str, approved: bool) -> None:
     send_async(to_email, subject, _layout(title, body), subject)
 
 
-def send_payment_receipt(to_email: str, name: str, tier_label: str, amount_inr: float) -> None:
+def send_payment_receipt(
+    to_email: str,
+    name: str,
+    tier_label: str,
+    amount_inr: float,
+    invoice_data: Optional[dict] = None,
+) -> None:
+    if invoice_data:
+        inv_no = escape(str(invoice_data.get("invoice_number") or ""))
+        inv_date = escape(str(invoice_data.get("invoice_date") or ""))
+        order_id = escape(str(invoice_data.get("order_id") or ""))
+        payment_id = escape(str(invoice_data.get("payment_id") or ""))
+        valid_from = escape(str(invoice_data.get("valid_from") or ""))
+        valid_until = escape(str(invoice_data.get("valid_until") or ""))
+        sac = escape(str(invoice_data.get("sac_code") or "998439"))
+        place_of_supply = escape(str(invoice_data.get("place_of_supply") or ""))
+        billing_addr = escape(str(invoice_data.get("billing_address") or ""))
+        cust_gstin = escape(str(invoice_data.get("customer_gstin") or ""))
+        base_str = f"{invoice_data.get('base_inr', 0):.2f}"
+        total_str = f"{invoice_data.get('total_inr', amount_inr):.2f}"
+        is_export = invoice_data.get("tax_type") == "EXPORT_ZERO_RATED"
+        if is_export:
+            inv_heading = f"EXPORT INVOICE (ZERO-RATED SUPPLY UNDER LUT) &mdash; {inv_no}"
+            tax_rows = (
+                "<tr><td style='padding:6px 0;color:#666;'>Indian GST (Zero-Rated Export under LUT)</td>"
+                "<td style='padding:6px 0;text-align:right;'>&#8377;0.00</td></tr>"
+            )
+        elif invoice_data.get("tax_type") == "CGST+SGST":
+            inv_heading = f"TAX INVOICE &mdash; {inv_no}"
+            tax_rows = (
+                f"<tr><td style='padding:6px 0;color:#666;'>CGST @ 9%</td>"
+                f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('cgst_inr', 0):.2f}</td></tr>"
+                f"<tr><td style='padding:6px 0;color:#666;'>SGST @ 9%</td>"
+                f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('sgst_inr', 0):.2f}</td></tr>"
+            )
+        else:
+            inv_heading = f"TAX INVOICE &mdash; {inv_no}"
+            tax_rows = (
+                f"<tr><td style='padding:6px 0;color:#666;'>IGST @ 18%</td>"
+                f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('igst_inr', 0):.2f}</td></tr>"
+            )
+        gstin_line = f"<br/>Customer GSTIN: {cust_gstin}" if cust_gstin else ""
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Thank you. Your <b>{escape(tier_label)}</b> membership is now active.</p>"
+            f"<div style='border:1px solid #e5dccb;border-radius:8px;padding:14px 16px;margin:14px 0;background:#faf7f1;font-size:13px;line-height:1.55;'>"
+            f"<div style='font-weight:700;color:#8c6a2f;margin-bottom:6px;'>{inv_heading}</div>"
+            f"<div><b>Supplier:</b> Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai &ndash; 600042, Tamil Nadu, India<br/>"
+            f"<b>Supplier GSTIN:</b> 33ADGPV3799Q1ZG &middot; <b>SAC:</b> {sac}</div>"
+            f"<hr style='border:none;border-top:1px solid #e5dccb;margin:10px 0;'/>"
+            f"<div><b>Billed To:</b> {escape(name)} ({escape(to_email)})<br/>"
+            f"Address: {billing_addr}<br/>Place of Supply: {place_of_supply}{gstin_line}</div>"
+            f"<div style='margin-top:6px;'><b>Invoice Date:</b> {inv_date} &middot; <b>Validity:</b> {valid_from} to {valid_until}<br/>"
+            f"<b>Order ID:</b> {order_id} &middot; <b>Payment ID:</b> {payment_id}</div>"
+            f"<table style='width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;'>"
+            f"<tr><td style='padding:6px 0;color:#666;'>Membership fee (Taxable Value)</td><td style='padding:6px 0;text-align:right;'>&#8377;{base_str}</td></tr>"
+            f"{tax_rows}"
+            f"<tr style='border-top:1px solid #d9cbb0;font-weight:700;'><td style='padding:8px 0 0;'>Total Paid (INR)</td><td style='padding:8px 0 0;text-align:right;'>&#8377;{total_str}</td></tr>"
+            f"</table></div>"
+            f"<p style='font-size:12px;color:#666;'>Manual renewal; no automatic debit. For support or invoice queries, email archives@fivemetalmasonry.com.</p>"
+            f"{_button(APP_BASE_URL, 'Open the Archives')}"
+        )
+        send_async(to_email, f"GST Tax Invoice {inv_no} — Membership Activated", _layout("GST Tax Invoice & Membership Confirmation", body),
+                   f"Your {tier_label} membership is active. Invoice {inv_no}.")
+        return
+
     body = (f"<p>Dear {escape(name)},</p><p>Thank you. Your <b>{escape(tier_label)}</b> membership "
-            f"(&#8377;{int(amount_inr)}/month) is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
+            f"(&#8377;{amount_inr:.2f}) is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
     send_async(to_email, "Membership activated", _layout("Membership activated", body),
                f"Your {tier_label} membership is active.")

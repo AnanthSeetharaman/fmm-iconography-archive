@@ -68,10 +68,11 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=70">
+  <link rel="stylesheet" href="styles.css?v=74">
 </head>
 
 <body class="drm-protected">
+  <a href="#tab-search" class="skip-to-content">Skip to main content</a>
 
   <!-- Site-Wide Anti-Screenshot & Screen-Capture Privacy Curtain (Exempt for Superadmin) -->
   <div id="screenshotPrivacyShield" class="screenshot-privacy-shield" aria-hidden="true">
@@ -208,6 +209,9 @@
             <div class="dropdown-divider"></div>
             <button class="dropdown-item" onclick="openMyDownloads(); toggleUserMenu();">
               <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> My Licensed Downloads
+            </button>
+            <button class="dropdown-item" onclick="openPrivacyControlsModal(); toggleUserMenu();">
+              <span aria-hidden="true">&#128274;</span> Privacy &amp; Account Controls
             </button>
             <button class="dropdown-item role-gated-tab" data-role-required="curator,admin"
               onclick="switchTab('ocr_studio'); toggleUserMenu();">
@@ -1452,13 +1456,27 @@
         </p>
       </div>
 
+      <!-- Regional Pricing Indicator & Country Switcher -->
+      <div class="member-region-bar" id="memberRegionBar">
+        <span class="member-region-text">
+          Pricing region: <strong id="memberRegionLabel">India (IN)</strong>
+        </span>
+        <button type="button" class="member-region-edit-btn" id="memberRegionEditBtn" onclick="toggleMemberRegionEditor()">
+          Select
+        </button>
+        <div class="member-region-editor" id="memberRegionEditor" style="display: none;">
+          <label class="sr-only" for="memberCountrySelect">Select country of residence</label>
+          <select id="memberCountrySelect" class="reg-input member-region-select" onchange="setMemberPricingCountry(this.value)"></select>
+        </div>
+      </div>
+
       <!-- Billing Cycle Toggle (Monthly / Annual) -->
       <div class="billing-toggle-wrap" role="group" aria-label="Billing cycle">
         <button type="button" class="billing-toggle-btn active" id="billingToggleMonthly" onclick="setBillingCycle('monthly')">
           Monthly
         </button>
         <button type="button" class="billing-toggle-btn" id="billingToggleAnnual" onclick="setBillingCycle('annual')">
-          Annual <span class="billing-save-pill">Save ~16%</span>
+          Annual <span class="billing-save-pill" id="billingSavePill">Save ~16%</span>
         </button>
       </div>
 
@@ -1487,15 +1505,16 @@
           </div>
         </div>
 
-        <!-- Student Tier (₹149/mo · ₹1,499/yr - Includes 7-Day Free Trial) -->
+        <!-- Student Tier (₹149 + 18% GST = ₹175.82/mo · ₹1,499 + 18% GST = ₹1,768.82/yr) -->
         <div class="apple-tier-card">
           <div class="apple-featured-badge" style="background:var(--accent);">Student Discount</div>
           <div class="apple-tier-head">
             <div class="apple-tier-icon"><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></div>
             <h3 class="apple-tier-name">Student Scholar</h3>
             <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span
-                id="cfgStudentPrice">149</span><span class="apple-price-note" id="cfgStudentPeriod">/month</span></div>
-            <div class="apple-price-alt" id="cfgStudentAltPrice">or &#8377;1,499/year (2 months free)</div>
+                id="cfgStudentPrice">175.82</span><span class="apple-price-note" id="cfgStudentPeriod">/month</span></div>
+            <div class="apple-price-gst" id="cfgStudentGstLine">Base &#8377;149.00 + GST (18%) &#8377;26.82</div>
+            <div class="apple-price-alt" id="cfgStudentAltPrice">or &#8377;1,768.82/year incl. 18% GST (2 months free)</div>
             <p class="apple-tier-tagline">Subsidized research access plan for students.</p>
           </div>
           <div class="apple-tier-divider"></div>
@@ -1509,20 +1528,21 @@
           <div class="apple-tier-cta">
             <button class="apple-btn apple-btn-fill" id="memberTabStudentBtn" onclick="openArchiveRegisterModal('student')"
               style="background-color: var(--accent); color: #fff;">
-              Register with Student ID (&#8377;149/mo)
+              Register with Student ID (&#8377;175.82/mo)
             </button>
           </div>
         </div>
 
-        <!-- Scholar Pro (Featured - ₹399/mo · ₹3,999/yr - Includes 7-Day Free Trial) -->
+        <!-- Scholar Pro (Featured - ₹399 + 18% GST = ₹470.82/mo · ₹3,999 + 18% GST = ₹4,718.82/yr) -->
         <div class="apple-tier-card apple-tier-featured">
           <div class="apple-featured-badge">Instant Access</div>
           <div class="apple-tier-head">
             <div class="apple-tier-icon"><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></div>
             <h3 class="apple-tier-name">Scholar Pro</h3>
             <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span
-                id="cfgScholarPrice">399</span><span class="apple-price-note" id="cfgScholarPeriod">/month</span></div>
-            <div class="apple-price-alt" id="cfgScholarAltPrice">or &#8377;3,999/year (2 months free)</div>
+                id="cfgScholarPrice">470.82</span><span class="apple-price-note" id="cfgScholarPeriod">/month</span></div>
+            <div class="apple-price-gst" id="cfgScholarGstLine">Base &#8377;399.00 + GST (18%) &#8377;71.82</div>
+            <div class="apple-price-alt" id="cfgScholarAltPrice">or &#8377;4,718.82/year incl. 18% GST (2 months free)</div>
             <p class="apple-tier-tagline">Researchers, collectors, practitioners &amp; iconography enthusiasts.</p>
           </div>
           <div class="apple-tier-divider"></div>
@@ -1537,14 +1557,14 @@
           <div class="apple-tier-cta">
             <button class="apple-btn apple-btn-fill" id="memberTabPayBtn" onclick="initiateRazorpayPayment('scholar');"
               style="background-color: #B58B4B; color: #fff; width: 100%;">
-              Upgrade to Scholar (&#8377;399/mo)
+              Upgrade to Scholar (&#8377;470.82/mo)
             </button>
           </div>
         </div>
 
       </div>
       <p style="text-align:center; font-size:12px; color:var(--muted); margin:12px 0 0 0;">
-        Launch prices shown in INR; any applicable taxes (GST) will be factored into displayed checkout amounts.
+        Displayed totals include 18% GST charged in addition to the base membership fee for domestic (India) plans. Manual renewal; no automatic debit.
       </p>
 
       <!-- Archival Patronage / Mission Statement -->
@@ -1634,6 +1654,10 @@
             onclick="openPolicyPage('copyright-usage'); return false;">Copyright &amp; Usage</a>
           <a href="/membership-refund" class="policy-switch-link" data-policy="membership-refund"
             onclick="openPolicyPage('membership-refund'); return false;">Membership &amp; Refund</a>
+          <a href="/digital-delivery" class="policy-switch-link" data-policy="digital-delivery"
+            onclick="openPolicyPage('digital-delivery'); return false;">Digital Delivery</a>
+          <a href="/contact-grievance" class="policy-switch-link" data-policy="contact-grievance"
+            onclick="openPolicyPage('contact-grievance'); return false;">Contact &amp; Grievance</a>
         </nav>
       </div>
 
@@ -1711,28 +1735,32 @@
             <li><a href="/terms-of-service" onclick="openPolicyPage('terms-of-service'); return false;">Terms of Service</a></li>
             <li><a href="/copyright-usage" onclick="openPolicyPage('copyright-usage'); return false;">Copyright &amp; Usage Policy</a></li>
             <li><a href="/membership-refund" onclick="openPolicyPage('membership-refund'); return false;">Membership &amp; Refund Policy</a></li>
+            <li><a href="/digital-delivery" onclick="openPolicyPage('digital-delivery'); return false;">Digital Delivery &amp; Access Policy</a></li>
           </ul>
         </div>
 
         <div class="site-footer-col">
           <h3 class="site-footer-col-heading">CONTACT</h3>
           <ul class="site-footer-links">
-            <li><a href="mailto:archives@fivemetalmasonry.com">archives@fivemetalmasonry.com</a></li>
+            <li><a href="/contact-grievance" onclick="openPolicyPage('contact-grievance'); return false;">Contact Us &amp; Grievance Redressal</a></li>
+          </ul>
+          <address class="site-footer-address">
+            Five Metal Masonry<br />
+            19, 6th Main Road, Dhandeeswaram,<br />
+            Velachery, Chennai &ndash; 600042,<br />
+            Tamil Nadu, India
+          </address>
+        </div>
+
+        <div class="site-footer-col">
+          <h3 class="site-footer-col-heading">STORE</h3>
+          <ul class="site-footer-links">
             <li>
               <a href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer" class="site-footer-external">
                 Explore Five Metal Masonry Store <span aria-hidden="true">&#8599;</span>
               </a>
             </li>
           </ul>
-        </div>
-
-        <div class="site-footer-col">
-          <h3 class="site-footer-col-heading">ADDRESS</h3>
-          <address class="site-footer-address">
-            Five Metal Masonry<br />
-            19, 6th Main Road, Dhandeeswaram,<br />
-            Velachery, Chennai &ndash; 600042, India
-          </address>
         </div>
       </div>
 
@@ -2378,6 +2406,16 @@
             </div>
           </div>
 
+          <!-- Country of Residence (Mandatory ISO 3166-1 alpha-2) -->
+          <div style="margin-bottom: 14px;">
+            <label class="reg-label" for="regCountryOfResidence">Country of Residence <span class="reg-req">*</span></label>
+            <select id="regCountryOfResidence" name="country_of_residence" required class="reg-input country-select-input"
+              aria-describedby="regCountryHelper"></select>
+            <div id="regCountryHelper" class="reg-country-helper">
+              Your country of residence helps determine membership pricing. Applicable taxes are confirmed using billing details at checkout.
+            </div>
+          </div>
+
           <!-- Conditional Student Verification Fields -->
           <div id="regStudentFields" class="reg-student-box" style="display: none;">
             <div class="reg-student-header">
@@ -2430,14 +2468,6 @@
               <span>
                 I would like to receive updates on new iconographic studies and archival additions.
                 <span class="reg-checkbox-hint">Optional — you may unsubscribe at any time. Essential account messages (such as sign-in links and registration status) will still be sent to your email.</span>
-              </span>
-            </label>
-
-            <label class="reg-checkbox-row">
-              <input type="checkbox" id="regWhatsappOptIn" name="whatsapp_opt_in" value="true" />
-              <span>
-                Receive communications via WhatsApp
-                <span class="reg-checkbox-hint">Optional — registration &amp; subscription status, student ID verification, and new releases.</span>
               </span>
             </label>
           </div>
@@ -2618,78 +2648,250 @@
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
   <!-- ==================================================================== -->
-  <!-- MODAL: PRE-PAYMENT MEMBERSHIP CHECKOUT CONFIRMATION                  -->
+  <!-- MODAL: MEMBERSHIP CHECKOUT (GST 18% + BILLING DETAILS + SUMMARY)     -->
   <!-- ==================================================================== -->
-  <div class="modal-backdrop" id="membershipCheckoutConfirmModal">
-    <div class="modal-dialog checkout-confirm-dialog">
+  <div class="modal-backdrop" id="membershipCheckoutConfirmModal" role="dialog" aria-modal="true" aria-labelledby="chkModalHeading">
+    <div class="modal-dialog checkout-modal-wide">
       <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
         <div>
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
-            Membership Checkout Summary
+            Indian Iconography Archives
           </span>
-          <h3 style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
-            Review Plan &amp; Terms
+          <h3 id="chkModalHeading" style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 24px; font-weight: 700; color: var(--ink);">
+            Membership Checkout
           </h3>
         </div>
-        <button class="modal-close-btn" onclick="closeModal('membershipCheckoutConfirmModal')" aria-label="Close checkout confirmation modal">
+        <button class="modal-close-btn" onclick="closeModal('membershipCheckoutConfirmModal')" aria-label="Close membership checkout modal">
           <img src="assets/icons/ornament-cross.svg" class="fmm-icon" alt="Close" />
         </button>
       </div>
 
-      <div class="modal-body" style="padding: 16px 0 0 0;">
-        <div class="checkout-summary-card">
-          <div class="checkout-summary-row">
-            <span class="checkout-summary-label">Plan</span>
-            <strong class="checkout-summary-val" id="chkPlanName">Scholar</strong>
+      <div class="modal-body" style="padding: 18px 0 0 0;">
+        <div class="checkout-two-col">
+          <!-- Left on Desktop / Second on Mobile: Billing Details -->
+          <div class="checkout-billing-card">
+            <h4 class="checkout-card-title">Billing details</h4>
+
+            <div class="checkout-field-group">
+              <label class="reg-label" for="chkBillingName">Full name <span class="reg-req">*</span></label>
+              <input type="text" id="chkBillingName" class="reg-input checkout-input" placeholder="Full name for invoice" autocomplete="name" required />
+            </div>
+
+            <div class="checkout-field-group">
+              <label class="reg-label" for="chkBillingEmail">Account email</label>
+              <input type="email" id="chkBillingEmail" class="reg-input checkout-input" readonly />
+            </div>
+
+            <div class="checkout-field-row-2">
+              <div class="checkout-field-group">
+                <label class="reg-label" for="chkBillingCountry">Billing country <span class="reg-req">*</span></label>
+                <select id="chkBillingCountry" class="reg-input checkout-input" onchange="handleCheckoutCountryChange()" required></select>
+              </div>
+              <div class="checkout-field-group" id="chkStateIndiaWrap">
+                <label class="reg-label" for="chkBillingState">Billing state / UT <span class="reg-req">*</span></label>
+                <select id="chkBillingState" class="reg-input checkout-input" onchange="refreshCheckoutTaxSummary()">
+                  <option value="Tamil Nadu" selected>Tamil Nadu</option>
+                  <option value="Andhra Pradesh">Andhra Pradesh</option>
+                  <option value="Arunachal Pradesh">Arunachal Pradesh</option>
+                  <option value="Assam">Assam</option>
+                  <option value="Bihar">Bihar</option>
+                  <option value="Chhattisgarh">Chhattisgarh</option>
+                  <option value="Delhi">Delhi</option>
+                  <option value="Goa">Goa</option>
+                  <option value="Gujarat">Gujarat</option>
+                  <option value="Haryana">Haryana</option>
+                  <option value="Himachal Pradesh">Himachal Pradesh</option>
+                  <option value="Jammu and Kashmir">Jammu and Kashmir</option>
+                  <option value="Jharkhand">Jharkhand</option>
+                  <option value="Karnataka">Karnataka</option>
+                  <option value="Kerala">Kerala</option>
+                  <option value="Madhya Pradesh">Madhya Pradesh</option>
+                  <option value="Maharashtra">Maharashtra</option>
+                  <option value="Manipur">Manipur</option>
+                  <option value="Meghalaya">Meghalaya</option>
+                  <option value="Mizoram">Mizoram</option>
+                  <option value="Nagaland">Nagaland</option>
+                  <option value="Odisha">Odisha</option>
+                  <option value="Puducherry">Puducherry</option>
+                  <option value="Punjab">Punjab</option>
+                  <option value="Rajasthan">Rajasthan</option>
+                  <option value="Sikkim">Sikkim</option>
+                  <option value="Telangana">Telangana</option>
+                  <option value="Tripura">Tripura</option>
+                  <option value="Uttar Pradesh">Uttar Pradesh</option>
+                  <option value="Uttarakhand">Uttarakhand</option>
+                  <option value="West Bengal">West Bengal</option>
+                </select>
+              </div>
+              <div class="checkout-field-group" id="chkStateIntlWrap" style="display: none;">
+                <label class="reg-label" for="chkBillingStateIntl">State / Province <span class="reg-req">*</span></label>
+                <input type="text" id="chkBillingStateIntl" class="reg-input checkout-input" placeholder="e.g. California / Ontario" oninput="refreshCheckoutTaxSummary()" />
+              </div>
+            </div>
+
+            <div class="checkout-field-row-2">
+              <div class="checkout-field-group">
+                <label class="reg-label" for="chkBillingAddress">Billing address / city <span class="reg-req">*</span></label>
+                <input type="text" id="chkBillingAddress" class="reg-input checkout-input" placeholder="Street / area / city" autocomplete="street-address" required />
+              </div>
+              <div class="checkout-field-group">
+                <label class="reg-label" for="chkBillingPostal">PIN / ZIP / Postal code <span class="reg-req">*</span></label>
+                <input type="text" id="chkBillingPostal" class="reg-input checkout-input" placeholder="e.g. 600042" autocomplete="postal-code" required />
+              </div>
+            </div>
+
+            <div class="checkout-field-group" id="chkGstinWrap" style="margin-bottom: 0;">
+              <label class="reg-label" for="chkCustomerGstin">GSTIN (optional, India business customers)</label>
+              <input type="text" id="chkCustomerGstin" class="reg-input checkout-input" maxlength="15" placeholder="15-character GSTIN (e.g. 33ADGPV3799Q1ZG)" style="text-transform: uppercase;" />
+            </div>
           </div>
-          <div class="checkout-summary-row">
-            <span class="checkout-summary-label">Duration</span>
-            <span class="checkout-summary-val" id="chkDuration">Monthly (30 days)</span>
-          </div>
-          <div class="checkout-summary-row">
-            <span class="checkout-summary-label">Total Payable</span>
-            <strong class="checkout-summary-val checkout-summary-amount" id="chkTotalAmount">&#8377;399</strong>
-          </div>
-          <div class="checkout-summary-row">
-            <span class="checkout-summary-label">Currency &amp; Taxes</span>
-            <span class="checkout-summary-val" id="chkCurrencyTaxes">INR &middot; Inclusive of applicable taxes</span>
-          </div>
-          <div class="checkout-summary-row">
-            <span class="checkout-summary-label">Renewal Mode</span>
-            <span class="checkout-summary-val" id="chkRenewalMode">Fixed-term &mdash; expires without automatic renewal</span>
+
+          <!-- Right on Desktop / First on Mobile: Membership Summary -->
+          <div class="checkout-summary-obsidian">
+            <h4 class="checkout-summary-heading">Membership summary</h4>
+            <div class="checkout-summary-plan" id="chkPlanName">Scholar &middot; Monthly</div>
+
+            <div class="checkout-price-lines">
+              <div class="checkout-price-line">
+                <span>Membership fee</span>
+                <span id="chkBaseFee">&#8377;399.00</span>
+              </div>
+              <div class="checkout-price-line" id="chkTaxSplitLine1">
+                <span>CGST (9%)</span>
+                <span id="chkTaxSplitVal1">&#8377;35.91</span>
+              </div>
+              <div class="checkout-price-line" id="chkTaxSplitLine2">
+                <span>SGST (9%)</span>
+                <span id="chkTaxSplitVal2">&#8377;35.91</span>
+              </div>
+              <div class="checkout-price-line checkout-price-gst-total">
+                <span id="chkGstLabel">GST (18%)</span>
+                <span id="chkGstAmount">&#8377;71.82</span>
+              </div>
+              <div class="checkout-price-line checkout-price-grand-total">
+                <strong id="chkTotalLabel">Total payable</strong>
+                <strong id="chkTotalAmount">&#8377;470.82</strong>
+              </div>
+            </div>
+
+            <div id="chkExportNotice" class="checkout-export-note" style="display: none;"></div>
+
+            <div class="checkout-summary-meta">
+              <div class="checkout-sac-tag">Currency: INR</div>
+              <p id="chkRenewalMode" class="checkout-renewal-copy">
+                One month from activation. Manual renewal; no automatic debit.
+              </p>
+              <p class="checkout-refund-copy">
+                Digital access activates upon payment confirmation. Change-of-mind cancellations after access is supplied do not ordinarily qualify for a refund, except for duplicate/erroneous charges, unauthorized payments, failure to provide access, or mandatory consumer rights.
+              </p>
+            </div>
           </div>
         </div>
 
-        <div class="checkout-refund-note">
-          <strong>Cancellation &amp; Refund Terms:</strong> Paid membership is a purchase of defined digital access benefits, not a charitable donation. Access begins upon payment confirmation. Change-of-mind cancellations after access is supplied do not ordinarily qualify for a refund, except for duplicate/erroneous charges, unauthorized payments, failure to provide purchased access, material service deficiencies, or mandatory consumer rights.
-        </div>
-
-        <div class="checkout-consent-box">
-          <label class="reg-checkbox-row reg-checkbox-required">
+        <!-- Consent & Secure Payment Action Bar -->
+        <div class="checkout-action-bar">
+          <label class="reg-checkbox-row checkout-policy-check">
             <input type="checkbox" id="chkPoliciesAccept" onchange="handleCheckoutPolicyCheckboxChange()" />
             <span>
-              I agree to the <a href="/membership-refund" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Membership &amp; Refund Policy</a>
-              and the <a href="/copyright-usage" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Copyright &amp; Usage Policy</a>.
+              I agree to the
+              <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Terms of Service</a>,
+              <a href="/membership-refund" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Membership &amp; Refund Policy</a>
+              and
+              <a href="/copyright-usage" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Copyright &amp; Usage Policy</a>.
               <span class="reg-req">*</span>
             </span>
           </label>
-        </div>
 
-        <div id="chkFormError" class="reg-error-banner" style="display: none; margin-top: 12px;" role="alert"></div>
+          <div id="chkFormError" class="reg-error-banner" style="display: none; margin-top: 10px;" role="alert"></div>
+          <div id="chkStatusBanner" class="checkout-status-banner" style="display: none; margin-top: 10px;" role="status" aria-live="polite"></div>
 
-        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
-          <button type="button" class="btn-secondary" onclick="closeModal('membershipCheckoutConfirmModal')" style="padding: 10px 18px;">
-            Cancel
-          </button>
-          <button type="button" class="btn-primary btn-gold" id="chkProceedPayBtn" onclick="confirmAndProceedRazorpay()" style="padding: 10px 22px; font-weight: 600;">
-            Proceed to Payment
-          </button>
+          <div class="checkout-cta-row">
+            <span class="checkout-rzp-badge">Secure payments powered by Razorpay</span>
+            <div class="checkout-cta-buttons">
+              <button type="button" class="btn-secondary checkout-btn" onclick="closeModal('membershipCheckoutConfirmModal')">
+                Cancel
+              </button>
+              <button type="button" class="btn-primary btn-gold checkout-btn checkout-pay-btn" id="chkProceedPayBtn" onclick="confirmAndProceedRazorpay()">
+                Proceed to Secure Payment
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=98"></script>
+  <!-- ==================================================================== -->
+  <!-- MODAL: SELF-SERVICE PRIVACY & ACCOUNT DELETION CONTROLS              -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="privacyControlsModal" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle">
+    <div class="modal-dialog checkout-confirm-dialog">
+      <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
+            Data Protection &amp; Preferences
+          </span>
+          <h3 id="privacyModalTitle" style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+            Privacy &amp; Account Controls
+          </h3>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('privacyControlsModal')" aria-label="Close privacy controls modal">
+          <img src="assets/icons/ornament-cross.svg" class="fmm-icon" alt="Close" />
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 0 0 0;">
+        <div id="privacyControlsSignedOut" style="display: none; font-size: 14px; color: var(--ink-soft); line-height: 1.55;">
+          <p style="margin: 0 0 14px 0;">Please sign in to manage your communication consent preferences or submit an account deletion request. You may also contact <a href="mailto:archives@fivemetalmasonry.com" class="policy-inline-link">archives@fivemetalmasonry.com</a> directly.</p>
+          <button type="button" class="btn-primary" onclick="closeModal('privacyControlsModal'); openAuthModal();">Sign In</button>
+        </div>
+
+        <div id="privacyControlsSignedIn" style="display: none;">
+          <div style="font-size: 12.5px; color: var(--muted); margin-bottom: 12px;">
+            Signed in as <strong id="privacyUserEmail" style="color: var(--ink);"></strong>
+          </div>
+
+          <div class="checkout-consent-box" style="margin-top: 0;">
+            <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bronze); margin-bottom: 10px;">
+              Residence &amp; Communication Preferences
+            </div>
+            <div style="margin-bottom: 12px;">
+              <label class="reg-label" for="prefCountryOfResidence">Country of Residence</label>
+              <select id="prefCountryOfResidence" class="reg-input" style="font-size: 14px;"></select>
+              <span class="reg-checkbox-hint">Used to display regional membership pricing; revalidated at your next purchase or renewal.</span>
+            </div>
+            <label class="reg-checkbox-row" style="margin-bottom: 4px;">
+              <input type="checkbox" id="prefMarketingOptIn" />
+              <span>
+                Receive email updates on new iconographic studies and archival additions
+                <span class="reg-checkbox-hint">Uncheck and save to withdraw marketing consent at any time. Essential account messages (sign-in links, status updates) still apply.</span>
+              </span>
+            </label>
+            <div style="display: flex; justify-content: flex-end; margin-top: 12px;">
+              <button type="button" class="btn-primary" id="savePrivacyPrefsBtn" onclick="savePrivacyPreferences()" style="padding: 8px 18px; font-size: 13px;">
+                Save Preferences
+              </button>
+            </div>
+          </div>
+
+          <div class="checkout-refund-note" style="margin-top: 16px;">
+            <strong>Account Deletion &amp; Erasure:</strong> Request deletion of your account and personal data in accordance with our Privacy Policy. Legal and billing records may be retained where required by law.
+            <div id="privacyDeletionStatus" style="margin-top: 8px; font-size: 12.5px; color: var(--ink); display: none;"></div>
+            <div style="margin-top: 10px;">
+              <input type="text" id="privacyDeletionReason" class="reg-input" placeholder="Optional reason for account deletion" style="margin-bottom: 8px; font-size: 13px;" />
+              <button type="button" class="btn-secondary" id="requestAccountDeleteBtn" onclick="submitAccountDeletionRequest()" style="padding: 8px 14px; font-size: 12.5px; border-color: rgba(200, 80, 70, 0.45); color: #d9786c;">
+                Request Account Deletion
+              </button>
+            </div>
+          </div>
+
+          <div id="privacyControlsFeedback" style="display: none; margin-top: 12px; font-size: 13px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=104"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
