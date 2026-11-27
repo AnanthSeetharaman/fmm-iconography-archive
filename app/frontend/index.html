@@ -15,8 +15,7 @@
   <script>
     (function () {
       const savedTheme = localStorage.getItem('fmm_theme');
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+      const theme = savedTheme || 'dark';
       document.documentElement.setAttribute('data-theme', theme);
       if (document.body) document.body.setAttribute('data-theme', theme);
     })();
@@ -69,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=57">
+  <link rel="stylesheet" href="styles.css?v=58">
 </head>
 
 <body class="drm-protected">
@@ -2400,7 +2399,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=89"></script>
+  <script src="app.js?v=90"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

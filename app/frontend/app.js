@@ -614,15 +614,21 @@ function initNavigation() {
     let hoverCloseTimer = null;
 
     studiesWrap.addEventListener("mouseenter", () => {
+      if (window.innerWidth <= 768) return;
       if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
       openDesktopStudiesDropdown(false);
     });
     studiesWrap.addEventListener("mouseleave", () => {
+      if (window.innerWidth <= 768) return;
       hoverCloseTimer = setTimeout(() => closeDesktopStudiesDropdown(false), 140);
     });
 
     studiesTrigger.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (window.innerWidth <= 768) {
+        toggleMobileStudiesMenu(e);
+        return;
+      }
       const isOpen = studiesWrap.classList.contains("open");
       if (isOpen) {
         closeDesktopStudiesDropdown(false);
