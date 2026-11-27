@@ -12127,6 +12127,21 @@ h1, h2, h3, h4, p, li, span, a, button {
     height: 17px;
   }
 
+  .mobile-hamburger-btn {
+    width: auto !important;
+    padding: 0 10px !important;
+    gap: 5px;
+    border-color: rgba(212, 166, 86, 0.55) !important;
+    color: #e4c17a !important;
+  }
+
+  .mobile-menu-btn-label {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+
   .theme-toggle-btn {
     width: 36px !important;
     height: 36px !important;
@@ -12324,11 +12339,12 @@ h1, h2, h3, h4, p, li, span, a, button {
   }
 
   .about-founder-strip .about-montage-tile img {
-    height: 110px !important;
     width: 100% !important;
-    aspect-ratio: auto !important;
-    object-fit: cover !important;
-    object-position: center 20% !important;
+    height: auto !important;
+    aspect-ratio: 3 / 4 !important;
+    object-fit: contain !important;
+    object-position: center !important;
+    background: #0e0c0a;
   }
 
   .about-founder-strip .about-montage-tile figcaption {
