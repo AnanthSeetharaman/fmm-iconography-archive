@@ -6,13 +6,14 @@ import uuid
 import shutil
 import re
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 
 from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, Request, Body
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, Response, StreamingResponse
+from html import escape as html_escape
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, Response, StreamingResponse, HTMLResponse
 from pydantic import BaseModel
 
 from config import ALLOW_DEMO_LOGIN, IMAGES_STORAGE_DIR, FRONTEND_DIR, HOST, PORT, GOOGLE_CLIENT_ID, SESSION_COOKIE_NAME, APP_DIR, LLM_MODEL
@@ -413,8 +414,6 @@ def api_auth_google(payload: GoogleAuthPayload):
 # ----------------------------------------------------------------------------
 # PASSWORDLESS MAGIC LINK AUTHENTICATION (Zero Passwords Captured/Stored)
 # ----------------------------------------------------------------------------
-magic_link_store: Dict[str, Dict[str, Any]] = {}
-
 class MagicLinkRequest(BaseModel):
     email: str
     name: Optional[str] = None
@@ -422,30 +421,116 @@ class MagicLinkRequest(BaseModel):
 class MagicLinkVerifyPayload(BaseModel):
     token: str
 
+
+def _ensure_magic_link_table(conn) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS magic_link_tokens (
+            token VARCHAR PRIMARY KEY,
+            email VARCHAR NOT NULL,
+            name VARCHAR NOT NULL,
+            expires_at BIGINT NOT NULL
+        );
+    """)
+
+
+def _save_magic_link_token(token: str, email: str, name: str, expires_at: int) -> None:
+    conn = get_db()
+    try:
+        _ensure_magic_link_table(conn)
+        conn.execute("DELETE FROM magic_link_tokens WHERE expires_at < ?;", (int(time.time()),))
+        conn.execute(
+            "INSERT INTO magic_link_tokens (token, email, name, expires_at) VALUES (?, ?, ?, ?);",
+            (token, email, name, int(expires_at)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _delete_magic_link_token(token: str) -> None:
+    conn = get_db()
+    try:
+        _ensure_magic_link_table(conn)
+        conn.execute("DELETE FROM magic_link_tokens WHERE token = ?;", (token,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _peek_magic_link_token(token: str) -> Optional[Dict[str, Any]]:
+    if not token:
+        return None
+    conn = get_db()
+    try:
+        _ensure_magic_link_table(conn)
+        row = conn.execute(
+            "SELECT email, name, expires_at FROM magic_link_tokens WHERE token = ?;",
+            (token,),
+        ).fetchone()
+        conn.commit()
+        if not row or int(row[2]) < int(time.time()):
+            return None
+        return {"email": row[0], "name": row[1], "expires_at": int(row[2])}
+    finally:
+        conn.close()
+
+
+def _consume_magic_link_token(token: str) -> Optional[Dict[str, Any]]:
+    if not token:
+        return None
+    conn = get_db()
+    try:
+        _ensure_magic_link_table(conn)
+        row = conn.execute(
+            "SELECT email, name, expires_at FROM magic_link_tokens WHERE token = ?;",
+            (token,),
+        ).fetchone()
+        conn.execute(
+            "DELETE FROM magic_link_tokens WHERE token = ? OR expires_at < ?;",
+            (token, int(time.time())),
+        )
+        conn.commit()
+        if not row or int(row[2]) < int(time.time()):
+            return None
+        return {"email": row[0], "name": row[1], "expires_at": int(row[2])}
+    finally:
+        conn.close()
+
+
+def _expired_magic_link_html() -> HTMLResponse:
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Sign-in link expired — Archives at Five Metal Masonry</title></head>"
+        "<body style='margin:0;background:#f6f1e7;font-family:Georgia,serif;color:#1f1c18;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px'>"
+        "<div style='max-width:460px;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center'>"
+        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;margin-bottom:8px'>Five Metal Masonry</div>"
+        "<h1 style='font-size:22px;font-weight:normal;margin:0 0 12px'>Sign-in link expired or already used</h1>"
+        "<p style='font-size:15px;line-height:1.6;color:#4a4339;margin:0 0 22px'>For security, each sign-in link works once and expires after 15 minutes. Please request a fresh link on the Archives website.</p>"
+        "<a href='/#search' style='display:inline-block;padding:12px 24px;background:#8a6d2f;color:#fffdf8;text-decoration:none;font-size:14px;border-radius:3px'>Return to the Archives</a>"
+        "</div></body></html>"
+    )
+    return HTMLResponse(content=html, status_code=400)
+
+
 @app.post("/api/auth/magic-link/request")
 def api_request_magic_link(payload: MagicLinkRequest):
     """
-    Generates a secure, passwordless magic link token.
-    No passwords are requested or stored.
+    Generates a secure, passwordless magic link token persisted in the database
+    so it survives Cloud Run scale-to-zero and multi-instance routing.
     """
     email = payload.email.strip().lower()
     if not email or "@" not in email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
-    
+
     token = secrets.token_urlsafe(32)
     name = payload.name or email.split("@")[0].replace(".", " ").title()
-    
-    magic_link_store[token] = {
-        "email": email,
-        "name": name,
-        "expires_at": time.time() + 900  # 15 minutes
-    }
-    
+    _save_magic_link_token(token, email, name, int(time.time()) + 900)  # 15 minutes
+
     if email_enabled():
         # Never return the token to the caller: only the mailbox owner can sign in.
         sent = send_magic_link(email, name, token)
         if not sent:
-            magic_link_store.pop(token, None)
+            _delete_magic_link_token(token)
             raise HTTPException(status_code=502, detail="We could not send the sign-in email. Please try again shortly.")
         return {
             "status": "success",
@@ -464,21 +549,48 @@ def api_request_magic_link(payload: MagicLinkRequest):
         "verify_url": f"/api/auth/magic-link/verify?token={token}"
     }
 
+
 @app.get("/api/auth/magic-link/verify")
 def api_verify_magic_link_get(token: str):
-    """Verifies magic link token from email link click and redirects to archive."""
-    data = magic_link_store.get(token)
-    if not data or data["expires_at"] < time.time():
-        raise HTTPException(status_code=400, detail="Sign-in link is invalid or has expired. Please request a new link.")
-    
+    """
+    Validates token without consuming it on GET (protecting against email security link-scanners),
+    and immediately submits a POST to complete sign-in.
+    """
+    data = _peek_magic_link_token(token)
+    if not data:
+        return _expired_magic_link_html()
+
+    safe_tok = html_escape(token, quote=True)
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='robots' content='noindex'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Signing you in — Archives at Five Metal Masonry</title></head>"
+        "<body style='margin:0;background:#f6f1e7;font-family:Georgia,serif;color:#1f1c18;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px'>"
+        "<form id='f' method='POST' action='/api/auth/magic-link/complete' style='max-width:440px;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center'>"
+        "<input type='hidden' name='token' value='" + safe_tok + "'>"
+        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;margin-bottom:8px'>Five Metal Masonry</div>"
+        "<p style='font-size:16px;margin:0 0 18px'>Completing your sign-in to the Archives…</p>"
+        "<button type='submit' style='padding:12px 24px;background:#8a6d2f;color:#fffdf8;border:0;font-family:Georgia,serif;font-size:14px;border-radius:3px;cursor:pointer'>Continue to the Archives</button>"
+        "</form><script>document.getElementById('f').submit();</script></body></html>"
+    )
+    return HTMLResponse(content=html, status_code=200)
+
+
+@app.post("/api/auth/magic-link/complete")
+def api_verify_magic_link_complete(token: str = Form(...)):
+    """Consumes magic link token via POST, sets session cookie, and redirects to the archive."""
+    data = _consume_magic_link_token(token)
+    if not data:
+        return _expired_magic_link_html()
+
     email = data["email"]
     name = data["name"]
     is_admin = email.lower() in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
     role = "admin" if is_admin else ("curator" if "curator" in email else "scholar")
-    
+
     user = upsert_user(email=email, full_name=name, role=role)
     ensure_trial_subscription(user["id"], email)
-    
+
     session_token = create_session_token(user)
     response = RedirectResponse(url="/#search", status_code=303)
     response.set_cookie(
@@ -488,30 +600,29 @@ def api_verify_magic_link_get(token: str):
         samesite="lax",
         max_age=7 * 24 * 3600
     )
-    magic_link_store.pop(token, None)
     return response
+
 
 @app.post("/api/auth/magic-link/verify")
 def api_verify_magic_link_post(payload: MagicLinkVerifyPayload):
-    """Verifies magic link token and establishes authenticated session with 30-Day Trial."""
-    token = payload.token
-    data = magic_link_store.get(token)
-    if not data or data["expires_at"] < time.time():
+    """Verifies magic link token via JSON POST and establishes authenticated session with 30-Day Trial."""
+    data = _consume_magic_link_token(payload.token)
+    if not data:
         raise HTTPException(status_code=400, detail="Sign-in link is invalid or has expired.")
-    
+
     email = data["email"]
     name = data["name"]
     is_admin = email.lower() in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
     role = "admin" if is_admin else ("curator" if "curator" in email else "scholar")
-    
+
     user = upsert_user(email=email, full_name=name, role=role)
     trial_info = ensure_trial_subscription(user["id"], email)
-    
+
     has_sub = is_admin or role == "curator" or check_active_subscription(user["id"])
     user["has_active_sub"] = has_sub
     user["subscription_tier"] = "admin" if is_admin else ("curator" if role == "curator" else "trial_member")
     user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if role == "curator" else "Scholar Pro (30-Day Free Trial)")
-    
+
     session_token = create_session_token(user)
     response = JSONResponse({
         "status": "success",
@@ -526,8 +637,359 @@ def api_verify_magic_link_post(payload: MagicLinkVerifyPayload):
         samesite="lax",
         max_age=7 * 24 * 3600
     )
-    magic_link_store.pop(token, None)
     return response
+
+
+# ----------------------------------------------------------------------------
+# UNIFIED ARCHIVES REGISTRATION (Student & Scholar Access)
+# ----------------------------------------------------------------------------
+MAX_ID_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+ALLOWED_ID_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf"}
+ALLOWED_ID_MIMES = {"image/jpeg", "image/jpg", "image/png", "application/pdf"}
+
+
+def _ensure_registration_tables(conn) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS archive_registrations (
+            id VARCHAR PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            access_type VARCHAR NOT NULL,
+            first_name VARCHAR NOT NULL,
+            last_name VARCHAR NOT NULL,
+            email VARCHAR NOT NULL,
+            contact_number VARCHAR NOT NULL,
+            whatsapp_opt_in BOOLEAN DEFAULT FALSE,
+            whatsapp_updates_opt_in BOOLEAN DEFAULT FALSE,
+            institution_name VARCHAR,
+            id_valid_until VARCHAR,
+            id_proof_file_id VARCHAR,
+            id_proof_url VARCHAR,
+            id_proof_filename VARCHAR,
+            id_proof_mime VARCHAR,
+            id_proof_size_bytes BIGINT,
+            id_card_hash VARCHAR,
+            status VARCHAR DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS registration_id_files (
+            id VARCHAR PRIMARY KEY,
+            registration_id VARCHAR NOT NULL,
+            filename VARCHAR NOT NULL,
+            content_type VARCHAR NOT NULL,
+            size_bytes BIGINT NOT NULL,
+            content_base64 TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+
+
+def _detect_valid_id_file(file_bytes: bytes, filename: str, content_type: Optional[str]) -> Tuple[str, str]:
+    """Validates extension, MIME, and magic bytes for JPG/JPEG/PNG/PDF uploads."""
+    ext = Path(filename or "").suffix.lower()
+    if ext not in ALLOWED_ID_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Please upload your College ID as JPG, JPEG, PNG, or PDF.",
+        )
+    if content_type and content_type.lower().split(";")[0].strip() not in ALLOWED_ID_MIMES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Allowed formats: JPG, JPEG, PNG, or PDF.",
+        )
+    if file_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg", "image/jpeg"
+    if file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png", "image/png"
+    if file_bytes.startswith(b"%PDF-"):
+        return ".pdf", "application/pdf"
+    raise HTTPException(
+        status_code=400,
+        detail="The uploaded file does not appear to be a valid JPG, PNG, or PDF document.",
+    )
+
+
+@app.post("/api/auth/register")
+async def api_archive_register(
+    access_type: str = Form(...),
+    first_name: str = Form(...),
+    last_name: str = Form(...),
+    email: str = Form(...),
+    contact_number: str = Form(...),
+    whatsapp_opt_in: bool = Form(False),
+    whatsapp_updates_opt_in: bool = Form(False),
+    institution_name: Optional[str] = Form(None),
+    id_valid_until: Optional[str] = Form(None),
+    college_id_file: Optional[UploadFile] = File(None),
+):
+    """
+    Unified Archives registration for Student Access or Scholar Access.
+    - Captures first name, last name, email ID, contact number, and WhatsApp communication preferences.
+    - For Student Access: requires institution name, College ID validity/expiry date (>= today),
+      and a valid College ID upload (JPG, JPEG, PNG, or PDF; max 5 MB).
+    - Persists registration & private ID file in DB, links Student applications into the Curator
+      approval queue, and emails a passwordless sign-in link.
+    """
+    import base64
+    import hashlib
+    from datetime import date
+
+    atype = (access_type or "").strip().lower()
+    if atype not in {"student", "scholar"}:
+        raise HTTPException(status_code=400, detail="Access type must be 'student' or 'scholar'.")
+
+    fname = (first_name or "").strip()
+    lname = (last_name or "").strip()
+    clean_email = (email or "").strip().lower()
+    phone = (contact_number or "").strip()
+
+    if not fname or not lname:
+        raise HTTPException(status_code=400, detail="First name and last name are required.")
+    if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    digits_only = re.sub(r"\D", "", phone)
+    if len(digits_only) < 7 or len(digits_only) > 15:
+        raise HTTPException(status_code=400, detail="Please enter a valid contact number (7 to 15 digits).")
+
+    full_name = f"{fname} {lname}".strip()
+    clean_inst = (institution_name or "").strip() or None
+    clean_expiry = (id_valid_until or "").strip() or None
+
+    proof_bytes = None
+    proof_mime = None
+    proof_filename = None
+    doc_hash = None
+
+    if atype == "student":
+        if not clean_inst:
+            raise HTTPException(status_code=400, detail="Please enter your College / University / Institution name.")
+        if not clean_expiry:
+            raise HTTPException(status_code=400, detail="Please enter your College ID expiry / validity date.")
+        try:
+            exp_date = date.fromisoformat(clean_expiry)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid expiry date format. Please use YYYY-MM-DD.")
+        if exp_date < date.today():
+            raise HTTPException(
+                status_code=400,
+                detail="Your College ID appears to have expired. Please upload a currently valid student ID.",
+            )
+        if not college_id_file or not college_id_file.filename:
+            raise HTTPException(status_code=400, detail="Please upload a copy of your current valid College ID.")
+
+        proof_bytes = await college_id_file.read()
+        if not proof_bytes:
+            raise HTTPException(status_code=400, detail="The uploaded College ID file is empty.")
+        if len(proof_bytes) > MAX_ID_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="File is too large. Maximum allowed size for College ID uploads is 5 MB.",
+            )
+
+        _, proof_mime = _detect_valid_id_file(proof_bytes, college_id_file.filename, college_id_file.content_type)
+        proof_filename = Path(college_id_file.filename).name[:160]
+        doc_hash = hashlib.sha256(proof_bytes).hexdigest()
+
+    is_admin = clean_email in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
+    role = "admin" if is_admin else "scholar"
+    user = upsert_user(email=clean_email, full_name=full_name, role=role)
+    user_id = user["id"]
+    ensure_trial_subscription(user_id, clean_email)
+
+    reg_id = f"reg_{uuid.uuid4().hex[:10]}"
+    file_id = None
+    proof_url = None
+
+    conn = get_db()
+    try:
+        _ensure_registration_tables(conn)
+
+        if atype == "student" and proof_bytes is not None:
+            # Prevent duplicate ID card reuse across different accounts
+            dup_id = conn.execute(
+                "SELECT id FROM user_subscriptions WHERE id_card_hash = ? AND user_id != ?;",
+                (doc_hash, user_id),
+            ).fetchone()
+            if dup_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="This College ID document has already been submitted under another account.",
+                )
+
+            file_id = f"idfile_{uuid.uuid4().hex[:12]}"
+            proof_url = f"/api/admin/registration-id/{file_id}"
+            b64_data = base64.b64encode(proof_bytes).decode("ascii")
+            conn.execute(
+                """
+                INSERT INTO registration_id_files (id, registration_id, filename, content_type, size_bytes, content_base64)
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (file_id, reg_id, proof_filename, proof_mime, len(proof_bytes), b64_data),
+            )
+
+            # Wire into existing user_subscriptions Curator approval queue
+            existing_sub = conn.execute(
+                "SELECT id FROM user_subscriptions WHERE user_id = ?;",
+                (user_id,),
+            ).fetchone()
+            sub_id = existing_sub[0] if existing_sub else f"sub_std_{uuid.uuid4().hex[:8]}"
+            notes = f"Registered via Archives form. Contact: {phone}. WhatsApp: {'Yes' if whatsapp_opt_in else 'No'}. ID valid until: {clean_expiry}."
+            if existing_sub:
+                conn.execute(
+                    """
+                    UPDATE user_subscriptions
+                    SET tier = 'student', status = 'pending_approval', verification_status = 'pending',
+                        institution_name = ?, id_proof_url = ?, amount_inr = 350.0,
+                        billing_cycle = 'monthly', id_card_hash = ?,
+                        llm_extracted_name = ?, llm_extracted_institution = ?,
+                        llm_verification_status = 'submitted_registration', llm_verification_notes = ?
+                    WHERE id = ?;
+                    """,
+                    (clean_inst, proof_url, doc_hash, full_name, clean_inst, notes, sub_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO user_subscriptions (
+                        id, user_id, tier, status, verification_status, institution_name,
+                        id_proof_url, amount_inr, billing_cycle, payment_method, id_card_hash,
+                        llm_extracted_name, llm_extracted_institution,
+                        llm_verification_status, llm_verification_notes
+                    ) VALUES (?, ?, 'student', 'pending_approval', 'pending', ?, ?, 350.0, 'monthly', 'student_proof', ?, ?, ?, 'submitted_registration', ?);
+                    """,
+                    (sub_id, user_id, clean_inst, proof_url, doc_hash, full_name, clean_inst, notes),
+                )
+
+        reg_status = "pending_student_verification" if atype == "student" else "active_trial"
+        conn.execute(
+            """
+            INSERT INTO archive_registrations (
+                id, user_id, access_type, first_name, last_name, email, contact_number,
+                whatsapp_opt_in, whatsapp_updates_opt_in, institution_name, id_valid_until,
+                id_proof_file_id, id_proof_url, id_proof_filename, id_proof_mime,
+                id_proof_size_bytes, id_card_hash, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                reg_id, user_id, atype, fname, lname, clean_email, phone,
+                bool(whatsapp_opt_in), bool(whatsapp_updates_opt_in), clean_inst, clean_expiry,
+                file_id, proof_url, proof_filename, proof_mime,
+                len(proof_bytes) if proof_bytes else None, doc_hash, reg_status,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Issue a DB-backed passwordless sign-in link and send transactional emails
+    magic_token = secrets.token_urlsafe(32)
+    _save_magic_link_token(magic_token, clean_email, full_name, int(time.time()) + 900)
+    email_sent = False
+    if email_enabled():
+        email_sent = send_magic_link(clean_email, full_name, magic_token)
+        if atype == "student" and clean_inst:
+            send_student_application_received(clean_email, full_name, clean_inst)
+
+    if atype == "student":
+        msg = (
+            f"Thank you, {fname}! Your Student Access registration and College ID (valid until {clean_expiry}) "
+            f"have been submitted for curator verification. "
+            + (f"We have also emailed a sign-in link to {clean_email}." if email_sent else "Your account is ready.")
+        )
+    else:
+        msg = (
+            f"Welcome, {fname}! Your Scholar Access registration is complete. "
+            + (f"We have emailed a one-click sign-in link to {clean_email} (valid for 15 minutes)." if email_sent else "Your account is ready.")
+        )
+
+    return {
+        "status": "success",
+        "registration_id": reg_id,
+        "access_type": atype,
+        "email": clean_email,
+        "email_sent": email_sent,
+        "message": msg,
+    }
+
+
+@app.get("/api/admin/registration-id/{file_id}")
+def api_get_registration_id_file(file_id: str, request: Request):
+    """Admin/Curator-only endpoint to inspect an uploaded student College ID proof."""
+    import base64
+
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["admin", "curator"]:
+        raise HTTPException(status_code=403, detail="Forbidden: Reserved for Administrators and Curators.")
+
+    conn = get_db()
+    try:
+        _ensure_registration_tables(conn)
+        row = conn.execute(
+            "SELECT filename, content_type, content_base64 FROM registration_id_files WHERE id = ?;",
+            (file_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Uploaded College ID document not found.")
+
+    filename, content_type, b64_data = row
+    raw = base64.b64decode(b64_data)
+    safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', filename or 'college_id')
+    return Response(
+        content=raw,
+        media_type=content_type or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+    )
+
+
+@app.get("/api/admin/registrations")
+def api_list_archive_registrations(request: Request):
+    """Admin/Curator list of all Archives registrations."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["admin", "curator"]:
+        raise HTTPException(status_code=403, detail="Forbidden: Reserved for Administrators and Curators.")
+
+    conn = get_db()
+    try:
+        _ensure_registration_tables(conn)
+        rows = conn.execute(
+            """
+            SELECT id, access_type, first_name, last_name, email, contact_number,
+                   whatsapp_opt_in, whatsapp_updates_opt_in, institution_name,
+                   id_valid_until, id_proof_url, id_proof_filename, id_proof_size_bytes,
+                   status, created_at
+            FROM archive_registrations
+            ORDER BY created_at DESC;
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "registrations": [
+            {
+                "id": r[0],
+                "access_type": r[1],
+                "first_name": r[2],
+                "last_name": r[3],
+                "email": r[4],
+                "contact_number": r[5],
+                "whatsapp_opt_in": bool(r[6]),
+                "whatsapp_updates_opt_in": bool(r[7]),
+                "institution_name": r[8],
+                "id_valid_until": r[9],
+                "id_proof_url": r[10],
+                "id_proof_filename": r[11],
+                "id_proof_size_bytes": r[12],
+                "status": r[13],
+                "created_at": str(r[14]) if r[14] else None,
+            }
+            for r in rows
+        ]
+    }
 
 @app.post("/api/auth/demo-login")
 def api_auth_demo_login(payload: DemoAuthPayload):

@@ -7664,3 +7664,204 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+
+// ============================================================================
+// UNIFIED ARCHIVES REGISTRATION MODAL (Student / Scholar Access)
+// ============================================================================
+const REG_MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const REG_ALLOWED_EXTS = [".jpg", ".jpeg", ".png", ".pdf"];
+const REG_ALLOWED_MIMES = ["image/jpeg", "image/jpg", "image/png", "application/pdf"];
+
+window.openArchiveRegisterModal = function (defaultType) {
+  const modal = document.getElementById("archiveRegisterModal");
+  const form = document.getElementById("archiveRegisterForm");
+  const successSec = document.getElementById("regSuccessSection");
+  const errEl = document.getElementById("regFormError");
+  const fbEl = document.getElementById("regFileFeedback");
+  const submitBtn = document.getElementById("regSubmitBtn");
+  const expiryInput = document.getElementById("regIdValidUntil");
+
+  if (form) {
+    form.reset();
+    form.style.display = "block";
+  }
+  if (successSec) successSec.style.display = "none";
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+  if (fbEl) {
+    fbEl.style.display = "none";
+    fbEl.textContent = "";
+    fbEl.classList.remove("error");
+  }
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Complete Registration";
+  }
+  if (expiryInput) {
+    expiryInput.min = new Date().toISOString().split("T")[0];
+  }
+
+  window.selectRegistrationAccessType(defaultType === "student" ? "student" : "scholar");
+  if (modal) modal.classList.add("open");
+};
+
+window.selectRegistrationAccessType = function (type) {
+  const isStudent = type === "student";
+  const scholarRadio = document.getElementById("regTypeScholar");
+  const studentRadio = document.getElementById("regTypeStudent");
+  const scholarCard = document.getElementById("regTypeCardScholar");
+  const studentCard = document.getElementById("regTypeCardStudent");
+  const studentFields = document.getElementById("regStudentFields");
+  const instInput = document.getElementById("regInstitution");
+  const expiryInput = document.getElementById("regIdValidUntil");
+  const fileInput = document.getElementById("regCollegeIdFile");
+  const submitBtn = document.getElementById("regSubmitBtn");
+
+  if (scholarRadio) scholarRadio.checked = !isStudent;
+  if (studentRadio) studentRadio.checked = isStudent;
+  if (scholarCard) scholarCard.classList.toggle("active", !isStudent);
+  if (studentCard) studentCard.classList.toggle("active", isStudent);
+  if (studentFields) studentFields.style.display = isStudent ? "block" : "none";
+
+  if (instInput) instInput.required = isStudent;
+  if (expiryInput) expiryInput.required = isStudent;
+  if (fileInput) fileInput.required = isStudent;
+  if (submitBtn && !submitBtn.disabled) {
+    submitBtn.textContent = isStudent ? "Submit Student Registration" : "Complete Scholar Registration";
+  }
+};
+
+window.handleRegCollegeIdChange = function (input) {
+  const fb = document.getElementById("regFileFeedback");
+  if (!fb) return;
+  const file = input && input.files && input.files[0];
+  if (!file) {
+    fb.style.display = "none";
+    fb.textContent = "";
+    fb.classList.remove("error");
+    return;
+  }
+
+  const lowerName = (file.name || "").toLowerCase();
+  const hasValidExt = REG_ALLOWED_EXTS.some((ext) => lowerName.endsWith(ext));
+  const hasValidMime = !file.type || REG_ALLOWED_MIMES.includes(file.type.toLowerCase());
+
+  if (!hasValidExt || !hasValidMime) {
+    fb.textContent = "Invalid file type. Please upload a JPG, JPEG, PNG, or PDF file.";
+    fb.classList.add("error");
+    fb.style.display = "block";
+    input.value = "";
+    return;
+  }
+
+  if (file.size > REG_MAX_FILE_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(2);
+    fb.textContent = `File is too large (${mb} MB). Maximum allowed size is 5 MB.`;
+    fb.classList.add("error");
+    fb.style.display = "block";
+    input.value = "";
+    return;
+  }
+
+  const sizeLabel = file.size >= 1024 * 1024
+    ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+    : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+  fb.textContent = `Selected: ${file.name} (${sizeLabel})`;
+  fb.classList.remove("error");
+  fb.style.display = "block";
+};
+
+window.handleArchiveRegisterSubmit = async function (event) {
+  event.preventDefault();
+  const form = document.getElementById("archiveRegisterForm");
+  const errEl = document.getElementById("regFormError");
+  const submitBtn = document.getElementById("regSubmitBtn");
+  const successSec = document.getElementById("regSuccessSection");
+  const successTitle = document.getElementById("regSuccessTitle");
+  const successMsg = document.getElementById("regSuccessMessage");
+
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = "block";
+    }
+  };
+  if (errEl) errEl.style.display = "none";
+
+  const isStudent = Boolean(document.getElementById("regTypeStudent")?.checked);
+  const accessType = isStudent ? "student" : "scholar";
+  const firstName = (document.getElementById("regFirstName")?.value || "").trim();
+  const lastName = (document.getElementById("regLastName")?.value || "").trim();
+  const email = (document.getElementById("regEmail")?.value || "").trim();
+  const contactNumber = (document.getElementById("regContactNumber")?.value || "").trim();
+  const whatsappOptIn = Boolean(document.getElementById("regWhatsappOptIn")?.checked);
+  const whatsappUpdates = Boolean(document.getElementById("regWhatsappUpdates")?.checked);
+
+  if (!firstName || !lastName) return showErr("Please enter both your First Name and Last Name.");
+  if (!email || !email.includes("@")) return showErr("Please enter a valid Email ID.");
+  const digits = contactNumber.replace(/\D/g, "");
+  if (digits.length < 7 || digits.length > 15) {
+    return showErr("Please enter a valid Contact Number (7 to 15 digits, including country code if outside India).");
+  }
+
+  const fd = new FormData();
+  fd.append("access_type", accessType);
+  fd.append("first_name", firstName);
+  fd.append("last_name", lastName);
+  fd.append("email", email);
+  fd.append("contact_number", contactNumber);
+  fd.append("whatsapp_opt_in", whatsappOptIn ? "true" : "false");
+  fd.append("whatsapp_updates_opt_in", whatsappUpdates ? "true" : "false");
+
+  if (isStudent) {
+    const institution = (document.getElementById("regInstitution")?.value || "").trim();
+    const validUntil = (document.getElementById("regIdValidUntil")?.value || "").trim();
+    const fileInput = document.getElementById("regCollegeIdFile");
+    const file = fileInput && fileInput.files && fileInput.files[0];
+
+    if (!institution) return showErr("Please enter your College, University, or Gurukula name.");
+    if (!validUntil) return showErr("Please select the expiry / validity date shown on your College ID.");
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (validUntil < todayStr) {
+      return showErr("Your College ID expiry date has passed. Please upload a currently valid student ID.");
+    }
+    if (!file) return showErr("Please upload a copy of your current valid College ID (JPG, JPEG, PNG, or PDF, max 5 MB).");
+    if (file.size > REG_MAX_FILE_BYTES) {
+      return showErr("Uploaded College ID exceeds the 5 MB size limit. Please upload a smaller image or PDF.");
+    }
+
+    fd.append("institution_name", institution);
+    fd.append("id_valid_until", validUntil);
+    fd.append("college_id_file", file);
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = isStudent ? "Uploading ID & Submitting..." : "Registering...";
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/register`, {
+      method: "POST",
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Registration failed. Please try again.");
+
+    if (form) form.style.display = "none";
+    if (successTitle) {
+      successTitle.textContent = isStudent ? "Student Registration Submitted" : "Scholar Registration Complete";
+    }
+    if (successMsg) successMsg.textContent = data.message || "Registration successful!";
+    if (successSec) successSec.style.display = "block";
+    if (typeof showToast === "function") showToast(isStudent ? "Student registration submitted!" : "Registration complete — check your email!");
+  } catch (err) {
+    showErr(err.message || "Unable to complete registration right now.");
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = isStudent ? "Submit Student Registration" : "Complete Scholar Registration";
+    }
+  }
+};

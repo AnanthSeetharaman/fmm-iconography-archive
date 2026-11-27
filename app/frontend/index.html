@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=27">
+  <link rel="stylesheet" href="styles.css?v=28">
 </head>
 
 <body class="drm-protected">
@@ -78,7 +78,7 @@
 
     <!-- Top Navigation Bar -->
     <header class="navbar">
-      <a class="brand-section" href="https://fmm-iconography-archive-kiioogld5q-uc.a.run.app/"
+      <a class="brand-section" href="/"
         style="text-decoration: none; color: inherit;">
         <div class="brand-logo-emblem">
           <img src="assets/icons/5mm_website_logo.avif" alt="Five Metal Masonry Logo" class="brand-logo-img" />
@@ -135,6 +135,10 @@
         <!-- Not Authenticated View -->
         <div id="authGuestView" class="auth-guest-view">
           <div id="googleSignInButtonWrapper" class="g-signin-wrapper"></div>
+          <button id="headerRegisterBtn" class="header-register-btn" onclick="openArchiveRegisterModal('scholar')"
+            title="Register for Student or Scholar Access">
+            Register
+          </button>
           <button id="headerSignInBtn" class="auth-signin-btn" onclick="openAuthModal()" title="Sign In">
             <span style="display:flex; align-items:center; justify-content:center;"><img
                 src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="Sign In" /></span>
@@ -1154,7 +1158,7 @@
             <li class="apple-feature-no">Unlimited PDF downloads</li>
           </ul>
           <div class="apple-tier-cta">
-            <button class="apple-btn apple-btn-outline" onclick="openAuthModal()">Start <span
+            <button class="apple-btn apple-btn-outline" onclick="openArchiveRegisterModal('scholar')">Register for <span
                 id="cfgTrialDaysBtn">30</span>-Day Free Trial</button>
           </div>
         </div>
@@ -1182,9 +1186,9 @@
             <li class="apple-feature-yes"><span class="apple-check"></span> Canonical measurement overlays</li>
           </ul>
           <div class="apple-tier-cta">
-            <button class="apple-btn apple-btn-fill" onclick="openStudentApplyModal()"
+            <button class="apple-btn apple-btn-fill" onclick="openArchiveRegisterModal('student')"
               style="background-color: var(--accent); color: #fff;">
-              Apply with Student ID (&#8377;350/mo)
+              Register with Student ID (&#8377;350/mo)
             </button>
           </div>
         </div>
@@ -1826,6 +1830,14 @@
               automatically receive full <strong>30-Day Scholar Pro Trial</strong> access.
             </span>
           </div>
+
+          <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; color: var(--muted);">
+            New to the Archives?
+            <button type="button" onclick="closeModal('authModal'); openArchiveRegisterModal('scholar');"
+              style="background: none; border: none; padding: 0; margin-left: 4px; color: var(--bronze); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: 13px;">
+              Register for Student or Scholar Access
+            </button>
+          </div>
         </div>
 
         <!-- Sent Magic Link View (Shown when email is submitted) -->
@@ -1841,6 +1853,157 @@
             onclick="confirmMagicLinkLogin()">
             <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Enter Archive as Trial
             Member
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 4B: ARCHIVES REGISTRATION (STUDENT / SCHOLAR ACCESS)           -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="archiveRegisterModal">
+    <div class="modal-dialog reg-modal-dialog">
+      <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
+            Archives at Five Metal Masonry
+          </span>
+          <h3 style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+            Register for Archive Access
+          </h3>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('archiveRegisterModal')" aria-label="Close registration modal">
+          <img src="assets/icons/ornament-cross.svg" class="fmm-icon" alt="Close" />
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 0 0 0;">
+        <form id="archiveRegisterForm" onsubmit="handleArchiveRegisterSubmit(event)" novalidate>
+          <!-- Access Type Selector -->
+          <div style="margin-bottom: 16px;">
+            <label class="reg-label">Registration Type <span class="reg-req">*</span></label>
+            <div class="reg-type-grid" role="radiogroup" aria-label="Registration Access Type">
+              <label class="reg-type-card active" id="regTypeCardScholar" onclick="selectRegistrationAccessType('scholar')">
+                <input type="radio" name="access_type" id="regTypeScholar" value="scholar" checked />
+                <div class="reg-type-title">Scholar Access</div>
+                <div class="reg-type-sub">Researchers, collectors &amp; sthapatis · Instant access</div>
+              </label>
+              <label class="reg-type-card" id="regTypeCardStudent" onclick="selectRegistrationAccessType('student')">
+                <input type="radio" name="access_type" id="regTypeStudent" value="student" />
+                <div class="reg-type-title">Student Access</div>
+                <div class="reg-type-sub">University / gurukula students · Valid College ID required</div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Name Row -->
+          <div class="reg-form-grid">
+            <div>
+              <label class="reg-label" for="regFirstName">First Name <span class="reg-req">*</span></label>
+              <input type="text" id="regFirstName" name="first_name" required class="reg-input" placeholder="e.g. Meenakshi" autocomplete="given-name" />
+            </div>
+            <div>
+              <label class="reg-label" for="regLastName">Last Name <span class="reg-req">*</span></label>
+              <input type="text" id="regLastName" name="last_name" required class="reg-input" placeholder="e.g. Sundaram" autocomplete="family-name" />
+            </div>
+          </div>
+
+          <!-- Email & Contact Number Row -->
+          <div class="reg-form-grid">
+            <div>
+              <label class="reg-label" for="regEmail">Email ID <span class="reg-req">*</span></label>
+              <input type="email" id="regEmail" name="email" required class="reg-input" placeholder="name@example.com" autocomplete="email" />
+            </div>
+            <div>
+              <label class="reg-label" for="regContactNumber">Contact Number <span class="reg-req">*</span></label>
+              <input type="tel" id="regContactNumber" name="contact_number" required class="reg-input" placeholder="+91 98765 43210" autocomplete="tel" />
+            </div>
+          </div>
+
+          <!-- Conditional Student Verification Fields -->
+          <div id="regStudentFields" class="reg-student-box" style="display: none;">
+            <div class="reg-student-header">
+              <span>🎓</span>
+              <div>
+                <strong>Student College ID Verification</strong>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">
+                  Upload your current valid college/university ID clearly showing its validity or expiry date.
+                </div>
+              </div>
+            </div>
+
+            <div class="reg-form-grid" style="margin-top: 12px;">
+              <div>
+                <label class="reg-label" for="regInstitution">College / University Name <span class="reg-req">*</span></label>
+                <input type="text" id="regInstitution" name="institution_name" class="reg-input" placeholder="e.g. University of Madras" />
+              </div>
+              <div>
+                <label class="reg-label" for="regIdValidUntil">ID Valid Until / Expiry Date <span class="reg-req">*</span></label>
+                <input type="date" id="regIdValidUntil" name="id_valid_until" class="reg-input" />
+              </div>
+            </div>
+
+            <div style="margin-top: 12px;">
+              <label class="reg-label" for="regCollegeIdFile">
+                Upload Current Valid College ID <span class="reg-req">*</span>
+                <span style="font-weight: 400; color: var(--muted);">(JPG, JPEG, PNG, or PDF · Max 5 MB)</span>
+              </label>
+              <input type="file" id="regCollegeIdFile" name="college_id_file"
+                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                onchange="handleRegCollegeIdChange(this)"
+                class="reg-file-input" />
+              <div id="regFileFeedback" class="reg-file-feedback" style="display: none;"></div>
+            </div>
+          </div>
+
+          <!-- WhatsApp Communication Preferences -->
+          <div class="reg-whatsapp-box">
+            <label class="reg-checkbox-row">
+              <input type="checkbox" id="regWhatsappOptIn" name="whatsapp_opt_in" value="true" />
+              <span>
+                <strong>Communicate via WhatsApp if required</strong>
+                <span class="reg-checkbox-hint">Allow Five Metal Masonry to reach out on WhatsApp at the contact number above regarding your registration, student ID verification, or archive access.</span>
+              </span>
+            </label>
+            <label class="reg-checkbox-row">
+              <input type="checkbox" id="regWhatsappUpdates" name="whatsapp_updates_opt_in" value="true" />
+              <span>
+                <strong>Receive new archive release alerts on WhatsApp</strong>
+                <span class="reg-checkbox-hint">Optional updates when new Panchaloha bronze studies and iconographic plates are published.</span>
+              </span>
+            </label>
+          </div>
+
+          <!-- Inline Validation / Server Error Banner -->
+          <div id="regFormError" class="reg-error-banner" style="display: none;" role="alert"></div>
+
+          <!-- Actions -->
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
+            <button type="button" onclick="closeModal('archiveRegisterModal'); openAuthModal();"
+              style="background: none; border: none; padding: 0; color: var(--muted); font-size: 12.5px; cursor: pointer; text-decoration: underline;">
+              Already registered? Sign In
+            </button>
+            <div style="display: flex; gap: 10px;">
+              <button type="button" class="btn-secondary" onclick="closeModal('archiveRegisterModal')" style="padding: 10px 18px;">
+                Cancel
+              </button>
+              <button type="submit" class="btn-primary" id="regSubmitBtn" style="padding: 10px 22px; font-weight: 600;">
+                Complete Registration
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Registration Success View -->
+        <div id="regSuccessSection" style="display: none; text-align: center; padding: 18px 8px;">
+          <div style="font-size: 36px; margin-bottom: 10px;">✅</div>
+          <h4 id="regSuccessTitle" style="font-family: var(--font-serif); font-size: 20px; margin: 0 0 8px 0; color: var(--ink);">
+            Registration Received
+          </h4>
+          <p id="regSuccessMessage" style="font-size: 14px; color: var(--ink-soft); line-height: 1.6; margin: 0 0 20px 0;"></p>
+          <button type="button" class="btn-primary" onclick="closeModal('archiveRegisterModal')" style="padding: 10px 26px;">
+            Done
           </button>
         </div>
       </div>
@@ -1901,7 +2064,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=50"></script>
+  <script src="app.js?v=51"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
