@@ -402,13 +402,28 @@ document.addEventListener("DOMContentLoaded", () => {
   // On page load keep search area empty until user searches
   // (No auto-search on page load)
 
-  // Restore hash tab if specified
-  if (window.location.hash) {
+  // Restore policy route (path or hash) or hash tab if specified
+  const initialPolicySlug = getPolicySlugFromLocation();
+  if (initialPolicySlug) {
+    setTimeout(() => openPolicyPage(initialPolicySlug, false), 30);
+  } else if (window.location.hash) {
     const targetTab = window.location.hash.replace("#", "").replace("tab-", "");
     if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary"].includes(targetTab)) {
       setTimeout(() => switchTab(targetTab), 50);
     }
   }
+
+  // Support browser Back/Forward across policy routes and tabs
+  window.addEventListener("popstate", () => {
+    const slug = getPolicySlugFromLocation();
+    if (slug) {
+      openPolicyPage(slug, false);
+    } else {
+      const hashTab = (window.location.hash || "").replace("#", "").replace("tab-", "");
+      const validTabs = ["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary"];
+      switchTab(validTabs.includes(hashTab) ? hashTab : "search", { fromPopstate: true });
+    }
+  });
 
   // Display pending toast if set before page reload
   try {
@@ -777,7 +792,7 @@ function initNavigation() {
   });
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, opts = {}) {
   if (tabId === "collections") {
     if (window._skipNextCollectionsLoad) {
       window._skipNextCollectionsLoad = false;
@@ -802,8 +817,17 @@ function switchTab(tabId) {
     }
   }
   state.activeTab = tabId;
+  if (tabId !== "policy") {
+    document.title = "Indian Iconography Archives — Five Metal Masonry";
+  }
   try {
-    history.replaceState(null, null, '#' + tabId);
+    if (!opts.fromPopstate && tabId !== "policy") {
+      if (window.location.pathname && window.location.pathname !== "/") {
+        history.pushState({ tab: tabId }, "", "/#" + tabId);
+      } else {
+        history.replaceState({ tab: tabId }, "", "#" + tabId);
+      }
+    }
   } catch (e) { }
 
   // Update desktop navigation buttons
@@ -7418,11 +7442,81 @@ function updateErDiagramCounts(telemetry) {
 // RAZORPAY INTEGRATION
 // ============================================================================
 
-async function initiateRazorpayPayment(tier = "scholar") {
+let _pendingCheckoutTier = "scholar";
+
+window.openMembershipCheckoutConfirm = function (tier = "scholar") {
+  _pendingCheckoutTier = String(tier || "scholar").toLowerCase();
+  const isStudent = _pendingCheckoutTier === "student";
+  const billingCycle = window._selectedBillingCycle || "monthly";
+  const isAnnual = billingCycle === "annual";
+
+  const planName = isStudent ? "Student Access" : "Scholar Access";
+  const durationText = isAnnual ? "Annual (365 days)" : "Monthly (30 days)";
+
+  let amountDisplay = "";
+  if (isStudent) {
+    const domPrice = document.getElementById("cfgStudentPrice")?.textContent?.trim();
+    amountDisplay = "₹" + (domPrice || (isAnnual ? "1,499" : "149"));
+  } else {
+    const domPrice = document.getElementById("cfgScholarPrice")?.textContent?.trim();
+    amountDisplay = "₹" + (domPrice || (isAnnual ? "3,999" : "399"));
+  }
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setTxt("chkPlanName", planName);
+  setTxt("chkDuration", durationText);
+  setTxt("chkTotalAmount", amountDisplay);
+  setTxt("chkCurrencyTaxes", "INR · Inclusive of applicable taxes (or as shown on invoice)");
+  setTxt("chkRenewalMode", "Fixed-term — expires without automatic renewal");
+
+  const cb = document.getElementById("chkPoliciesAccept");
+  if (cb) cb.checked = false;
+
+  const errEl = document.getElementById("chkFormError");
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+
+  openModal("membershipCheckoutConfirmModal");
+};
+
+window.handleCheckoutPolicyCheckboxChange = function () {
+  const errEl = document.getElementById("chkFormError");
+  const cb = document.getElementById("chkPoliciesAccept");
+  if (cb && cb.checked && errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+};
+
+window.confirmAndProceedRazorpay = function () {
+  const cb = document.getElementById("chkPoliciesAccept");
+  const errEl = document.getElementById("chkFormError");
+  if (!cb || !cb.checked) {
+    if (errEl) {
+      errEl.textContent = "Please agree to the Membership & Refund Policy and the Copyright & Usage Policy before proceeding to payment.";
+      errEl.style.display = "block";
+    }
+    return;
+  }
+  closeModal("membershipCheckoutConfirmModal");
+  initiateRazorpayPayment(_pendingCheckoutTier, { confirmedPolicy: true });
+};
+
+async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
   if (!state.currentUser || !state.currentUser.id) {
     sessionStorage.setItem("fmm_pending_razorpay", "true");
     alert("Please sign in first to upgrade your membership.");
     openAuthModal();
+    return;
+  }
+
+  if (!opts.confirmedPolicy) {
+    openMembershipCheckoutConfirm(tier);
     return;
   }
 
@@ -7436,11 +7530,11 @@ async function initiateRazorpayPayment(tier = "scholar") {
   const cycleLabel = billingCycle === "annual" ? "Annual" : "Monthly";
 
   try {
-    // 1. Create Order on Backend (tier + billing_cycle aware)
+    // 1. Create Order on Backend (tier + billing_cycle + explicit policy acceptance)
     const response = await fetch(`${API_BASE}/api/payment/create-order`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tier, billing_cycle: billingCycle })
+      body: JSON.stringify({ tier, billing_cycle: billingCycle, policies_accepted: true })
     });
 
     if (!response.ok) {
@@ -8879,14 +8973,18 @@ window.handleArchiveRegisterSubmit = async function (event) {
   const lastName = (document.getElementById("regLastName")?.value || "").trim();
   const email = (document.getElementById("regEmail")?.value || "").trim();
   const contactNumber = (document.getElementById("regContactNumber")?.value || "").trim();
+  const termsPrivacyAccepted = Boolean(document.getElementById("regTermsPrivacyAccept")?.checked);
+  const marketingUpdatesOptIn = Boolean(document.getElementById("regMarketingOptIn")?.checked);
   const whatsappOptIn = Boolean(document.getElementById("regWhatsappOptIn")?.checked);
-  const emailUpdates = true; // All communications default to the provided email ID
 
   if (!firstName || !lastName) return showErr("Please enter both your First Name and Last Name.");
   if (!email || !email.includes("@")) return showErr("Please enter a valid Email ID.");
   const digits = contactNumber.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) {
     return showErr("Please enter a valid Contact Number (7 to 15 digits, including country code if outside India).");
+  }
+  if (!termsPrivacyAccepted) {
+    return showErr("You must agree to the Terms of Service and acknowledge the Privacy Policy to register.");
   }
 
   const fd = new FormData();
@@ -8895,8 +8993,10 @@ window.handleArchiveRegisterSubmit = async function (event) {
   fd.append("last_name", lastName);
   fd.append("email", email);
   fd.append("contact_number", contactNumber);
+  fd.append("terms_privacy_accepted", "true");
+  fd.append("marketing_updates_opt_in", marketingUpdatesOptIn ? "true" : "false");
   fd.append("whatsapp_opt_in", whatsappOptIn ? "true" : "false");
-  fd.append("email_updates_opt_in", emailUpdates ? "true" : "false");
+  fd.append("email_updates_opt_in", marketingUpdatesOptIn ? "true" : "false");
 
   if (isStudent) {
     const institution = (document.getElementById("regInstitution")?.value || "").trim();
@@ -9136,4 +9236,427 @@ window.setBillingCycle = function (cycle) {
       scholarBtn.textContent = "Upgrade to Scholar (₹399/mo)";
     }
   }
+};
+
+// ============================================================================
+// POLICIES & TERMS PAGES (DIRECT ROUTES + HASH ROUTES + TOC CONTROLLER)
+// ============================================================================
+const POLICY_EFFECTIVE_DATE = "27 November 2026";
+const POLICY_VERSION = "1.0";
+
+const POLICIES_CONTENT = {
+  "privacy-policy": {
+    slug: "privacy-policy",
+    eyebrow: "01 / PRIVACY POLICY",
+    title: "Privacy Policy",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "effective-date-and-operator",
+        heading: "Effective date and operator",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives (the Archives) is operated by Five Metal Masonry, at 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. This policy explains how we handle personal information when you browse, register, subscribe or contact us.`
+        ]
+      },
+      {
+        id: "information-we-collect",
+        heading: "Information we collect",
+        paragraphs: [
+          "Depending on your use, we may collect your name, email address, account identifier, authentication details, membership plan and status, payment reference, billing details required for invoicing, communications, and technical information such as IP address, device/browser details and security logs. Optional preferences are collected only when provided. We do not require sensitive personal information for ordinary browsing."
+        ]
+      },
+      {
+        id: "how-we-use-information",
+        heading: "How we use information",
+        paragraphs: [
+          "We use information to provide and secure accounts, deliver membership access, process payments and invoices, respond to enquiries, prevent abuse, maintain records, improve the service and comply with legal duties. Optional research updates and promotional communications are sent according to your preferences. We process information on applicable lawful grounds, including consent where required."
+        ]
+      },
+      {
+        id: "service-providers-and-disclosures",
+        heading: "Service providers and disclosures",
+        paragraphs: [
+          "We use service providers to host the Archives, authenticate users, store data, process payments and deliver email. These may include Supabase, Razorpay, Google Cloud Run and Google Workspace SMTP. They receive information needed for their services. We may disclose information where legally required, to protect rights or security, or in connection with a lawful business transfer. We do not sell personal information."
+        ]
+      },
+      {
+        id: "payment-information",
+        heading: "Payment information",
+        paragraphs: [
+          "Payment credentials are handled through the payment provider (Razorpay). We retain transaction references, payment status and billing records needed for membership and accounting. We do not store full card numbers, CVV or UPI PINs. The payment provider’s own privacy terms also apply."
+        ]
+      },
+      {
+        id: "cookies-and-similar-technologies",
+        heading: "Cookies and similar technologies",
+        paragraphs: [
+          "Essential cookies or local storage support login, security, session continuity and display preferences. If optional analytics or marketing technologies are enabled, we will identify their providers, purposes and duration and obtain consent where required. You can manage optional preferences through browser controls. Disabling essential storage may affect functionality."
+        ]
+      },
+      {
+        id: "retention-and-security",
+        heading: "Retention and security",
+        paragraphs: [
+          "We retain personal information only as reasonably necessary for the stated purposes, legal recordkeeping, dispute resolution and security. Account data, transaction records, logs and backups may have different retention periods. We use reasonable technical and organisational safeguards, but no online service can guarantee absolute security. We will respond to breaches and notify affected persons or authorities as required by applicable law."
+        ]
+      },
+      {
+        id: "international-processing",
+        heading: "International processing",
+        paragraphs: [
+          "Our service providers may process information outside India. We use appropriate safeguards and comply with applicable transfer restrictions. Users outside India may have additional rights under their local laws."
+        ]
+      },
+      {
+        id: "your-choices-and-rights",
+        heading: "Your choices and rights",
+        paragraphs: [
+          "Subject to applicable law, you may request access to information about your personal data, correction, updating, erasure, withdrawal of consent, grievance redressal and nomination where applicable. Withdrawal does not invalidate earlier lawful processing and may prevent delivery of services that depend on the information. Request account deletion by emailing archives@fivemetalmasonry.com. Legal records may be retained where required. You can unsubscribe from optional updates at any time; essential account messages may continue."
+        ]
+      },
+      {
+        id: "children",
+        heading: "Children",
+        paragraphs: [
+          "Accounts and paid memberships are intended for persons aged 18 or older. Younger learners may browse publicly available material without registration under appropriate supervision. We do not knowingly collect children’s account data; contact us if such data has been provided. If child accounts are introduced, additional safeguards and verifiable parental consent will be implemented as required."
+        ]
+      },
+      {
+        id: "contact-and-updates",
+        heading: "Contact and updates",
+        paragraphs: [
+          "Contact archives@fivemetalmasonry.com for privacy requests. Grievance contact: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com. We will respond within applicable statutory periods. We may update this policy and notify users of material changes; the current version and effective date will be displayed here."
+        ]
+      }
+    ]
+  },
+
+  "terms-of-service": {
+    slug: "terms-of-service",
+    eyebrow: "02 / TERMS OF SERVICE",
+    title: "Terms of Service",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "effective-date-and-agreement",
+        heading: "Effective date and agreement",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. These terms govern use of Indian Iconography Archives, operated by Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. By registering or using the service you agree to applicable terms. Paid memberships are also governed by the Membership & Refund Policy, and use of content by the Copyright & Usage Policy.`
+        ]
+      },
+      {
+        id: "purpose-and-access",
+        heading: "Purpose and access",
+        paragraphs: [
+          "The Archives is a digital knowledge repository for educational, academic and research purposes. Some content is openly accessible; other content or functionality requires an account or paid membership. Access depends on the plan and content availability. The Archives is distinct from the Five Metal Masonry bronze sculpture store, whose transactions are governed by its own policies."
+        ]
+      },
+      {
+        id: "accounts",
+        heading: "Accounts",
+        paragraphs: [
+          "You must be at least 18 to register. Provide accurate information, protect your credentials and promptly report unauthorized access. Accounts are personal and must not be shared or resold. You may close your account through the available account controls or by contacting us at archives@fivemetalmasonry.com. Closing an account does not automatically cancel external payment mandates; follow the cancellation instructions."
+        ]
+      },
+      {
+        id: "acceptable-use",
+        heading: "Acceptable use",
+        paragraphs: [
+          "Use the Archives lawfully and respectfully. Do not bypass access controls, disrupt the service, impersonate others, introduce malicious code, share credentials, scrape or bulk-download protected content, or use the service to infringe rights. Normal browsing, authorized downloads and legally permitted uses remain allowed."
+        ]
+      },
+      {
+        id: "intellectual-property",
+        heading: "Intellectual property",
+        paragraphs: [
+          "Access does not transfer ownership of content. Original research, photographs, illustrations and other protected material are subject to the Copyright & Usage Policy. Third-party and public-domain material may have different rights. Nothing in these terms removes statutory exceptions or mandatory rights."
+        ]
+      },
+      {
+        id: "academic-and-research-disclaimer",
+        heading: "Academic and research disclaimer",
+        paragraphs: [
+          "The material presented in the Indian Iconography Archives is intended for educational, academic and research purposes. The Archives is an evolving body of research, documentation and interpretation. While every effort is made to ensure accuracy through textual references, field documentation and iconographic study, interpretations may vary across texts, regional traditions and scholarly perspectives. Content may be revised or updated as further information becomes available."
+        ]
+      },
+      {
+        id: "availability-and-changes",
+        heading: "Availability and changes",
+        paragraphs: [
+          "We aim to provide reliable access, but maintenance, technical issues and circumstances beyond our control may interrupt service. We may correct, revise or reorganise material as research progresses. We will communicate material changes to paid services and provide remedies where applicable. We do not promise that every study will be completed or published by a particular date."
+        ]
+      },
+      {
+        id: "suspension-and-termination",
+        heading: "Suspension and termination",
+        paragraphs: [
+          "We may restrict access where reasonably necessary to address security risks, unlawful use, infringement or material violations of these terms. Where practicable, we will provide notice and an opportunity to respond. Users may contact us to challenge a decision. Any refund or remaining paid entitlement will be handled under the Membership & Refund Policy and applicable law."
+        ]
+      },
+      {
+        id: "liability",
+        heading: "Liability",
+        paragraphs: [
+          "To the extent permitted by law, we are not responsible for indirect loss arising from reliance on research interpretations or service interruptions beyond our reasonable control. Nothing excludes liability that cannot lawfully be excluded, or limits mandatory consumer remedies. Users should independently verify material for formal academic or professional reliance."
+        ]
+      },
+      {
+        id: "governing-law-and-grievances",
+        heading: "Governing law and grievances",
+        paragraphs: [
+          "These terms are governed by the laws of India, subject to mandatory rights and competent consumer or other forums available under applicable law. Please contact archives@fivemetalmasonry.com for support or grievances. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com."
+        ]
+      },
+      {
+        id: "updates",
+        heading: "Updates",
+        paragraphs: [
+          "We may revise these terms to reflect changes in the service or law. Material changes will be communicated where appropriate and will not retrospectively remove accrued rights. The current version and effective date will be displayed on this page."
+        ]
+      }
+    ]
+  },
+
+  "copyright-usage": {
+    slug: "copyright-usage",
+    eyebrow: "03 / COPYRIGHT & USAGE POLICY",
+    title: "Copyright & Usage Policy",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "effective-date-and-rights",
+        heading: "Effective date and rights",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. The Archives contains original research, descriptions, photographs, illustrations, iconographic studies and curated material. Copyright belongs to Five Metal Masonry or the relevant rights holder where protected. We do not claim ownership of historical sculptures, public-domain texts or third-party works merely because they appear in the Archives.`
+        ]
+      },
+      {
+        id: "permitted-use",
+        heading: "Permitted use",
+        paragraphs: [
+          "You may browse, read, cite and use material for personal learning, private study and research. Authorized downloads may be retained for personal reference, subject to the relevant access terms and rights notices. Short quotations and other uses permitted by applicable copyright law remain available. Open Access identifies viewing availability; it is not an open licence for all reproduction."
+        ]
+      },
+      {
+        id: "attribution",
+        heading: "Attribution",
+        paragraphs: [
+          "When citing material, identify the author or credited creator, study title, plate or page number, Indian Iconography Archives (an initiative by Five Metal Masonry), URL and access date. Include original museum, temple or textual source credits when stated.",
+          "Example: [Creator], [Study title], plate [number], Indian Iconography Archives, [URL], accessed [date]. Attribution alone does not authorize reproduction."
+        ]
+      },
+      {
+        id: "permission-and-restrictions",
+        heading: "Permission and restrictions",
+        paragraphs: [
+          "Unless separately licensed or permitted by law, obtain written permission before reproducing substantial portions, publishing archival plates or illustrations, redistributing PDFs, commercial reuse, bulk extraction or using protected material for AI training. Do not remove attribution or watermarks to conceal provenance, or bypass access controls. These terms do not restrict public-domain material or lawful exceptions, including applicable fair dealing."
+        ]
+      },
+      {
+        id: "third-party-material-and-corrections",
+        heading: "Third-party material and corrections",
+        paragraphs: [
+          "Follow any source-specific rights notices. Permission from the Archives covers only rights we control; other permissions may be necessary. Rights holders may request correction, attribution or removal by sending the material URL, details of the concern and evidence of rights to archives@fivemetalmasonry.com. We will review the request and respond appropriately."
+        ]
+      },
+      {
+        id: "permission-requests",
+        heading: "Permission requests",
+        paragraphs: [
+          "Contact archives@fivemetalmasonry.com with the study/plate, intended use, publication medium, distribution and any commercial context. Permission is not assumed until granted. This policy may be updated with notice of material changes."
+        ]
+      }
+    ]
+  },
+
+  "membership-refund": {
+    slug: "membership-refund",
+    eyebrow: "04 / MEMBERSHIP & REFUND POLICY",
+    title: "Membership & Refund Policy",
+    effectiveDate: POLICY_EFFECTIVE_DATE,
+    lastUpdated: POLICY_EFFECTIVE_DATE,
+    version: POLICY_VERSION,
+    sections: [
+      {
+        id: "effective-date-and-philosophy",
+        heading: "Effective date and philosophy",
+        paragraphs: [
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible. Membership contributions help sustain the research, documentation and digital infrastructure required to keep this knowledge available. Paid membership is a purchase of defined digital access benefits, not a charitable donation.`
+        ]
+      },
+      {
+        id: "plans-and-pricing",
+        heading: "Plans and pricing",
+        paragraphs: [
+          "Available membership plans, including Student and Scholar where offered, their duration, access privileges, download limits and eligibility requirements are displayed on the Membership page. The checkout will show the applicable currency, taxes and total payable before confirmation. No unapproved price or eligibility conditions are implied by this policy."
+        ]
+      },
+      {
+        id: "activation-and-validity",
+        heading: "Activation and validity",
+        paragraphs: [
+          "Membership begins when payment is successfully confirmed and the account is activated. Access continues for the purchased term, subject to these policies. If payment succeeds but access is not activated, contact support at archives@fivemetalmasonry.com with your transaction reference. We will investigate and restore access or provide an appropriate remedy."
+        ]
+      },
+      {
+        id: "renewals-and-cancellation",
+        heading: "Renewals and cancellation",
+        paragraphs: [
+          "The checkout will clearly state whether a plan is fixed-term or automatically renewing. A fixed-term membership expires without another charge unless renewed. If automatic renewal is enabled, recurring charges require express authorization; the renewal amount, interval and cancellation method will be disclosed before purchase. Cancel through your account controls or by contacting archives@fivemetalmasonry.com before the next renewal. Cancellation stops future renewal and normally retains access until the paid term ends, unless a refund or applicable law requires otherwise."
+        ]
+      },
+      {
+        id: "expiry-and-downloads",
+        heading: "Expiry and downloads",
+        paragraphs: [
+          "After expiry, member-only online access and new restricted downloads cease. Public content remains available. Previously authorized downloads may be kept for personal reference under the Copyright & Usage Policy. Membership does not transfer copyright or permit redistribution."
+        ]
+      },
+      {
+        id: "refunds",
+        heading: "Refunds",
+        paragraphs: [
+          "Because membership provides digital access, cancellation for a change of mind after access has been supplied does not ordinarily qualify for a refund, except where applicable law requires otherwise. We will assess requests involving duplicate or erroneous charges, unauthorized payments, failure to provide purchased access, material service deficiencies or other legally required grounds. Nothing in this policy limits mandatory consumer rights."
+        ]
+      },
+      {
+        id: "requesting-a-refund",
+        heading: "Requesting a refund",
+        paragraphs: [
+          "Email archives@fivemetalmasonry.com with your registered email, transaction reference, payment date and reason. Do not send card credentials or banking passwords. We will acknowledge consumer grievances within 48 hours and aim to resolve them within one month, or sooner where required by law. Approved refunds will be initiated promptly through the original payment method where possible; settlement time depends on the payment provider and applicable rules."
+        ]
+      },
+      {
+        id: "failed-or-disputed-payments",
+        heading: "Failed or disputed payments",
+        paragraphs: [
+          "A failed payment does not activate a membership. If your account is debited but payment appears unsuccessful, contact us and the payment provider. Duplicate or unauthorized charges will be investigated and handled in accordance with payment rules and applicable law. We may suspend disputed access only where reasonably necessary and will communicate the next steps."
+        ]
+      },
+      {
+        id: "changes-to-plans",
+        heading: "Changes to plans",
+        paragraphs: [
+          "We may revise fees or benefits for future purchases or renewals with appropriate notice. We will not charge a revised recurring amount without required authorization. If a material reduction affects an existing paid term, we will provide an appropriate remedy in accordance with applicable law."
+        ]
+      },
+      {
+        id: "contact-and-grievances",
+        heading: "Contact and grievances",
+        paragraphs: [
+          "Membership support: archives@fivemetalmasonry.com. Operator: Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, India. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Email: archives@fivemetalmasonry.com. Users retain access to applicable consumer grievance and dispute-resolution mechanisms."
+        ]
+      },
+      {
+        id: "policy-updates",
+        heading: "Policy updates",
+        paragraphs: [
+          "The current effective date and version will be displayed on this page. Material changes will be communicated as appropriate and will not remove rights already accrued."
+        ]
+      }
+    ]
+  }
+};
+
+function getPolicySlugFromLocation() {
+  const pathSlug = (window.location.pathname || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (POLICIES_CONTENT[pathSlug]) return pathSlug;
+  const hashSlug = (window.location.hash || "").replace(/^#\/?/, "").toLowerCase();
+  if (POLICIES_CONTENT[hashSlug]) return hashSlug;
+  return null;
+}
+
+function _formatPolicyParagraphHtml(text) {
+  let safe = _escHtml(text);
+  // Linkify archives@fivemetalmasonry.com
+  safe = safe.replace(
+    /archives@fivemetalmasonry\.com/g,
+    '<a href="mailto:archives@fivemetalmasonry.com" class="policy-inline-link">archives@fivemetalmasonry.com</a>'
+  );
+  return safe;
+}
+
+window.scrollToPolicySection = function (sectionId) {
+  const el = document.getElementById("policy-sec-" + sectionId);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  const mobileToc = document.getElementById("policyTocMobile");
+  if (mobileToc && mobileToc.open) mobileToc.open = false;
+};
+
+window.openPolicyPage = function (policySlug, pushHistory = true) {
+  const doc = POLICIES_CONTENT[policySlug] || POLICIES_CONTENT["privacy-policy"];
+  if (!doc) return;
+
+  // Close any open mobile drawer or desktop dropdown
+  if (typeof closeMobileDrawer === "function") closeMobileDrawer();
+  if (typeof closeDesktopStudiesDropdown === "function") closeDesktopStudiesDropdown(false);
+
+  const eyebrowEl = document.getElementById("policyEyebrow");
+  const titleEl = document.getElementById("policyTitle");
+  const metaEl = document.getElementById("policyMetaStrip");
+  const tocDesktop = document.getElementById("policyTocDesktopList");
+  const tocMobile = document.getElementById("policyTocMobileList");
+  const articleEl = document.getElementById("policyArticleBody");
+
+  if (eyebrowEl) eyebrowEl.textContent = doc.eyebrow;
+  if (titleEl) titleEl.textContent = doc.title;
+  if (metaEl) {
+    metaEl.innerHTML =
+      `<span><strong>Effective:</strong> ${_escHtml(doc.effectiveDate)}</span>` +
+      `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
+      `<span><strong>Last Updated:</strong> ${_escHtml(doc.lastUpdated)}</span>` +
+      `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
+      `<span><strong>Version:</strong> ${_escHtml(doc.version)}</span>`;
+  }
+
+  const tocHtml = doc.sections.map((sec) =>
+    `<a href="#${sec.id}" class="policy-toc-link" onclick="scrollToPolicySection('${sec.id}'); return false;">${_escHtml(sec.heading)}</a>`
+  ).join("");
+  if (tocDesktop) tocDesktop.innerHTML = tocHtml;
+  if (tocMobile) tocMobile.innerHTML = tocHtml;
+
+  const mobileTocDetails = document.getElementById("policyTocMobile");
+  if (mobileTocDetails) mobileTocDetails.open = false;
+
+  if (articleEl) {
+    articleEl.innerHTML = doc.sections.map((sec) => {
+      const paras = sec.paragraphs.map((p) => `<p>${_formatPolicyParagraphHtml(p)}</p>`).join("");
+      return `<section class="policy-section" id="policy-sec-${sec.id}"><h2>${_escHtml(sec.heading)}</h2>${paras}</section>`;
+    }).join("");
+  }
+
+  // Highlight active policy switcher pill
+  document.querySelectorAll(".policy-switch-link").forEach((link) => {
+    const isActive = link.dataset.policy === doc.slug;
+    link.classList.toggle("active", isActive);
+    if (isActive) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  // Activate policy screen pane
+  switchTab("policy", { fromPopstate: true });
+  document.title = `${doc.title} — Indian Iconography Archives`;
+
+  if (pushHistory) {
+    try {
+      const targetPath = "/" + doc.slug;
+      if (window.location.pathname !== targetPath) {
+        history.pushState({ policy: doc.slug }, "", targetPath);
+      }
+    } catch (e) {
+      try {
+        window.location.hash = "#" + doc.slug;
+      } catch (_) {}
+    }
+  }
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };

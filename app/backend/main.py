@@ -698,6 +698,77 @@ def _ensure_registration_tables(conn) -> None:
         conn.execute("ALTER TABLE archive_registrations ADD COLUMN IF NOT EXISTS email_updates_opt_in BOOLEAN DEFAULT FALSE;")
     except Exception:
         pass
+    _ensure_policy_acceptances_table(conn)
+
+
+POLICY_VERSION_CURRENT = "1.0"
+
+
+def _ensure_policy_acceptances_table(conn) -> None:
+    """Creates immutable policy acceptance & consent audit table (PostgreSQL & DuckDB safe)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS policy_acceptances (
+            id VARCHAR PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            email VARCHAR,
+            policy_id VARCHAR NOT NULL,
+            policy_version VARCHAR NOT NULL,
+            acceptance_action VARCHAR NOT NULL,
+            consent_purpose VARCHAR NOT NULL,
+            accepted_at_utc TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            ip_address VARCHAR,
+            user_agent VARCHAR
+        );
+    """)
+
+
+def _extract_client_meta(request: Optional[Request]) -> Tuple[Optional[str], Optional[str]]:
+    if not request:
+        return None, None
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    ip_addr = fwd or (request.client.host if request.client else None)
+    ua = (request.headers.get("user-agent") or "")[:240] or None
+    return ip_addr, ua
+
+
+def _record_policy_acceptance(
+    conn,
+    user_id: str,
+    email: Optional[str],
+    policy_id: str,
+    acceptance_action: str,
+    consent_purpose: str,
+    policy_version: str = POLICY_VERSION_CURRENT,
+    request: Optional[Request] = None,
+) -> str:
+    """Appends an immutable policy acceptance / consent record with UTC timestamp."""
+    from datetime import datetime, timezone
+
+    _ensure_policy_acceptances_table(conn)
+    rec_id = f"pol_{uuid.uuid4().hex[:14]}"
+    accepted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    ip_addr, ua = _extract_client_meta(request)
+    conn.execute(
+        """
+        INSERT INTO policy_acceptances (
+            id, user_id, email, policy_id, policy_version,
+            acceptance_action, consent_purpose, accepted_at_utc, ip_address, user_agent
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            rec_id,
+            user_id,
+            (email or "").strip().lower() or None,
+            policy_id,
+            policy_version,
+            acceptance_action,
+            consent_purpose,
+            accepted_at,
+            ip_addr,
+            ua,
+        ),
+    )
+    return rec_id
 
 
 def _detect_valid_id_file(file_bytes: bytes, filename: str, content_type: Optional[str]) -> Tuple[str, str]:
@@ -727,6 +798,7 @@ def _detect_valid_id_file(file_bytes: bytes, filename: str, content_type: Option
 
 @app.post("/api/auth/register")
 async def api_archive_register(
+    request: Request,
     access_type: str = Form(...),
     first_name: str = Form(...),
     last_name: str = Form(...),
@@ -734,21 +806,30 @@ async def api_archive_register(
     contact_number: str = Form(...),
     whatsapp_opt_in: bool = Form(False),
     email_updates_opt_in: bool = Form(False),
+    terms_privacy_accepted: bool = Form(False),
+    marketing_updates_opt_in: bool = Form(False),
     institution_name: Optional[str] = Form(None),
     id_valid_until: Optional[str] = Form(None),
     college_id_file: Optional[UploadFile] = File(None),
 ):
     """
     Unified Archives registration for Student Access or Scholar Access.
-    - Captures first name, last name, email ID, contact number, and WhatsApp communication preferences.
+    - Requires explicit Terms of Service agreement and Privacy Policy acknowledgment.
+    - Captures first name, last name, email ID, contact number, and optional update preferences.
     - For Student Access: requires institution name, College ID validity/expiry date (>= today),
       and a valid College ID upload (JPG, JPEG, PNG, or PDF; max 5 MB).
-    - Persists registration & private ID file in DB, links Student applications into the Curator
-      approval queue, and emails a passwordless sign-in link.
+    - Persists registration, immutable policy acceptance records & private ID file in DB, links
+      Student applications into the Curator approval queue, and emails a passwordless sign-in link.
     """
     import base64
     import hashlib
     from datetime import date
+
+    if not terms_privacy_accepted:
+        raise HTTPException(
+            status_code=400,
+            detail="You must agree to the Terms of Service and acknowledge the Privacy Policy to register.",
+        )
 
     atype = (access_type or "").strip().lower()
     if atype not in {"student", "scholar"}:
@@ -877,6 +958,7 @@ async def api_archive_register(
                 )
 
         reg_status = "pending_student_verification" if atype == "student" else "active_trial"
+        effective_updates_opt_in = bool(marketing_updates_opt_in or email_updates_opt_in)
         conn.execute(
             """
             INSERT INTO archive_registrations (
@@ -888,11 +970,30 @@ async def api_archive_register(
             """,
             (
                 reg_id, user_id, atype, fname, lname, clean_email, phone,
-                bool(whatsapp_opt_in), bool(email_updates_opt_in), clean_inst, clean_expiry,
+                bool(whatsapp_opt_in), effective_updates_opt_in, clean_inst, clean_expiry,
                 file_id, proof_url, proof_filename, proof_mime,
                 len(proof_bytes) if proof_bytes else None, doc_hash, reg_status,
             ),
         )
+        # Immutable policy acceptance & consent audit records
+        _record_policy_acceptance(
+            conn, user_id, clean_email, "terms_of_service", "accepted", "registration",
+            request=request,
+        )
+        _record_policy_acceptance(
+            conn, user_id, clean_email, "privacy_policy", "acknowledged", "registration",
+            request=request,
+        )
+        if marketing_updates_opt_in:
+            _record_policy_acceptance(
+                conn, user_id, clean_email, "marketing_updates", "opted_in", "marketing_updates",
+                request=request,
+            )
+        if whatsapp_opt_in:
+            _record_policy_acceptance(
+                conn, user_id, clean_email, "whatsapp_updates", "opted_in", "whatsapp_updates",
+                request=request,
+            )
         conn.commit()
     finally:
         conn.close()
@@ -1288,6 +1389,7 @@ class PaymentVerifyRequest(BaseModel):
 class CreateOrderPayload(BaseModel):
     tier: str = "scholar"
     billing_cycle: str = "monthly"
+    policies_accepted: bool = False
 
 def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "monthly"):
     """Maps a requested tier + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
@@ -1308,6 +1410,12 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized. Please sign in to upgrade.")
+
+    if not (payload and payload.policies_accepted):
+        raise HTTPException(
+            status_code=400,
+            detail="You must agree to the Membership & Refund Policy and the Copyright & Usage Policy before proceeding to payment.",
+        )
 
     tier_key, price_key, default_price, cycle, _ = _resolve_paid_tier(
         payload.tier if payload else "scholar",
@@ -1334,6 +1442,17 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
             amount_inr = float(price_raw)
         except Exception:
             amount_inr = default_price
+
+        # Log immutable membership & copyright policy acceptance before creating payment order
+        _record_policy_acceptance(
+            conn, user["sub"], user.get("email"), "membership_refund", "accepted", "membership_checkout",
+            request=request,
+        )
+        _record_policy_acceptance(
+            conn, user["sub"], user.get("email"), "copyright_usage", "accepted", "membership_checkout",
+            request=request,
+        )
+        conn.commit()
     finally:
         conn.close()
 
@@ -3533,13 +3652,75 @@ def _on_startup_prewarm():
 # 5. FRONTEND SPA SERVING
 # ----------------------------------------------------------------------------
 
-# Serve Frontend Index
+# Serve Frontend Index & Direct Policy Routes
 @app.get("/")
+@app.get("/privacy-policy")
+@app.get("/terms-of-service")
+@app.get("/copyright-usage")
+@app.get("/membership-refund")
 def serve_frontend_index():
     index_file = FRONTEND_DIR / "index.html"
     if index_file.exists():
-        return FileResponse(index_file)
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache, must-revalidate"})
     return {"message": "FMM Iconography Archive API is running. Angular UI loading..."}
+
+
+@app.get("/api/admin/policy-acceptances")
+def api_admin_policy_acceptances(
+    request: Request,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    policy_id: Optional[str] = None,
+):
+    """Admin/Curator-only audit log of immutable policy acceptance & consent records."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in {"admin", "curator"}:
+        raise HTTPException(status_code=403, detail="Admin or curator access required.")
+
+    conn = get_db()
+    try:
+        _ensure_policy_acceptances_table(conn)
+        if policy_id:
+            rows = conn.execute(
+                """
+                SELECT id, user_id, email, policy_id, policy_version,
+                       acceptance_action, consent_purpose, accepted_at_utc, ip_address, user_agent
+                FROM policy_acceptances
+                WHERE policy_id = ?
+                ORDER BY accepted_at_utc DESC
+                LIMIT ? OFFSET ?;
+                """,
+                (policy_id.strip(), limit, offset),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, user_id, email, policy_id, policy_version,
+                       acceptance_action, consent_purpose, accepted_at_utc, ip_address, user_agent
+                FROM policy_acceptances
+                ORDER BY accepted_at_utc DESC
+                LIMIT ? OFFSET ?;
+                """,
+                (limit, offset),
+            ).fetchall()
+        records = [
+            {
+                "id": r[0],
+                "user_id": r[1],
+                "email": r[2],
+                "policy_id": r[3],
+                "policy_version": r[4],
+                "acceptance_action": r[5],
+                "consent_purpose": r[6],
+                "accepted_at_utc": str(r[7]) if r[7] is not None else None,
+                "ip_address": r[8],
+                "user_agent": r[9],
+            }
+            for r in rows
+        ]
+        return {"status": "success", "count": len(records), "records": records}
+    finally:
+        conn.close()
 
 # Mount frontend directory for static assets
 

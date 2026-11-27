@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=68">
+  <link rel="stylesheet" href="styles.css?v=70">
 </head>
 
 <body class="drm-protected">
@@ -1616,13 +1616,128 @@
     </div>
   </section>
 
-  <!-- Site-wide Footer -->
-  <footer class="site-footer">
-    <div class="site-footer-brand">
-      <div class="site-footer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
-      <div class="site-footer-sub">An Initiative by Five Metal Masonry</div>
+  <!-- ==================================================================== -->
+  <!-- PANE: POLICIES & TERMS (PRIVACY, TERMS, COPYRIGHT, MEMBERSHIP)       -->
+  <!-- ==================================================================== -->
+  <section class="screen-pane" id="tab-policy" aria-label="Policies and Terms">
+    <div class="policy-page-shell">
+      <div class="policy-top-bar">
+        <button type="button" class="policy-back-btn" onclick="switchTab('search')">
+          &larr; Back to Archives
+        </button>
+        <nav class="policy-switcher" aria-label="Policy Documents">
+          <a href="/privacy-policy" class="policy-switch-link" data-policy="privacy-policy"
+            onclick="openPolicyPage('privacy-policy'); return false;">Privacy Policy</a>
+          <a href="/terms-of-service" class="policy-switch-link" data-policy="terms-of-service"
+            onclick="openPolicyPage('terms-of-service'); return false;">Terms of Service</a>
+          <a href="/copyright-usage" class="policy-switch-link" data-policy="copyright-usage"
+            onclick="openPolicyPage('copyright-usage'); return false;">Copyright &amp; Usage</a>
+          <a href="/membership-refund" class="policy-switch-link" data-policy="membership-refund"
+            onclick="openPolicyPage('membership-refund'); return false;">Membership &amp; Refund</a>
+        </nav>
+      </div>
+
+      <header class="policy-header">
+        <div class="policy-eyebrow" id="policyEyebrow">01 / PRIVACY POLICY</div>
+        <h1 class="policy-title" id="policyTitle">Privacy Policy</h1>
+        <div class="policy-meta-strip" id="policyMetaStrip">
+          <span><strong>Effective:</strong> 27 November 2026</span>
+          <span class="policy-meta-dot" aria-hidden="true">&middot;</span>
+          <span><strong>Last Updated:</strong> 27 November 2026</span>
+          <span class="policy-meta-dot" aria-hidden="true">&middot;</span>
+          <span><strong>Version:</strong> 1.0</span>
+        </div>
+      </header>
+
+      <!-- Mobile Collapsible Table of Contents -->
+      <details class="policy-toc-mobile" id="policyTocMobile">
+        <summary class="policy-toc-mobile-summary">Contents</summary>
+        <nav class="policy-toc-list" id="policyTocMobileList" aria-label="Table of contents"></nav>
+      </details>
+
+      <div class="policy-layout-grid">
+        <!-- Desktop Sticky Table of Contents -->
+        <aside class="policy-toc-desktop" aria-label="Table of contents">
+          <div class="policy-toc-heading">Contents</div>
+          <nav class="policy-toc-list" id="policyTocDesktopList"></nav>
+          <div class="policy-toc-contact">
+            <div class="policy-toc-contact-label">Questions or Requests</div>
+            <a href="mailto:archives@fivemetalmasonry.com" class="policy-toc-contact-link">archives@fivemetalmasonry.com</a>
+          </div>
+        </aside>
+
+        <!-- Readable Article Column (720–800px) -->
+        <article class="policy-article" id="policyArticleBody"></article>
+      </div>
+
+      <div class="policy-bottom-bar">
+        <button type="button" class="policy-back-btn" onclick="switchTab('search')">
+          &larr; Back to Archives
+        </button>
+        <a href="mailto:archives@fivemetalmasonry.com" class="policy-contact-pill">
+          Contact: archives@fivemetalmasonry.com
+        </a>
+      </div>
     </div>
-    <div class="site-footer-copy">&copy; Five Metal Masonry &middot; Traditional Indian Iconography Documentation</div>
+  </section>
+
+  <!-- Site-wide Footer -->
+  <footer class="site-footer" aria-label="Site Footer">
+    <div class="site-footer-inner">
+      <div class="site-footer-brand">
+        <img src="assets/icons/5mm_website_logo.avif" alt="Five Metal Masonry" class="site-footer-logo" />
+        <div>
+          <div class="site-footer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
+          <div class="site-footer-sub">An Initiative by Five Metal Masonry</div>
+        </div>
+      </div>
+
+      <div class="site-footer-columns">
+        <div class="site-footer-col">
+          <h3 class="site-footer-col-heading">EXPLORE</h3>
+          <ul class="site-footer-links">
+            <li><a href="#search" onclick="switchTab('search'); return false;">Archive</a></li>
+            <li><a href="#collections" onclick="switchTab('collections'); return false;">Iconographic Studies</a></li>
+            <li><a href="#book_view" onclick="switchTab('book_view'); return false;">Book View</a></li>
+            <li><a href="#about" onclick="switchTab('about'); return false;">About the Archives</a></li>
+            <li><a href="#member" onclick="switchTab('member'); return false;">Membership</a></li>
+          </ul>
+        </div>
+
+        <div class="site-footer-col site-footer-col-policies">
+          <h3 class="site-footer-col-heading">POLICIES &amp; TERMS</h3>
+          <ul class="site-footer-links">
+            <li><a href="/privacy-policy" onclick="openPolicyPage('privacy-policy'); return false;">Privacy Policy</a></li>
+            <li><a href="/terms-of-service" onclick="openPolicyPage('terms-of-service'); return false;">Terms of Service</a></li>
+            <li><a href="/copyright-usage" onclick="openPolicyPage('copyright-usage'); return false;">Copyright &amp; Usage Policy</a></li>
+            <li><a href="/membership-refund" onclick="openPolicyPage('membership-refund'); return false;">Membership &amp; Refund Policy</a></li>
+          </ul>
+        </div>
+
+        <div class="site-footer-col">
+          <h3 class="site-footer-col-heading">CONTACT</h3>
+          <ul class="site-footer-links">
+            <li><a href="mailto:archives@fivemetalmasonry.com">archives@fivemetalmasonry.com</a></li>
+            <li>
+              <a href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer" class="site-footer-external">
+                Explore Five Metal Masonry Store <span aria-hidden="true">&#8599;</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="site-footer-col">
+          <h3 class="site-footer-col-heading">ADDRESS</h3>
+          <address class="site-footer-address">
+            Five Metal Masonry<br />
+            19, 6th Main Road, Dhandeeswaram,<br />
+            Velachery, Chennai &ndash; 600042, India
+          </address>
+        </div>
+      </div>
+
+      <div class="site-footer-copy">&copy; Five Metal Masonry &middot; Traditional Indian Iconography Documentation</div>
+    </div>
   </footer>
   </div> <!-- /.app-shell -->
 
@@ -2299,18 +2414,32 @@
             </div>
           </div>
 
-          <!-- Communication Preferences -->
-          <div class="reg-whatsapp-box">
+          <!-- Policy Acceptance & Communication Preferences -->
+          <div class="reg-policy-consent-box">
+            <label class="reg-checkbox-row reg-checkbox-required">
+              <input type="checkbox" id="regTermsPrivacyAccept" name="terms_privacy_accepted" value="true" required />
+              <span>
+                I agree to the <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Terms of Service</a>
+                and acknowledge the <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Privacy Policy</a>.
+                <span class="reg-req">*</span>
+              </span>
+            </label>
+
+            <label class="reg-checkbox-row">
+              <input type="checkbox" id="regMarketingOptIn" name="marketing_updates_opt_in" value="true" />
+              <span>
+                I would like to receive updates on new iconographic studies and archival additions.
+                <span class="reg-checkbox-hint">Optional — you may unsubscribe at any time. Essential account messages (such as sign-in links and registration status) will still be sent to your email.</span>
+              </span>
+            </label>
+
             <label class="reg-checkbox-row">
               <input type="checkbox" id="regWhatsappOptIn" name="whatsapp_opt_in" value="true" />
               <span>
-                <strong>Receive communications via WhatsApp</strong>
-                <span class="reg-checkbox-hint">Registration &amp; subscription info, student ID verification, new uploads, etc.</span>
+                Receive communications via WhatsApp
+                <span class="reg-checkbox-hint">Optional — registration &amp; subscription status, student ID verification, and new releases.</span>
               </span>
             </label>
-            <div style="font-size: 11.5px; color: var(--muted); line-height: 1.45; padding-top: 8px; border-top: 1px solid var(--line);">
-              Note: All communications by default (sign-in links, registration status, updates, and archival releases) will be sent to the email ID provided above.
-            </div>
           </div>
 
           <!-- Inline Validation / Server Error Banner -->
@@ -2488,7 +2617,79 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=96"></script>
+  <!-- ==================================================================== -->
+  <!-- MODAL: PRE-PAYMENT MEMBERSHIP CHECKOUT CONFIRMATION                  -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="membershipCheckoutConfirmModal">
+    <div class="modal-dialog checkout-confirm-dialog">
+      <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
+            Membership Checkout Summary
+          </span>
+          <h3 style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+            Review Plan &amp; Terms
+          </h3>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('membershipCheckoutConfirmModal')" aria-label="Close checkout confirmation modal">
+          <img src="assets/icons/ornament-cross.svg" class="fmm-icon" alt="Close" />
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 0 0 0;">
+        <div class="checkout-summary-card">
+          <div class="checkout-summary-row">
+            <span class="checkout-summary-label">Plan</span>
+            <strong class="checkout-summary-val" id="chkPlanName">Scholar</strong>
+          </div>
+          <div class="checkout-summary-row">
+            <span class="checkout-summary-label">Duration</span>
+            <span class="checkout-summary-val" id="chkDuration">Monthly (30 days)</span>
+          </div>
+          <div class="checkout-summary-row">
+            <span class="checkout-summary-label">Total Payable</span>
+            <strong class="checkout-summary-val checkout-summary-amount" id="chkTotalAmount">&#8377;399</strong>
+          </div>
+          <div class="checkout-summary-row">
+            <span class="checkout-summary-label">Currency &amp; Taxes</span>
+            <span class="checkout-summary-val" id="chkCurrencyTaxes">INR &middot; Inclusive of applicable taxes</span>
+          </div>
+          <div class="checkout-summary-row">
+            <span class="checkout-summary-label">Renewal Mode</span>
+            <span class="checkout-summary-val" id="chkRenewalMode">Fixed-term &mdash; expires without automatic renewal</span>
+          </div>
+        </div>
+
+        <div class="checkout-refund-note">
+          <strong>Cancellation &amp; Refund Terms:</strong> Paid membership is a purchase of defined digital access benefits, not a charitable donation. Access begins upon payment confirmation. Change-of-mind cancellations after access is supplied do not ordinarily qualify for a refund, except for duplicate/erroneous charges, unauthorized payments, failure to provide purchased access, material service deficiencies, or mandatory consumer rights.
+        </div>
+
+        <div class="checkout-consent-box">
+          <label class="reg-checkbox-row reg-checkbox-required">
+            <input type="checkbox" id="chkPoliciesAccept" onchange="handleCheckoutPolicyCheckboxChange()" />
+            <span>
+              I agree to the <a href="/membership-refund" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Membership &amp; Refund Policy</a>
+              and the <a href="/copyright-usage" target="_blank" rel="noopener noreferrer" class="policy-inline-link">Copyright &amp; Usage Policy</a>.
+              <span class="reg-req">*</span>
+            </span>
+          </label>
+        </div>
+
+        <div id="chkFormError" class="reg-error-banner" style="display: none; margin-top: 12px;" role="alert"></div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
+          <button type="button" class="btn-secondary" onclick="closeModal('membershipCheckoutConfirmModal')" style="padding: 10px 18px;">
+            Cancel
+          </button>
+          <button type="button" class="btn-primary btn-gold" id="chkProceedPayBtn" onclick="confirmAndProceedRazorpay()" style="padding: 10px 22px; font-weight: 600;">
+            Proceed to Payment
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=98"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
