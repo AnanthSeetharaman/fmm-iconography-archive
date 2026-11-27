@@ -621,9 +621,8 @@ async function ensureStudiesDropdownPopulated() {
   const desktopList = document.getElementById("desktopStudiesDropdownList");
   if (desktopList && desktopList.children.length > 0) return;
   try {
-    const res = await fetch(`${API_BASE}/api/collections`);
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await fetchCollectionsShared();
+    if (!data) return;
     const items = (data && (data.collections || data)) || [];
     const allSeries = (data && data.all_series) || [];
     if (allSeries.length > 0 || items.length > 0) {
@@ -4874,28 +4873,53 @@ window.scrollMobileStudiesToIndex = function(idx) {
   track.scrollTo({ left: cards[idx].offsetLeft - 2, behavior: "smooth" });
 };
 
+let _collectionsFetchInflight = null;
+
+async function fetchCollectionsShared() {
+  if (!_collectionsFetchInflight) {
+    _collectionsFetchInflight = fetch(`${API_BASE}/api/collections`)
+      .then(res => (res.ok ? res.json() : null))
+      .finally(() => { _collectionsFetchInflight = null; });
+  }
+  return _collectionsFetchInflight;
+}
+
+function applyHomepageCollectionsData(data) {
+  if (!data) return;
+  const items = (data && (data.collections || data)) || [];
+  if (!Array.isArray(items) || items.length === 0) return;
+
+  const totalStudies = items.length;
+  const totalPlates = items.reduce((acc, c) => acc + (Number(c.total_plates || c.total_slides) || 0), 0);
+  const openAccessPlates = items.reduce((acc, c) => acc + (Number(c.public_plates) || 0), 0);
+
+  const elStudies = document.getElementById("homeStatStudies");
+  const elPlates = document.getElementById("homeStatPlates");
+  const elOpen = document.getElementById("homeStatOpenPlates");
+  if (elStudies) elStudies.textContent = String(totalStudies);
+  if (elPlates) elPlates.textContent = String(totalPlates);
+  if (elOpen) elOpen.textContent = String(openAccessPlates);
+  loadedCollectionsData = items;
+  populateStudiesNavDropdowns(items, (data && data.all_series) || []);
+  renderMobileHomeStudiesCarousel(items);
+}
+
 async function loadHomepageShowcase() {
+  // Instant 0ms hydration from sessionStorage cache
   try {
-    const res = await fetch(`${API_BASE}/api/collections`);
-    if (!res.ok) return;
-    const data = await res.json();
-    const items = (data && (data.collections || data)) || [];
-    if (!Array.isArray(items) || items.length === 0) return;
+    const cachedRaw = sessionStorage.getItem("fmm_collections_v2");
+    if (cachedRaw) {
+      applyHomepageCollectionsData(JSON.parse(cachedRaw));
+    }
+  } catch (_) {}
 
-    // 1. Dynamic "The Archives in Numbers" stats from database
-    const totalStudies = items.length;
-    const totalPlates = items.reduce((acc, c) => acc + (Number(c.total_plates || c.total_slides) || 0), 0);
-    const openAccessPlates = items.reduce((acc, c) => acc + (Number(c.public_plates) || 0), 0);
-
-    const elStudies = document.getElementById("homeStatStudies");
-    const elPlates = document.getElementById("homeStatPlates");
-    const elOpen = document.getElementById("homeStatOpenPlates");
-    if (elStudies) elStudies.textContent = String(totalStudies);
-    if (elPlates) elPlates.textContent = String(totalPlates);
-    if (elOpen) elOpen.textContent = String(openAccessPlates);
-    loadedCollectionsData = items;
-    populateStudiesNavDropdowns(items, (data && data.all_series) || []);
-    renderMobileHomeStudiesCarousel(items);
+  try {
+    const data = await fetchCollectionsShared();
+    if (!data) return;
+    applyHomepageCollectionsData(data);
+    try {
+      sessionStorage.setItem("fmm_collections_v2", JSON.stringify(data));
+    } catch (_) {}
   } catch (err) {
     console.warn("Homepage showcase load skipped:", err);
   }

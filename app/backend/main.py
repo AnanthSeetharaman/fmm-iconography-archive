@@ -1457,17 +1457,28 @@ def api_search(
 def api_autocomplete(q: str = Query(..., min_length=1)):
     return get_autocomplete(prefix=q, limit=8)
 
+_COLLECTIONS_CACHE: dict = {}
+
 @app.get("/api/collections")
 @app.get("/api/series")
-def api_get_collections(request: Request):
+def api_get_collections(request: Request, response: Response):
     """
     Public Collections Showcase endpoint themed after fivemetalmasonry.com/collections.
     Returns the curated Series Collections (Panchaloha Primer, Tala, Mythics,
     Dictionary of Iconography, God is in the Details) with metadata, plate count,
-    public plate count, and cover images.
+    public plate count, and cover images. Cached in-memory for 5 minutes for instant loads.
     """
     user = get_current_user_from_request(request)
     user_role = user.get("role") if user else "guest"
+
+    # Fast path for unauthenticated/guest requests (no DB needed when warm!)
+    now = time.time()
+    if not user:
+        cached_guest = _COLLECTIONS_CACHE.get(("guest", False))
+        if cached_guest and (now - cached_guest["ts"] < 300):
+            response.headers["Cache-Control"] = "public, max-age=180"
+            return cached_guest["payload"]
+
     conn = get_db()
     
     # Check user subscription
@@ -1480,6 +1491,13 @@ def api_get_collections(request: Request):
         """, (user.get("sub"),)).fetchone()
         if sub and sub[0] > 0:
             has_active_sub = True
+
+    cache_key = (user_role, has_active_sub)
+    cached_entry = _COLLECTIONS_CACHE.get(cache_key)
+    if cached_entry and (now - cached_entry["ts"] < 300):
+        conn.close()
+        response.headers["Cache-Control"] = "private, max-age=120" if user else "public, max-age=180"
+        return cached_entry["payload"]
 
     series_rows = conn.execute("""
         SELECT s.id, s.name, s.slug, s.scope,
@@ -1573,7 +1591,7 @@ def api_get_collections(request: Request):
             upcoming_list.append(item_obj)
 
     conn.close()
-    return {
+    payload = {
         "status": "success",
         "total_collections": len(series_list),
         "user_role": user_role,
@@ -1583,6 +1601,9 @@ def api_get_collections(request: Request):
         "upcoming_studies": upcoming_list,
         "all_series": all_series
     }
+    _COLLECTIONS_CACHE[cache_key] = {"ts": now, "payload": payload}
+    response.headers["Cache-Control"] = "private, max-age=120" if user else "public, max-age=180"
+    return payload
 
 def clean_archival_title(t: str) -> str:
     if not t:
@@ -3464,6 +3485,49 @@ def api_hero_slides(response: Response, limit: int = Query(6, ge=1, le=12)):
     _HERO_SLIDES_CACHE[limit] = {"ts": now, "payload": payload}
     response.headers["Cache-Control"] = "public, max-age=300"
     return payload
+
+
+def _prewarm_homepage_caches():
+    """Background warm-up on startup so study covers, numbers, and recent plates load instantly."""
+    import threading as _th
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _run():
+        try:
+            dummy_resp = Response()
+            # 1. Warm hero-slides & recent thumbnails
+            hero_data = api_hero_slides(dummy_resp, limit=6)
+            urls = [s.get("img") for s in (hero_data.get("slides") or []) if s.get("img")]
+
+            # 2. Warm study cover URLs from DB
+            conn = get_db()
+            cover_rows = conn.execute("""
+                SELECT min(sl.image_url)
+                FROM series s
+                JOIN studies st ON st.series_id = s.id
+                JOIN study_slides sl ON sl.study_id = st.id
+                GROUP BY s.id
+                HAVING count(sl.id) > 0
+            """).fetchall()
+            conn.close()
+            for r in cover_rows:
+                if r and r[0]:
+                    urls.append(format_media_url(r[0]))
+
+            # 3. Pre-generate 480px thumbnails in parallel (strictly bounded)
+            unique_urls = [u for u in dict.fromkeys(urls) if u and u.startswith(_ALLOWED_THUMB_PREFIX)][:12]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for u in unique_urls:
+                    pool.submit(api_get_thumbnail, u, 480)
+        except Exception as e:
+            print(f"[Prewarm] Skipped: {e}")
+
+    _th.Thread(target=_run, daemon=True).start()
+
+
+@app.on_event("startup")
+def _on_startup_prewarm():
+    _prewarm_homepage_caches()
 
 # ----------------------------------------------------------------------------
 # 5. FRONTEND SPA SERVING
