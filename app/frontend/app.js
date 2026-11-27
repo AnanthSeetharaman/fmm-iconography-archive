@@ -4283,6 +4283,31 @@ window.runTopicSearch = function(topic) {
   }
 };
 
+window.scrollHomeRecentCarousel = function(dir) {
+  const track = document.getElementById("homeRecentGrid");
+  if (!track) return;
+  const scrollAmount = Math.max(260, Math.round(track.clientWidth * 0.72));
+  track.scrollBy({ left: dir * scrollAmount, behavior: "smooth" });
+};
+
+window.viewRecentAdditions = function() {
+  const inputEl = document.getElementById("scholarSearchInput");
+  if (inputEl) inputEl.value = "";
+  const seriesEl = document.getElementById("seriesFilterSelect");
+  if (seriesEl) seriesEl.value = "";
+  if (typeof runScholarSearch === "function") {
+    runScholarSearch();
+  }
+  const resultsAnchor = document.getElementById("featuredStudiesHeader") || document.getElementById("scholarResultsContainer");
+  if (resultsAnchor) {
+    setTimeout(() => {
+      const leadTitle = document.getElementById("resultsLeadTitle");
+      if (leadTitle) leadTitle.textContent = "Recent Additions to the Archives";
+      resultsAnchor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  }
+};
+
 function renderHomepageRecentAdditions(slides) {
   const grid = document.getElementById("homeRecentGrid");
   if (!grid || !Array.isArray(slides) || slides.length === 0) return;
@@ -4296,6 +4321,8 @@ function renderHomepageRecentAdditions(slides) {
     const clickAction = seriesId
       ? `window._skipNextBookShelvesLoad = true; switchTab('book_view'); openSeriesBook(${seriesId}, '${studyId}');`
       : `openStudyModal('${studyId}');`;
+    const plateOnlyLabel = sl.plate_label || (sl.badge ? sl.badge.replace(/^Featured Study\s*[·•-]\s*/i, "").trim() : "Archival Plate");
+    const kickerText = sl.date_added ? `${plateOnlyLabel} · Added ${sl.date_added}` : plateOnlyLabel;
 
     return `
       <article class="home-recent-card" onclick="${clickAction}">
@@ -4304,7 +4331,7 @@ function renderHomepageRecentAdditions(slides) {
           <span class="home-recent-pill ${badgeClass}">${badgeLabel}</span>
         </div>
         <div class="home-recent-body">
-          <div class="home-recent-kicker">${sanitizeHTML(sl.badge || 'Featured Study')}</div>
+          <div class="home-recent-kicker">${sanitizeHTML(kickerText)}</div>
           <h3 class="home-recent-title">${sanitizeHTML(sl.title || 'Archival Plate')}</h3>
           <p class="home-recent-sub">${sanitizeHTML(sl.study_title || sl.sub || '')}</p>
         </div>

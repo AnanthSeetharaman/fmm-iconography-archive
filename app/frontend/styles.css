@@ -10805,3 +10805,107 @@ body[data-theme="dark"],
     padding: 24px 20px;
   }
 }
+
+/* Single-Line Compact Carousel for Recently Added to the Archives */
+.home-recent-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.home-recent-arrow-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--paper-card);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.home-recent-arrow-btn:hover {
+  border-color: var(--gold, #c9a66b);
+  color: var(--accent, #c9a66b);
+  background: rgba(181, 139, 75, 0.12);
+}
+
+[data-theme="dark"] .home-recent-arrow-btn {
+  background: #14120f;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e8e0d2;
+}
+
+[data-theme="dark"] .home-recent-arrow-btn:hover {
+  border-color: #c9a66b;
+  color: #f3d28e;
+}
+
+.home-recent-carousel-track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 2px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(181, 139, 75, 0.35) transparent;
+}
+
+.home-recent-carousel-track::-webkit-scrollbar {
+  height: 6px;
+}
+
+.home-recent-carousel-track::-webkit-scrollbar-thumb {
+  background: rgba(181, 139, 75, 0.35);
+  border-radius: 999px;
+}
+
+.home-recent-carousel-track .home-recent-card {
+  flex: 0 0 232px;
+  scroll-snap-align: start;
+}
+
+.home-recent-carousel-track .home-recent-thumb {
+  aspect-ratio: 4 / 3;
+}
+
+.home-recent-carousel-track .home-recent-body {
+  padding: 11px 12px 13px;
+  gap: 4px;
+}
+
+.home-recent-carousel-track .home-recent-kicker {
+  font-size: 9.5px;
+}
+
+.home-recent-carousel-track .home-recent-title {
+  font-size: 13.5px;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.home-recent-carousel-track .home-recent-sub {
+  font-size: 11.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .home-recent-carousel-track .home-recent-card {
+    flex: 0 0 210px;
+  }
+}

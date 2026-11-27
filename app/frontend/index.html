@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=50">
 </head>
 
 <body class="drm-protected">
@@ -311,23 +311,7 @@
         </div>
       </div>
 
-      <!-- Explore Iconographic Studies (Compact Gateway Section) -->
-      <div class="home-section-block" id="homeStudiesSection">
-        <div class="home-studies-gateway-card">
-          <h2 class="home-section-title">Explore Iconographic Studies</h2>
-          <p class="home-section-desc">
-            Discover thematic studies covering traditional Indian iconography, iconometry, sculptural forms,
-            terminology and śilpa-śāstra traditions.
-          </p>
-          <div class="home-studies-gateway-actions">
-            <button type="button" class="home-browse-studies-btn" onclick="switchTab('collections')">
-              Browse All Studies &gt;
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Recently Added to the Archives (Prominent Showcase) -->
+      <!-- Recently Added to the Archives (Single-Line Horizontal Carousel) -->
       <div class="home-section-block home-recent-prominent" id="homeRecentSection">
         <div class="home-section-head split">
           <div>
@@ -337,11 +321,15 @@
               Discover the latest iconographic studies, archival plates and research documentation.
             </p>
           </div>
-          <button type="button" class="btn-secondary home-section-link-btn" onclick="switchTab('book_view')">
-            Open Book View &rarr;
-          </button>
+          <div class="home-recent-nav-controls">
+            <button type="button" class="home-recent-arrow-btn" onclick="scrollHomeRecentCarousel(-1)" aria-label="Scroll left" title="Previous">&lsaquo;</button>
+            <button type="button" class="home-recent-arrow-btn" onclick="scrollHomeRecentCarousel(1)" aria-label="Scroll right" title="Next">&rsaquo;</button>
+            <button type="button" class="btn-secondary home-section-link-btn" onclick="viewRecentAdditions()">
+              View Recent Additions &rarr;
+            </button>
+          </div>
         </div>
-        <div class="home-recent-grid" id="homeRecentGrid">
+        <div class="home-recent-carousel-track" id="homeRecentGrid">
           <!-- Populated dynamically from /api/hero-slides -->
         </div>
       </div>
@@ -2361,7 +2349,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=73"></script>
+  <script src="app.js?v=76"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

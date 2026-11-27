@@ -3277,7 +3277,8 @@ def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
             st.access_level,
             st.total_slides,
             st.series_id,
-            s.is_public
+            s.is_public,
+            s.created_at
         FROM study_slides s
         JOIN studies st ON s.study_id = st.id
         WHERE s.image_url IS NOT NULL AND s.image_url != ''
@@ -3313,13 +3314,27 @@ def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
     for r in selected:
         slide_number, slide_title, image_url = r[1], r[2], r[3]
         study_title, study_subtitle, access_level, total_slides = r[5], r[6], r[7], r[8]
-        series_id, is_public = r[9], bool(r[10])
+        series_id, is_public, created_at = r[9], bool(r[10]), r[11]
+        date_added = ""
+        if created_at:
+            try:
+                if hasattr(created_at, "strftime"):
+                    date_added = created_at.strftime("%d %b %Y").lstrip("0")
+                else:
+                    from datetime import datetime as _dt
+                    date_added = _dt.fromisoformat(str(created_at).replace("Z", "+00:00")).strftime("%d %b %Y").lstrip("0")
+            except Exception:
+                date_added = str(created_at)[:10]
         if total_slides:
             badge = f"Featured Study \u00b7 Plate {slide_number} of {total_slides}"
         else:
             badge = "Featured Study \u00b7 Featured Plate"
         slides.append({
             "badge": badge,
+            "plate_label": f"Plate {slide_number} of {total_slides}" if total_slides and total_slides > 1 else f"Plate {slide_number}",
+            "date_added": date_added,
+            "slide_number": slide_number,
+            "total_slides": total_slides,
             "title": slide_title or study_title or f"Plate {slide_number}",
             "sub": study_subtitle or "Traditional Indian Iconography & Shilpa Shastra",
             "img": format_media_url(image_url),
