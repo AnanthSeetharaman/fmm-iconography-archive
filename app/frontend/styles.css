@@ -3371,12 +3371,6 @@ select,
   background: var(--accent-hover) !important;
 }
 
-display: grid;
-grid-template-columns: 340px 1fr;
-gap: 28px;
-overflow-y: auto;
-}
-
 .study-modal-visual {
   display: flex;
   flex-direction: column;
@@ -11552,4 +11546,853 @@ body.superadmin-exempt .drm-protected {
 @keyframes fmmSkelShimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+/* ============================================================================
+   SITEWIDE MOBILE READINESS & ZERO-HORIZONTAL-SCROLL GUARANTEE
+   (iOS Safari, Android Chrome, 360px–768px Viewports)
+   ============================================================================ */
+html {
+  overflow-x: clip;
+  max-width: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.app-shell,
+.screen-pane {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.fmm-hero > *,
+.detail-container > *,
+.about-beyond-layout > *,
+.home-section-head > *,
+.apple-tiers > *,
+.collections-cards-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+h1, h2, h3, h4, p, li, span, a, button {
+  overflow-wrap: break-word;
+}
+
+/* Fix billing toggle centering without left:50% overflow on iOS Safari */
+.billing-toggle-wrap {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  left: auto;
+  transform: none;
+  margin: 0 auto 24px auto;
+}
+
+@media (max-width: 768px) {
+  /* Never render hidden desktop mega menu on mobile (prevents scrollWidth expansion) */
+  .nav-studies-megamenu {
+    display: none !important;
+  }
+
+  /* Header brand & controls stay cleanly within viewport */
+  .navbar {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .brand-titles h1 {
+    font-size: 12.5px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .brand-titles p {
+    display: block !important;
+    font-size: 8.5px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  /* Homepage Hero & Carousel */
+  .fmm-hero {
+    padding: 18px 0 22px;
+    gap: 20px;
+  }
+
+  .hero-headline {
+    font-size: clamp(24px, 7vw, 32px) !important;
+    line-height: 1.2 !important;
+  }
+
+  .hero-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .hero-buttons .btn-primary,
+  .hero-buttons .btn-secondary {
+    flex: 1 1 160px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .hero-right {
+    height: auto !important;
+    min-height: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    padding-top: 16px;
+  }
+
+  .hero-carousel-box {
+    max-width: 100% !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  .hero-slide-img-wrap {
+    aspect-ratio: 4 / 3;
+    height: auto !important;
+  }
+
+  .hero-carousel-controls {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .hero-slide-title,
+  .hero-slide-sub {
+    white-space: normal !important;
+  }
+
+  /* Search & Popular Topics */
+  .home-search-meta-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .popular-topics-bar {
+    gap: 6px;
+  }
+
+  /* Iconographic Studies Filters & Cards */
+  .collections-filter-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .collections-cards-grid {
+    grid-template-columns: 1fr !important;
+    gap: 16px;
+  }
+
+  /* Book View: Clean Two-Row Mode & Filter Bookshelf Bar */
+  .library-mode-bar {
+    border-radius: 14px !important;
+    padding: 12px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .library-mode-toggles {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .library-mode-toggles .lib-mode-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .library-shelf-filter {
+    width: 100%;
+    justify-content: center !important;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    gap: 6px !important;
+  }
+
+  .shelf-filter-label {
+    width: 100%;
+    text-align: center;
+    margin: 0 0 4px 0 !important;
+    font-size: 10.5px;
+  }
+
+  .shelf-pill-btn {
+    padding: 6px 13px;
+    font-size: 12px;
+  }
+
+  .wood-shelf-unit {
+    padding: 16px 10px 12px !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .shelf-group-heading {
+    margin: 0 0 14px 4px;
+    font-size: 18px;
+    text-align: center;
+  }
+
+  .revised-shelf-rack {
+    justify-content: center !important;
+    gap: 14px !important;
+  }
+
+  /* Book Reader Toolbar & Stage on Mobile */
+  .reader-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .reader-toolbar-left,
+  .reader-toolbar-center,
+  .reader-toolbar-right {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .reader-view-options {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .reader-opt-btn {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+
+  .book-turn-nav {
+    width: 36px;
+    height: 36px;
+  }
+
+  .book-turn-nav.prev {
+    left: 4px;
+  }
+
+  .book-turn-nav.next {
+    right: 4px;
+  }
+
+  .plate-overlay-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    bottom: 8px;
+    width: 92%;
+  }
+
+  .plate-action-pill-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  /* About Page & Membership Cards on Mobile */
+  .about-editorial-shell,
+  .apple-membership {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .apple-tiers {
+    grid-template-columns: 1fr !important;
+    gap: 16px;
+  }
+
+  /* Modals fit cleanly on 360px+ phones */
+  .modal-dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    margin: 10px auto !important;
+    box-sizing: border-box;
+  }
+}
+
+/* ============================================================================
+   MOBILE EXPERIENCE PRIORITIES — COMPACT HEADER, HAMBURGER DRAWER,
+   SEARCH-FIRST HOMEPAGE, ADAPTIVE ABOUT & PAGE-SPECIFIC MOBILE LAYOUTS
+   (Desktop > 768px remains 100% unchanged)
+   ============================================================================ */
+.mobile-header-icon-btn {
+  display: none;
+}
+
+.mobile-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(3px);
+  z-index: 1600;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.mobile-drawer-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.mobile-nav-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(320px, 86vw);
+  background: #14120f;
+  border-left: 1px solid rgba(212, 166, 86, 0.28);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.72);
+  z-index: 1650;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+[data-theme="light"] .mobile-nav-drawer {
+  background: var(--paper-card);
+  border-left-color: var(--line);
+}
+
+.mobile-nav-drawer.open {
+  transform: translateX(0);
+}
+
+.mobile-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(212, 166, 86, 0.22);
+  margin-bottom: 12px;
+}
+
+.mobile-drawer-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+[data-theme="dark"] .mobile-drawer-title {
+  color: #f5f0e4;
+}
+
+.mobile-drawer-sub {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c9a66b;
+  margin-top: 3px;
+}
+
+.mobile-drawer-close {
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(212, 166, 86, 0.25);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-drawer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.mobile-drawer-link {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mobile-drawer-link:hover {
+  background: rgba(212, 166, 86, 0.14);
+}
+
+.mobile-drawer-studies-block {
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(212, 166, 86, 0.2);
+}
+
+.mobile-nav-drawer .mobile-studies-accordions {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+[data-theme="light"] .mobile-drawer-studies-block {
+  background: var(--paper-sunken);
+}
+
+.mobile-drawer-studies-head {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9a66b;
+  padding: 2px 6px 6px;
+}
+
+.mobile-drawer-all-studies {
+  width: 100%;
+  min-height: 40px;
+  text-align: left;
+  padding: 8px 8px;
+  margin-bottom: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e4c17a;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+[data-theme="light"] .mobile-drawer-all-studies {
+  color: #8a6423;
+}
+
+.mobile-drawer-legend {
+  margin-top: 8px;
+  padding: 8px 6px 0;
+}
+
+.mobile-drawer-bronzes {
+  margin-top: 8px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 166, 86, 0.72);
+  color: #deb877;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+[data-theme="light"] .mobile-drawer-bronzes {
+  color: #8a6423;
+  border-color: #a67c37;
+}
+
+.mobile-drawer-auth {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(212, 166, 86, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobile-drawer-auth-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mobile-drawer-user-summary {
+  padding: 6px 4px;
+}
+
+.mobile-drawer-user-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mobile-drawer-user-role {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #c9a66b;
+}
+
+/* Tablet About Breakpoint: 768px–1023px (40% images / 60% text) */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .about-hero-split {
+    grid-template-columns: 0.42fr 0.58fr !important;
+    gap: 24px !important;
+    align-items: start !important;
+  }
+}
+
+/* Mobile Breakpoint (<= 768px): Compact Single-Row Header + Search-First Homepage + Adaptive Layouts */
+@media (max-width: 768px) {
+  .app-shell {
+    padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) 16px !important;
+  }
+
+  /* Compact Single-Row Mobile Header (Retain Logo + 2-Line Branding + Search/Theme/Hamburger) */
+  .navbar {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    padding: 8px 0 12px !important;
+    gap: 8px !important;
+  }
+
+  .nav-tabs#desktopNavTabs {
+    display: none !important;
+  }
+
+  .auth-guest-view,
+  .auth-user-view {
+    display: none !important;
+  }
+
+  .auth-section {
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .mobile-header-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--paper-card);
+    color: var(--ink);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  [data-theme="dark"] .mobile-header-icon-btn {
+    background: #171410;
+    border-color: rgba(212, 166, 86, 0.28);
+    color: #f4eee4;
+  }
+
+  .mobile-header-icon-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .theme-toggle-btn {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .brand-logo-emblem {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .brand-titles h1 {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+
+  .brand-titles p {
+    display: block !important;
+    font-size: 8px !important;
+    letter-spacing: 0.06em !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    margin-top: 2px !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Search-First Mobile Homepage: Place actual Search box BEFORE Featured Carousel */
+  #tab-search.active {
+    display: flex !important;
+    flex-direction: column !important;
+    margin-top: 16px !important;
+  }
+
+  #tab-search .fmm-hero {
+    display: contents !important;
+  }
+
+  #tab-search .hero-left {
+    order: 1;
+    padding: 4px 0 14px;
+    border-bottom: 0;
+  }
+
+  #tab-search .hero-eyebrow {
+    font-size: 10px !important;
+    letter-spacing: 0.11em;
+    margin-bottom: 8px;
+  }
+
+  #tab-search .hero-headline {
+    font-size: clamp(26px, 7.2vw, 32px) !important;
+    line-height: 1.18 !important;
+    margin-bottom: 10px !important;
+  }
+
+  #tab-search .hero-description {
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+    margin-bottom: 12px !important;
+  }
+
+  /* Hide redundant "Search the Archives" scroll button on mobile since Search box is immediately below */
+  #tab-search .hero-buttons .btn-primary {
+    display: none !important;
+  }
+
+  #tab-search .hero-buttons {
+    margin-bottom: 4px;
+  }
+
+  #tab-search .hero-buttons .btn-secondary {
+    width: 100%;
+    min-height: 44px;
+    font-size: 13.5px;
+  }
+
+  #tab-search .home-search-section {
+    order: 2;
+    margin-top: 6px;
+    padding: 16px !important;
+  }
+
+  #tab-search .home-search-title {
+    font-size: 20px;
+  }
+
+  #tab-search .search-input,
+  #tab-search .search-btn {
+    min-height: 44px;
+  }
+
+  #tab-search #featuredStudiesHeader {
+    order: 3;
+  }
+
+  #tab-search #scholarResultsContainer {
+    order: 4;
+  }
+
+  #tab-search .hero-right {
+    order: 5;
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+
+  #tab-search #homeArchivesStats {
+    order: 6;
+    margin-top: 28px !important;
+  }
+
+  #tab-search #homeRecentSection {
+    order: 7;
+    margin-top: 28px !important;
+  }
+
+  #tab-search .home-sustaining-card {
+    order: 8;
+    margin-top: 28px !important;
+    padding: 24px 18px !important;
+  }
+
+  .home-section-title,
+  .about-section-title {
+    font-size: clamp(21px, 5.6vw, 24px) !important;
+  }
+
+  /* Adaptive About Page: Intro -> Montage -> Core Pillars -> Sustaining -> Behind the Archives */
+  .about-editorial-shell {
+    gap: 24px !important;
+  }
+
+  .about-hero-split {
+    display: contents !important;
+  }
+
+  .about-hero-split .detail-copy {
+    display: contents !important;
+  }
+
+  .about-hero-split .about-intro-block {
+    order: 1 !important;
+  }
+
+  .about-hero-split .about-archival-montage {
+    order: 2 !important;
+  }
+
+  .about-editorial-shell > .about-section-block {
+    order: 3 !important;
+  }
+
+  .about-hero-split .archive-mission-about {
+    order: 4 !important;
+    margin: 0 !important;
+  }
+
+  .about-editorial-shell > .about-founder-card {
+    order: 5 !important;
+  }
+
+  .about-editorial-shell > .about-beyond-card {
+    order: 6 !important;
+  }
+
+  .about-editorial-shell > .about-closing-cta {
+    order: 7 !important;
+  }
+
+  .about-headline {
+    font-size: clamp(26px, 7vw, 32px) !important;
+    line-height: 1.2 !important;
+  }
+
+  .about-montage-secondary-row {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+
+  .about-pillars-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12px !important;
+  }
+
+  .about-pillar-card {
+    padding: 14px !important;
+  }
+
+  .about-founder-strip {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+
+  .about-founder-strip .about-montage-tile img {
+    height: 110px !important;
+    width: 100% !important;
+    aspect-ratio: auto !important;
+    object-fit: cover !important;
+    object-position: center 20% !important;
+  }
+
+  .about-founder-strip .about-montage-tile figcaption {
+    padding: 6px 8px !important;
+    font-size: 9.5px !important;
+    letter-spacing: 0.03em !important;
+  }
+
+  /* Book View: Two-Column Bookshelf Grid on Mobile */
+  .revised-shelf-rack {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    padding: 6px 2px 12px !important;
+  }
+
+  .revised-shelf-rack .shelf-book {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 230px !important;
+    margin: 0 !important;
+  }
+
+  .revised-shelf-rack .shelf-book-binder {
+    width: 100% !important;
+    height: 100% !important;
+    padding: 12px 10px !important;
+  }
+
+  .revised-shelf-rack .tome-cover-title {
+    font-size: 13.5px !important;
+    line-height: 1.25 !important;
+  }
+
+  .revised-shelf-rack .tome-cover-badge {
+    font-size: 10.5px !important;
+    padding: 3px 6px !important;
+  }
+
+  .revised-shelf-rack .tome-read-book-btn {
+    min-height: 36px;
+    font-size: 11.5px !important;
+    padding: 6px 8px !important;
+  }
+
+  /* Preserve original aspect ratios of archival plates (no cropping research content) */
+  .plate-ornate-border > img.plate-image,
+  .slide-image {
+    object-fit: contain !important;
+  }
+
+  /* Minimum 44px touch targets for primary mobile buttons */
+  .btn-primary,
+  .btn-secondary,
+  .col-filter-btn,
+  .shelf-pill-btn {
+    min-height: 40px;
+  }
+}
+
+/* Narrow phones (< 390px): stack Core Pillars cleanly */
+@media (max-width: 389px) {
+  .about-pillars-grid {
+    grid-template-columns: 1fr !important;
+  }
 }

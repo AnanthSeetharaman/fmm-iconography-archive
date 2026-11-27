@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=59">
+  <link rel="stylesheet" href="styles.css?v=64">
 </head>
 
 <body class="drm-protected">
@@ -147,6 +147,15 @@
       <!-- <br> -->
       <!-- Auth & User Profile Section -->
       <div class="auth-section">
+        <!-- Mobile Compact Controls: Search + Hamburger Menu (Visible <= 768px only) -->
+        <button type="button" class="mobile-header-icon-btn" id="mobileQuickSearchBtn"
+          onclick="focusMobileQuickSearch()" aria-label="Search the Archives" title="Search the Archives">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M13.6 13.6L17.5 17.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+
         <!-- Theme Switcher -->
         <div class="theme-switch-wrapper">
           <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()" title="Switch to Chandra Mode"
@@ -156,6 +165,13 @@
             </span>
           </button>
         </div>
+
+        <button type="button" class="mobile-header-icon-btn mobile-hamburger-btn" id="mobileMenuToggleBtn"
+          onclick="toggleMobileNavDrawer()" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNavDrawer">
+          <svg viewBox="0 0 22 22" fill="none" aria-hidden="true">
+            <path d="M3.5 6H18.5M3.5 11H18.5M3.5 16H18.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
 
         <!-- Not Authenticated View -->
         <div id="authGuestView" class="auth-guest-view">
@@ -1232,22 +1248,24 @@
         </div>
 
         <div class="detail-copy">
-          <div class="eyebrow">About the Archives</div>
-          <h1 class="about-headline">Documenting &amp; Preserving Indian Iconography</h1>
-          <p class="lead">
-            Five Metal Masonry Archives is a digital knowledge repository dedicated to the study, documentation and
-            preservation of traditional Indian iconography.
-          </p>
-          <p class="about-body-para">
-            Born out of a deep interest in South Indian bronze sculpture and the traditions of śilpa-śāstra, the
-            initiative has evolved into a broader exploration of Indian iconography, iconometry, sculptural traditions,
-            terminology and textual references.
-          </p>
-          <p class="about-body-para">
-            The Archives brings together thematic studies, photographic documentation, illustrations and research notes
-            within a structured, searchable digital platform, making this knowledge accessible to enthusiasts, students,
-            scholars, researchers and practising artisans.
-          </p>
+          <div class="about-intro-block">
+            <div class="eyebrow">About the Archives</div>
+            <h1 class="about-headline">Documenting &amp; Preserving Indian Iconography</h1>
+            <p class="lead">
+              Five Metal Masonry Archives is a digital knowledge repository dedicated to the study, documentation and
+              preservation of traditional Indian iconography.
+            </p>
+            <p class="about-body-para">
+              Born out of a deep interest in South Indian bronze sculpture and the traditions of śilpa-śāstra, the
+              initiative has evolved into a broader exploration of Indian iconography, iconometry, sculptural traditions,
+              terminology and textual references.
+            </p>
+            <p class="about-body-para">
+              The Archives brings together thematic studies, photographic documentation, illustrations and research notes
+              within a structured, searchable digital platform, making this knowledge accessible to enthusiasts, students,
+              scholars, researchers and practising artisans.
+            </p>
+          </div>
 
           <div class="archive-mission-callout archive-mission-about">
             <div class="archive-mission-label">Sustaining the Archives</div>
@@ -2335,6 +2353,60 @@
     </div>
   </div>
 
+  <!-- Mobile Slide-Out Hamburger Navigation Drawer (<= 768px) -->
+  <div class="mobile-drawer-backdrop" id="mobileDrawerBackdrop" onclick="closeMobileNavDrawer()"></div>
+  <aside class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="Mobile Navigation" aria-hidden="true">
+    <div class="mobile-drawer-header">
+      <div class="mobile-drawer-brand">
+        <div class="mobile-drawer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
+        <div class="mobile-drawer-sub">An Initiative by Five Metal Masonry</div>
+      </div>
+      <button type="button" class="mobile-drawer-close" onclick="closeMobileNavDrawer()" aria-label="Close navigation">&times;</button>
+    </div>
+
+    <nav class="mobile-drawer-nav">
+      <button type="button" class="mobile-drawer-link" data-tab="search" onclick="mobileNavGo('search')">Archive</button>
+
+      <div class="mobile-drawer-studies-block">
+        <div class="mobile-drawer-studies-head">Iconographic Studies</div>
+        <button type="button" class="mobile-drawer-sublink mobile-drawer-all-studies" onclick="openAllStudiesFromNav()">
+          Browse All Studies &gt;
+        </button>
+        <div class="mobile-studies-accordions" id="mobileDrawerStudiesList">
+          <!-- Dynamically populated with Completed (7) and Ongoing (8) accordions -->
+        </div>
+        <div class="nav-megamenu-legend mobile-drawer-legend">
+          <svg class="mega-clock-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M8 4.6V8.2L10.4 9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Not yet available in the Archives</span>
+        </div>
+      </div>
+
+      <button type="button" class="mobile-drawer-link" data-tab="book_view" onclick="mobileNavGo('book_view')">Book View</button>
+      <button type="button" class="mobile-drawer-link" data-tab="about" onclick="mobileNavGo('about')">About</button>
+      <button type="button" class="mobile-drawer-link" data-tab="member" onclick="mobileNavGo('member')">Membership</button>
+
+      <a class="mobile-drawer-bronzes" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
+        title="Explore handcrafted Panchaloha bronze sculptures by Five Metal Masonry.">
+        <span>Explore Bronzes</span>
+        <svg class="ext-link-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M6.5 3.5H3.5C2.95 3.5 2.5 3.95 2.5 4.5V12.5C2.5 13.05 2.95 13.5 3.5 13.5H11.5C12.05 13.5 12.5 13.05 12.5 12.5V9.5M9.5 2.5H13.5M13.5 2.5V6.5M13.5 2.5L7.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+    </nav>
+
+    <div class="mobile-drawer-auth" id="mobileDrawerAuth">
+      <button type="button" class="btn-primary btn-gold mobile-drawer-auth-btn" onclick="closeMobileNavDrawer(); openArchiveRegisterModal('scholar');">
+        Register
+      </button>
+      <button type="button" class="btn-secondary mobile-drawer-auth-btn" onclick="closeMobileNavDrawer(); openAuthModal();">
+        Login
+      </button>
+    </div>
+  </aside>
+
   <!-- Mobile Expandable Submenu for Iconographic Studies -->
   <div class="mobile-studies-backdrop" id="mobileStudiesBackdrop" onclick="closeMobileStudiesMenu()"></div>
   <div class="mobile-studies-sheet" id="mobileStudiesSheet" role="menu" aria-label="Iconographic Studies">
@@ -2399,7 +2471,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=90"></script>
+  <script src="app.js?v=91"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

@@ -509,28 +509,110 @@ function populateStudiesNavDropdowns(items, allSeriesList = null) {
     `;
   }
 
-  // Mobile: Expandable Completed & Ongoing groups
+  // Mobile: Expandable Completed & Ongoing groups (in both sheet & hamburger drawer)
+  const mobileAccordionsHtml = `
+    <details class="mobile-study-group" open>
+      <summary class="mobile-study-group-summary">
+        <span>COMPLETED (${completed.length})</span>
+        <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mobile-study-group-list">
+        ${completed.map(renderMegaStudyRow).join("")}
+      </div>
+    </details>
+    <details class="mobile-study-group">
+      <summary class="mobile-study-group-summary">
+        <span>ONGOING (${ongoing.length})</span>
+        <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mobile-study-group-list">
+        ${ongoing.map(renderMegaStudyRow).join("")}
+      </div>
+    </details>
+  `;
   const mobileList = document.getElementById("mobileStudiesDropdownList");
-  if (mobileList) {
-    mobileList.innerHTML = `
-      <details class="mobile-study-group" open>
-        <summary class="mobile-study-group-summary">
-          <span>COMPLETED (${completed.length})</span>
-          <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
-        </summary>
-        <div class="mobile-study-group-list">
-          ${completed.map(renderMegaStudyRow).join("")}
-        </div>
-      </details>
-      <details class="mobile-study-group">
-        <summary class="mobile-study-group-summary">
-          <span>ONGOING (${ongoing.length})</span>
-          <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
-        </summary>
-        <div class="mobile-study-group-list">
-          ${ongoing.map(renderMegaStudyRow).join("")}
-        </div>
-      </details>
+  if (mobileList) mobileList.innerHTML = mobileAccordionsHtml;
+  const mobileDrawerList = document.getElementById("mobileDrawerStudiesList");
+  if (mobileDrawerList) mobileDrawerList.innerHTML = mobileAccordionsHtml;
+}
+
+window.toggleMobileNavDrawer = function() {
+  const drawer = document.getElementById("mobileNavDrawer");
+  const backdrop = document.getElementById("mobileDrawerBackdrop");
+  const btn = document.getElementById("mobileMenuToggleBtn");
+  if (!drawer) return;
+  const willOpen = !drawer.classList.contains("open");
+  drawer.classList.toggle("open", willOpen);
+  drawer.setAttribute("aria-hidden", willOpen ? "false" : "true");
+  if (backdrop) backdrop.classList.toggle("open", willOpen);
+  if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  document.body.style.overflow = willOpen ? "hidden" : "";
+  if (willOpen) {
+    ensureStudiesDropdownPopulated();
+    syncMobileDrawerAuth();
+  }
+};
+
+window.closeMobileNavDrawer = function() {
+  const drawer = document.getElementById("mobileNavDrawer");
+  const backdrop = document.getElementById("mobileDrawerBackdrop");
+  const btn = document.getElementById("mobileMenuToggleBtn");
+  if (drawer) {
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) backdrop.classList.remove("open");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+  document.body.style.overflow = "";
+};
+
+window.mobileNavGo = function(tabId) {
+  closeMobileNavDrawer();
+  closeMobileStudiesMenu();
+  switchTab(tabId);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+window.focusMobileQuickSearch = function() {
+  closeMobileNavDrawer();
+  if (state.activeTab !== "search") {
+    switchTab("search");
+  }
+  setTimeout(() => {
+    const input = document.getElementById("scholarSearchInput");
+    if (input) {
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+      input.focus();
+    }
+  }, 80);
+};
+
+function syncMobileDrawerAuth() {
+  const box = document.getElementById("mobileDrawerAuth");
+  if (!box) return;
+  if (state.currentUser) {
+    const displayName = sanitizeHTML(state.currentUser.full_name || state.currentUser.email || "Member");
+    const role = sanitizeHTML(state.currentUser.role || "Member");
+    box.innerHTML = `
+      <div class="mobile-drawer-user-summary">
+        <div class="mobile-drawer-user-name">${displayName}</div>
+        <div class="mobile-drawer-user-role">${role}</div>
+      </div>
+      <button type="button" class="btn-secondary mobile-drawer-auth-btn" onclick="closeMobileNavDrawer(); openMyDownloads();">
+        My Licensed Downloads
+      </button>
+      <button type="button" class="btn-secondary mobile-drawer-auth-btn mobile-drawer-signout" onclick="closeMobileNavDrawer(); executeSignOut();">
+        Sign Out
+      </button>
+    `;
+  } else {
+    box.innerHTML = `
+      <button type="button" class="btn-primary btn-gold mobile-drawer-auth-btn" onclick="closeMobileNavDrawer(); openArchiveRegisterModal('scholar');">
+        Register
+      </button>
+      <button type="button" class="btn-secondary mobile-drawer-auth-btn" onclick="closeMobileNavDrawer(); openAuthModal();">
+        Login
+      </button>
     `;
   }
 }
@@ -555,6 +637,7 @@ async function ensureStudiesDropdownPopulated() {
 window.openAllStudiesFromNav = function() {
   closeDesktopStudiesDropdown(false);
   closeMobileStudiesMenu();
+  closeMobileNavDrawer();
   window._skipNextCollectionsLoad = false;
   switchTab("collections");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -563,6 +646,7 @@ window.openAllStudiesFromNav = function() {
 window.openStudyFromNav = function(seriesId) {
   closeDesktopStudiesDropdown(false);
   closeMobileStudiesMenu();
+  closeMobileNavDrawer();
   window._skipNextCollectionsLoad = true;
   switchTab("collections");
   if (typeof window.loadSeriesDrilldown === "function") {
@@ -1162,6 +1246,7 @@ window.executeSignOut = async function () {
 
 function updateAuthUI() {
   syncSuperAdminDrmState();
+  syncMobileDrawerAuth();
   const guestView = document.getElementById("authGuestView");
   const userView = document.getElementById("authUserView");
   const mobileAccountLabel = document.getElementById("mobileAccountLabel");
