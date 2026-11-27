@@ -427,16 +427,241 @@ document.addEventListener("DOMContentLoaded", () => {
 // NAVIGATION & TABS (Desktop + Mobile Sync)
 // ============================================================================
 
+function closeDesktopStudiesDropdown(returnFocus = false) {
+  const wrap = document.getElementById("studiesNavDropdownWrap");
+  const trigger = document.getElementById("studiesDropdownTrigger");
+  if (wrap) wrap.classList.remove("open");
+  if (trigger) {
+    trigger.setAttribute("aria-expanded", "false");
+    if (returnFocus) trigger.focus();
+  }
+}
+
+function openDesktopStudiesDropdown(focusFirst = false) {
+  const wrap = document.getElementById("studiesNavDropdownWrap");
+  const trigger = document.getElementById("studiesDropdownTrigger");
+  if (wrap) wrap.classList.add("open");
+  if (trigger) trigger.setAttribute("aria-expanded", "true");
+  if (focusFirst && wrap) {
+    const firstItem = wrap.querySelector('[role="menuitem"]');
+    if (firstItem) firstItem.focus();
+  }
+}
+
+let loadedAllSeriesCatalog = [];
+
+const MEGA_CLOCK_SVG = `<svg class="mega-clock-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/><path d="M8 4.6V8.2L10.4 9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function renderMegaStudyRow(s) {
+  const name = sanitizeHTML(s.name || s.title || `Study ${s.id}`);
+  const isPublished = s.is_published !== undefined
+    ? Boolean(s.is_published)
+    : Number(s.total_plates || s.total_slides || 0) > 0;
+
+  if (isPublished) {
+    return `<button type="button" class="nav-dropdown-item mega-study-link" role="menuitem" onclick="openStudyFromNav(${s.id})">${name}</button>`;
+  }
+  return `
+    <span class="nav-dropdown-item mega-study-unavailable" aria-disabled="true" title="Not yet available in the Archives">
+      <span>${name}</span>
+      ${MEGA_CLOCK_SVG}
+    </span>
+  `;
+}
+
+function populateStudiesNavDropdowns(items, allSeriesList = null) {
+  if (Array.isArray(allSeriesList) && allSeriesList.length > 0) {
+    loadedAllSeriesCatalog = allSeriesList;
+  }
+  const catalog = (Array.isArray(allSeriesList) && allSeriesList.length > 0)
+    ? allSeriesList
+    : (loadedAllSeriesCatalog.length > 0 ? loadedAllSeriesCatalog : (items || []));
+
+  if (!catalog || catalog.length === 0) return;
+
+  const completed = catalog.filter(s => (s.study_status || "ongoing").toLowerCase() === "completed");
+  const ongoing = catalog.filter(s => (s.study_status || "ongoing").toLowerCase() === "ongoing");
+
+  // Desktop: Two-column Mega Menu (Completed | Ongoing)
+  const desktopList = document.getElementById("desktopStudiesDropdownList");
+  if (desktopList) {
+    desktopList.innerHTML = `
+      <div class="nav-megamenu-col">
+        <div class="nav-megamenu-heading">COMPLETED (${completed.length})</div>
+        <div class="nav-megamenu-list">
+          ${completed.map(renderMegaStudyRow).join("")}
+        </div>
+      </div>
+      <div class="nav-megamenu-col">
+        <div class="nav-megamenu-heading">ONGOING (${ongoing.length})</div>
+        <div class="nav-megamenu-list">
+          ${ongoing.map(renderMegaStudyRow).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  // Mobile: Expandable Completed & Ongoing groups
+  const mobileList = document.getElementById("mobileStudiesDropdownList");
+  if (mobileList) {
+    mobileList.innerHTML = `
+      <details class="mobile-study-group" open>
+        <summary class="mobile-study-group-summary">
+          <span>COMPLETED (${completed.length})</span>
+          <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="mobile-study-group-list">
+          ${completed.map(renderMegaStudyRow).join("")}
+        </div>
+      </details>
+      <details class="mobile-study-group">
+        <summary class="mobile-study-group-summary">
+          <span>ONGOING (${ongoing.length})</span>
+          <span class="mobile-group-caret" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="mobile-study-group-list">
+          ${ongoing.map(renderMegaStudyRow).join("")}
+        </div>
+      </details>
+    `;
+  }
+}
+
+async function ensureStudiesDropdownPopulated() {
+  const desktopList = document.getElementById("desktopStudiesDropdownList");
+  if (desktopList && desktopList.children.length > 0) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/collections`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = (data && (data.collections || data)) || [];
+    const allSeries = (data && data.all_series) || [];
+    if (allSeries.length > 0 || items.length > 0) {
+      populateStudiesNavDropdowns(items, allSeries);
+    }
+  } catch (err) {
+    console.warn("Could not populate studies dropdown:", err);
+  }
+}
+
+window.openAllStudiesFromNav = function() {
+  closeDesktopStudiesDropdown(false);
+  closeMobileStudiesMenu();
+  window._skipNextCollectionsLoad = false;
+  switchTab("collections");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+window.openStudyFromNav = function(seriesId) {
+  closeDesktopStudiesDropdown(false);
+  closeMobileStudiesMenu();
+  window._skipNextCollectionsLoad = true;
+  switchTab("collections");
+  if (typeof window.loadSeriesDrilldown === "function") {
+    window.loadSeriesDrilldown(seriesId);
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+window.toggleMobileStudiesMenu = function(e) {
+  if (e) e.stopPropagation();
+  const sheet = document.getElementById("mobileStudiesSheet");
+  const backdrop = document.getElementById("mobileStudiesBackdrop");
+  const btn = document.getElementById("mobileStudiesTabBtn");
+  if (!sheet) {
+    switchTab("collections");
+    return;
+  }
+  const willOpen = !sheet.classList.contains("open");
+  sheet.classList.toggle("open", willOpen);
+  if (backdrop) backdrop.classList.toggle("open", willOpen);
+  if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  if (willOpen) ensureStudiesDropdownPopulated();
+};
+
+window.closeMobileStudiesMenu = function() {
+  const sheet = document.getElementById("mobileStudiesSheet");
+  const backdrop = document.getElementById("mobileStudiesBackdrop");
+  const btn = document.getElementById("mobileStudiesTabBtn");
+  if (sheet) sheet.classList.remove("open");
+  if (backdrop) backdrop.classList.remove("open");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+};
+
 function initNavigation() {
   document.querySelectorAll(".nav-tab-btn").forEach(btn => {
+    if (btn.id === "studiesDropdownTrigger") return; // handled by dropdown controller
     btn.addEventListener("click", () => {
       const target = btn.dataset.tab;
       if (!target) return;
+      closeDesktopStudiesDropdown(false);
       switchTab(target);
     });
   });
 
-  // Close user dropdown menu when clicking outside
+  // Desktop Iconographic Studies dropdown: hover + click + keyboard navigation
+  const studiesWrap = document.getElementById("studiesNavDropdownWrap");
+  const studiesTrigger = document.getElementById("studiesDropdownTrigger");
+  if (studiesWrap && studiesTrigger) {
+    let hoverCloseTimer = null;
+
+    studiesWrap.addEventListener("mouseenter", () => {
+      if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
+      openDesktopStudiesDropdown(false);
+    });
+    studiesWrap.addEventListener("mouseleave", () => {
+      hoverCloseTimer = setTimeout(() => closeDesktopStudiesDropdown(false), 140);
+    });
+
+    studiesTrigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = studiesWrap.classList.contains("open");
+      if (isOpen) {
+        closeDesktopStudiesDropdown(false);
+      } else {
+        openDesktopStudiesDropdown(false);
+      }
+    });
+
+    studiesWrap.addEventListener("keydown", (e) => {
+      const items = Array.from(studiesWrap.querySelectorAll('[role="menuitem"]'));
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeDesktopStudiesDropdown(true);
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!studiesWrap.classList.contains("open")) {
+          openDesktopStudiesDropdown(true);
+          return;
+        }
+        const idx = items.indexOf(document.activeElement);
+        const next = items[(idx + 1) % items.length];
+        if (next) next.focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!studiesWrap.classList.contains("open")) {
+          openDesktopStudiesDropdown(false);
+          if (items.length) items[items.length - 1].focus();
+          return;
+        }
+        const idx = items.indexOf(document.activeElement);
+        const prev = items[(idx - 1 + items.length) % items.length];
+        if (prev) prev.focus();
+      } else if (e.key === "Home" && studiesWrap.classList.contains("open")) {
+        e.preventDefault();
+        if (items[0]) items[0].focus();
+      } else if (e.key === "End" && studiesWrap.classList.contains("open")) {
+        e.preventDefault();
+        if (items.length) items[items.length - 1].focus();
+      }
+    });
+  }
+
+  ensureStudiesDropdownPopulated();
+
+  // Close dropdown menus when clicking outside
   document.addEventListener("click", (e) => {
     const userView = document.getElementById("authUserView");
     const dropdown = document.getElementById("userDropdownMenu");
@@ -449,12 +674,19 @@ function initNavigation() {
         dropdown.classList.remove("show");
       }
     }
+    if (studiesWrap && studiesWrap.classList.contains("open") && !studiesWrap.contains(e.target)) {
+      closeDesktopStudiesDropdown(false);
+    }
   });
 }
 
 function switchTab(tabId) {
   if (tabId === "collections") {
-    loadCollectionsView();
+    if (window._skipNextCollectionsLoad) {
+      window._skipNextCollectionsLoad = false;
+    } else {
+      loadCollectionsView();
+    }
   }
   if (tabId === "book_view") {
     loadBookView();
@@ -603,22 +835,160 @@ function applyRouteGuards() {
 }
 
 // ============================================================================
-// DRM COPY PROTECTION & RIGHT-CLICK SHIELD
+// DRM COPY PROTECTION, ANTI-SCREENSHOT SHIELD & SUPERADMIN EXEMPTION
 // ============================================================================
+const SUPER_ADMIN_EMAILS = new Set([
+  "contact@fivemetalmasonry.com",
+  "ananth.seetharaman@gmail.com"
+]);
+
+function isSuperAdminUser() {
+  const email = (state.currentUser && state.currentUser.email || "").trim().toLowerCase();
+  return Boolean(email && SUPER_ADMIN_EMAILS.has(email));
+}
+
+function syncSuperAdminDrmState() {
+  const exempt = isSuperAdminUser();
+  document.body.classList.toggle("superadmin-exempt", exempt);
+  if (exempt) {
+    hideScreenshotShield();
+  }
+}
+
+let _screenshotShieldTimer = null;
+
+function showScreenshotShield(autoHideMs = 0) {
+  if (isSuperAdminUser()) return;
+  const shield = document.getElementById("screenshotPrivacyShield");
+  if (shield) shield.classList.add("active");
+  if (_screenshotShieldTimer) {
+    clearTimeout(_screenshotShieldTimer);
+    _screenshotShieldTimer = null;
+  }
+  if (autoHideMs > 0) {
+    _screenshotShieldTimer = setTimeout(() => {
+      hideScreenshotShield();
+    }, autoHideMs);
+  }
+}
+
+function hideScreenshotShield() {
+  const shield = document.getElementById("screenshotPrivacyShield");
+  if (shield) shield.classList.remove("active");
+  if (_screenshotShieldTimer) {
+    clearTimeout(_screenshotShieldTimer);
+    _screenshotShieldTimer = null;
+  }
+}
+
+function isEditableTarget(target) {
+  if (!target) return false;
+  const tag = (target.tagName || "").toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
 
 function initDRMProtection() {
-  // Prevent contextmenu on entire archive imagery
+  syncSuperAdminDrmState();
+
+  // 1. Block right-click / long-press context menu site-wide (except editable form fields & Superadmin)
   document.addEventListener("contextmenu", (e) => {
-    if (e.target.closest(".drm-protected") || e.target.closest(".slide-image-container") || e.target.closest(".drm-shield")) {
+    if (isSuperAdminUser() || isEditableTarget(e.target)) return;
+    e.preventDefault();
+    showToast("Screenshots and direct saving are disabled to protect archival plates.");
+  });
+
+  // 2. Block image dragging site-wide (exempt for Superadmin)
+  document.addEventListener("dragstart", (e) => {
+    if (isSuperAdminUser()) return;
+    if (e.target && (e.target.tagName === "IMG" || e.target.closest(".drm-protected"))) {
       e.preventDefault();
-      showToast("Archival Plate Protected: Right-click save disabled. Use 'Inspect 300 DPI Plate' or Member Access to view full resolution.");
     }
   });
 
-  // Prevent dragging images
-  document.addEventListener("dragstart", (e) => {
-    if (e.target.tagName === "IMG" || e.target.closest(".drm-protected")) {
+  // 3. Block copy / cut outside editable inputs (exempt for Superadmin)
+  document.addEventListener("copy", (e) => {
+    if (isSuperAdminUser() || isEditableTarget(e.target)) return;
+    e.preventDefault();
+    showToast("Copying archival content is restricted.");
+  });
+
+  // 4. Intercept Desktop & Mobile Screenshot / Print / Save / DevTools key chords
+  document.addEventListener("keydown", (e) => {
+    if (isSuperAdminUser()) return;
+    const key = (e.key || "").toLowerCase();
+    const isMetaOrCtrl = e.metaKey || e.ctrlKey;
+
+    // PrintScreen key (Windows / Linux / Android hardware keyboards)
+    if (e.key === "PrintScreen" || e.keyCode === 44) {
       e.preventDefault();
+      showScreenshotShield(1800);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText("Screenshots are disabled on Indian Iconography Archives.");
+        }
+      } catch (_) {}
+      showToast("Screenshots are disabled on Indian Iconography Archives.");
+      return;
+    }
+
+    // macOS Screenshot shortcuts (Cmd+Shift+3 / 4 / 5) & Windows Snipping Tool (Meta+Shift+S)
+    if ((e.metaKey && e.shiftKey && ["3", "4", "5", "s"].includes(key)) ||
+        (e.ctrlKey && e.shiftKey && key === "s")) {
+      e.preventDefault();
+      showScreenshotShield(1800);
+      showToast("Screenshots are disabled on Indian Iconography Archives.");
+      return;
+    }
+
+    // Block Print (Cmd/Ctrl+P) and Save Page (Cmd/Ctrl+S)
+    if (isMetaOrCtrl && (key === "p" || key === "s")) {
+      e.preventDefault();
+      showToast("Printing and page saving are disabled. Use licensed PDF downloads instead.");
+      return;
+    }
+
+    // Block DevTools inspection shortcuts (F12, Cmd/Ctrl+Shift+I/J/C, Cmd/Ctrl+U)
+    if (
+      e.key === "F12" ||
+      (isMetaOrCtrl && e.shiftKey && ["i", "j", "c"].includes(key)) ||
+      (isMetaOrCtrl && key === "u")
+    ) {
+      e.preventDefault();
+      return;
+    }
+  }, true);
+
+  document.addEventListener("keyup", (e) => {
+    if (isSuperAdminUser()) return;
+    if (e.key === "PrintScreen" || e.keyCode === 44) {
+      showScreenshotShield(1800);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText("Screenshots are disabled on Indian Iconography Archives.");
+        }
+      } catch (_) {}
+    }
+  }, true);
+
+  // 5. Instant Privacy Curtain on window blur / OS screen-capture overlay / mobile app switcher
+  window.addEventListener("blur", () => {
+    if (isSuperAdminUser()) return;
+    // Do not curtain when a Razorpay or Google Sign-In popup is intentionally active
+    const authModal = document.getElementById("authModal");
+    if (authModal && authModal.classList.contains("active")) return;
+    showScreenshotShield(0);
+  });
+
+  window.addEventListener("focus", () => {
+    hideScreenshotShield();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (isSuperAdminUser()) return;
+    if (document.hidden) {
+      showScreenshotShield(0);
+    } else {
+      hideScreenshotShield();
     }
   });
 }
@@ -777,6 +1147,7 @@ window.executeSignOut = async function () {
 };
 
 function updateAuthUI() {
+  syncSuperAdminDrmState();
   const guestView = document.getElementById("authGuestView");
   const userView = document.getElementById("authUserView");
   const mobileAccountLabel = document.getElementById("mobileAccountLabel");
@@ -4314,12 +4685,11 @@ function renderHomepageRecentAdditions(slides) {
 
   grid.innerHTML = slides.slice(0, 6).map(sl => {
     const imgSrc = formatImageUrl(sl.img);
-    const badgeLabel = sl.is_public ? "Open Access" : "Members";
-    const badgeClass = sl.is_public ? "home-pill-open" : "home-pill-member";
+    const memberBadge = sl.is_public ? "" : `<span class="home-recent-pill home-pill-member">🔒 Members</span>`;
     const seriesId = sl.series_id || "";
     const studyId = (sl.study_id || "").replace(/'/g, "\\'");
     const clickAction = seriesId
-      ? `window._skipNextBookShelvesLoad = true; switchTab('book_view'); openSeriesBook(${seriesId}, '${studyId}');`
+      ? `openStudyFromNav(${seriesId});`
       : `openStudyModal('${studyId}');`;
     const plateOnlyLabel = sl.plate_label || (sl.badge ? sl.badge.replace(/^Featured Study\s*[·•-]\s*/i, "").trim() : "Archival Plate");
     const kickerText = sl.date_added ? `${plateOnlyLabel} · Added ${sl.date_added}` : plateOnlyLabel;
@@ -4328,7 +4698,7 @@ function renderHomepageRecentAdditions(slides) {
       <article class="home-recent-card" onclick="${clickAction}">
         <div class="home-recent-thumb">
           <img src="${imgSrc}" alt="${sanitizeHTML(sl.title || 'Archival Plate')}" loading="lazy" />
-          <span class="home-recent-pill ${badgeClass}">${badgeLabel}</span>
+          ${memberBadge}
         </div>
         <div class="home-recent-body">
           <div class="home-recent-kicker">${sanitizeHTML(kickerText)}</div>
@@ -4359,6 +4729,8 @@ async function loadHomepageShowcase() {
     if (elStudies) elStudies.textContent = String(totalStudies);
     if (elPlates) elPlates.textContent = String(totalPlates);
     if (elOpen) elOpen.textContent = String(openAccessPlates);
+    loadedCollectionsData = items;
+    populateStudiesNavDropdowns(items, (data && data.all_series) || []);
   } catch (err) {
     console.warn("Homepage showcase load skipped:", err);
   }
@@ -4487,6 +4859,11 @@ async function loadCollectionsView() {
     const res = await fetch(`${API_BASE}/api/collections`);
     const data = await res.json();
     loadedCollectionsData = data.collections || data.series || [];
+    if (Array.isArray(data.all_series) && data.all_series.length > 0) {
+      loadedAllSeriesCatalog = data.all_series;
+      populateStudiesNavDropdowns(loadedCollectionsData, loadedAllSeriesCatalog);
+      updateCollectionsStatusFilterCounts(loadedAllSeriesCatalog);
+    }
     renderCollectionsGrid(activeCollectionFilter);
   } catch (err) {
     console.error("Failed to load collections:", err);
@@ -4498,39 +4875,75 @@ async function loadCollectionsView() {
   }
 }
 
-function renderCollectionsGrid(filterTheme) {
+function updateCollectionsStatusFilterCounts(allSeries) {
+  if (!Array.isArray(allSeries) || allSeries.length === 0) return;
+  const visible = allSeries.filter(s => ["completed", "ongoing"].includes((s.study_status || "ongoing").toLowerCase()));
+  const counts = { all: visible.length, completed: 0, ongoing: 0 };
+  visible.forEach(s => {
+    const st = (s.study_status || "ongoing").toLowerCase();
+    if (counts[st] !== undefined) counts[st]++;
+  });
+  const labels = {
+    all: `All Studies (${counts.all})`,
+    completed: `Completed (${counts.completed})`,
+    ongoing: `Ongoing (${counts.ongoing})`
+  };
+  document.querySelectorAll("#collectionsFilterStrip .col-filter-btn").forEach(btn => {
+    const f = btn.dataset.filter;
+    if (labels[f]) btn.textContent = labels[f];
+  });
+}
+
+function renderCollectionsGrid(filterStatus) {
   const grid = document.getElementById("collectionsCardsGrid");
   if (!grid || !loadedCollectionsData) return;
 
   grid.innerHTML = "";
 
-  let filtered = loadedCollectionsData;
-  if (filterTheme && filterTheme !== "all") {
-    filtered = loadedCollectionsData.filter(c => c.theme_tag === filterTheme || (c.title && c.title.includes(filterTheme)) || (c.name && c.name.includes(filterTheme)));
+  const isStatusFilter = ["completed", "ongoing"].includes(filterStatus);
+  let publishedFiltered = loadedCollectionsData.filter(c => ["completed", "ongoing"].includes((c.study_status || "ongoing").toLowerCase()));
+  if (isStatusFilter) {
+    publishedFiltered = publishedFiltered.filter(c => (c.study_status || "ongoing").toLowerCase() === filterStatus);
+  } else if (filterStatus && filterStatus !== "all") {
+    publishedFiltered = publishedFiltered.filter(c => c.theme_tag === filterStatus || (c.title && c.title.includes(filterStatus)) || (c.name && c.name.includes(filterStatus)));
   }
 
-  if (filtered.length === 0) {
+  // Gather Completed/Ongoing series awaiting plate uploads matching the selected status
+  let comingSoonSeries = [];
+  if (Array.isArray(loadedAllSeriesCatalog) && loadedAllSeriesCatalog.length > 0) {
+    comingSoonSeries = loadedAllSeriesCatalog.filter(s => {
+      const st = (s.study_status || "ongoing").toLowerCase();
+      if (!["completed", "ongoing"].includes(st)) return false;
+      if (Number(s.total_plates || 0) > 0) return false;
+      if (isStatusFilter) return st === filterStatus;
+      return filterStatus === "all";
+    });
+  }
+
+  if (publishedFiltered.length === 0 && comingSoonSeries.length === 0) {
     grid.innerHTML = `
       <div style="grid-column:1 / -1; text-align:center; padding:50px; background:var(--paper-raised); border:1px dashed var(--line); border-radius:var(--radius-lg);">
-        <h4 style="font-family:var(--font-serif); font-size:18px; color:var(--ink);">No collections found in this category.</h4>
-        <button class="sample-btn" onclick="filterCollections('all')" style="margin-top:12px;">View All Series</button>
+        <h4 style="font-family:var(--font-serif); font-size:18px; color:var(--ink);">No studies found in this category.</h4>
+        <button class="sample-btn" onclick="filterCollections('all')" style="margin-top:12px;">View All Studies</button>
       </div>
     `;
     return;
   }
 
-  filtered.forEach(item => {
+  const STATUS_LABELS = { completed: "Completed", ongoing: "Ongoing", upcoming: "Upcoming" };
+
+  publishedFiltered.forEach(item => {
     const card = document.createElement("div");
     card.className = "collection-card";
 
-    const isPublic = item.public_plates > 0;
-    const canAccess = item.can_access;
+    const statusKey = (item.study_status || "ongoing").toLowerCase();
+    const statusLabel = STATUS_LABELS[statusKey] || "Ongoing";
 
     card.innerHTML = `
       <div class="col-card-img-wrap" style="cursor:pointer;">
         <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title || item.name)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row">
-          <span class="col-theme-badge">${sanitizeHTML(item.theme_tag || 'Iconography')}</span>
+          <span class="col-theme-badge col-status-pill status-${statusKey}">${statusLabel}</span>
           <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
         </div>
       </div>
@@ -4587,6 +5000,32 @@ function renderCollectionsGrid(filterTheme) {
 
     grid.appendChild(card);
   });
+
+  // Render studies awaiting plate upload (Completed / Ongoing / Upcoming) cleanly
+  if (comingSoonSeries.length > 0) {
+    comingSoonSeries.forEach(item => {
+      const statusKey = (item.study_status || "ongoing").toLowerCase();
+      const statusLabel = STATUS_LABELS[statusKey] || "Ongoing";
+      const card = document.createElement("div");
+      card.className = "collection-card collection-card-coming-soon";
+      const desc = item.scope || (
+        statusKey === "upcoming"
+          ? "Planned thematic study scheduled for upcoming documentation and archival publication."
+          : "Archival plates and iconographic documentation for this study are being prepared for digital release."
+      );
+      card.innerHTML = `
+        <div class="col-card-body" style="display:flex; flex-direction:column; flex:1; padding:20px 22px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+            <span class="col-status-pill status-${statusKey}">${statusLabel}</span>
+            <span class="nav-coming-soon-badge">Coming Soon</span>
+          </div>
+          <h3 class="col-card-title" style="margin-bottom:8px;">${sanitizeHTML(item.name)}</h3>
+          <p class="col-card-desc" style="line-height:1.58; color:var(--muted); flex:1; margin:0;">${sanitizeHTML(desc)}</p>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
 }
 
 window.filterCollections = function (theme) {
@@ -4606,7 +5045,12 @@ window.backToCollections = function () {
   if (drillHeader) drillHeader.style.display = "none";
   const heroHeader = document.getElementById("collectionsHeroHeader");
   if (heroHeader) heroHeader.style.display = "block";
-  renderCollectionsGrid(activeCollectionFilter);
+  if (!loadedCollectionsData || loadedCollectionsData.length === 0) {
+    loadCollectionsView();
+  } else {
+    updateCollectionsStatusFilterCounts(loadedAllSeriesCatalog);
+    renderCollectionsGrid(activeCollectionFilter);
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
@@ -4645,6 +5089,8 @@ window.loadSeriesDrilldown = async function (seriesId) {
     const ser = data.series || {};
     const plates = data.plates || [];
 
+    const breadcrumbCur = document.getElementById("seriesBreadcrumbCurrent");
+    if (breadcrumbCur) breadcrumbCur.textContent = ser.name || "Study";
     if (eyebrowEl) eyebrowEl.textContent = `Five Metal Masonry Archival Canon · Series ${ser.id}`;
     if (titleEl) titleEl.textContent = ser.name;
     if (scopeEl) scopeEl.textContent = ser.scope || "Curated sacred bronze canon arranged in sequential order.";
@@ -6957,69 +7403,101 @@ async function loadLibraryShelves() {
   }
 }
 
+function buildShelfBookElement(ser) {
+  const totalPlates = ser.total_plates || ser.total_slides || 1;
+  const coverSrc = formatImageUrl(ser.cover_image_url);
+  const title = ser.name || ser.title || "Iconographic Study";
+
+  const bookEl = document.createElement("div");
+  bookEl.className = "shelf-book shelf-book-with-cover";
+  bookEl.setAttribute("title", `Click to read ${title} in Book View`);
+
+  bookEl.innerHTML = `
+    <div class="shelf-book-binder" style="background-image: linear-gradient(180deg, rgba(16,13,10,0.68) 0%, rgba(16,13,10,0.28) 45%, rgba(16,13,10,0.90) 100%), url('${coverSrc}'); background-size: cover; background-position: center top;">
+      <div class="tome-gold-filigree-top"></div>
+
+      <div class="tome-cover-title" style="margin-top:auto; text-shadow:0 2px 10px rgba(0,0,0,0.85);">${sanitizeHTML(title)}</div>
+
+      <div class="tome-cover-badge" style="background:rgba(16,13,10,0.78); backdrop-filter:blur(4px);">
+        <strong>${totalPlates}</strong> Archival Plates
+      </div>
+
+      <div class="tome-open-prompt tome-read-book-btn">
+        Read Book
+      </div>
+    </div>
+    <div class="tome-ribbon-tail"></div>
+  `;
+
+  bookEl.addEventListener("click", () => {
+    openSeriesBook(ser.id);
+  });
+
+  return bookEl;
+}
+
 function renderShelvesRack() {
-  const rack = document.getElementById("libraryShelfRack");
-  if (!rack || !loadedCollectionsData) return;
+  const container = document.getElementById("libraryShelfRack");
+  if (!container || !loadedCollectionsData) return;
 
-  rack.innerHTML = "";
+  container.innerHTML = "";
 
-  const allBooks = loadedCollectionsData.filter(s => (s.total_plates || s.total_slides || 0) > 0);
-  let list = allBooks;
-  if (activeShelfFilter && activeShelfFilter !== "all") {
-    list = allBooks.filter(c => c.theme_tag === activeShelfFilter || (c.title && c.title.includes(activeShelfFilter)) || (c.name && c.name.includes(activeShelfFilter)));
+  // Only published studies (total_plates > 0) in Completed or Ongoing status
+  const publishedBooks = loadedCollectionsData.filter(s => {
+    const plates = Number(s.total_plates || s.total_slides || 0);
+    const st = (s.study_status || "ongoing").toLowerCase();
+    return plates > 0 && (st === "completed" || st === "ongoing");
+  });
+
+  const shelvesToRender = [];
+  if (activeShelfFilter === "all" || activeShelfFilter === "completed") {
+    const completedBooks = publishedBooks.filter(s => (s.study_status || "ongoing").toLowerCase() === "completed");
+    if (completedBooks.length > 0) {
+      shelvesToRender.push({ title: "Completed Studies", books: completedBooks });
+    }
+  }
+  if (activeShelfFilter === "all" || activeShelfFilter === "ongoing") {
+    const ongoingBooks = publishedBooks.filter(s => (s.study_status || "ongoing").toLowerCase() === "ongoing");
+    if (ongoingBooks.length > 0) {
+      shelvesToRender.push({ title: "Ongoing Studies", books: ongoingBooks });
+    }
   }
 
-  if (list.length === 0) {
-    rack.innerHTML = `
+  if (shelvesToRender.length === 0) {
+    container.innerHTML = `
       <div style="text-align:center; padding:50px; color:var(--ink-soft);">
-        <h4 style="font-family:var(--font-serif); font-size:18px; margin-bottom:8px;">No Iconographic Books found in this category.</h4>
+        <h4 style="font-family:var(--font-serif); font-size:18px; margin-bottom:8px;">No published books found in this shelf.</h4>
         <button class="sample-btn" onclick="filterBookShelves('all')">View All Books</button>
       </div>
     `;
     return;
   }
 
-  const TOME_PALETTES = [
-    { class: "tome-crimson" },
-    { class: "tome-peacock" },
-    { class: "tome-saffron" },
-    { class: "tome-obsidian" },
-    { class: "tome-bronze" },
-  ];
+  shelvesToRender.forEach(group => {
+    const shelfUnit = document.createElement("div");
+    shelfUnit.className = "wood-shelf-unit revised-shelf-unit";
 
-  list.forEach((ser, index) => {
-    const bookNum = allBooks.findIndex(b => b.id === ser.id) + 1 || (index + 1);
-    const palette = TOME_PALETTES[(bookNum - 1) % TOME_PALETTES.length];
-    const totalPlates = ser.total_plates || ser.total_slides || 1;
-    const coverSrc = formatImageUrl(ser.cover_image_url);
+    const heading = document.createElement("h3");
+    heading.className = "shelf-group-heading";
+    heading.textContent = group.title;
+    shelfUnit.appendChild(heading);
 
-    const bookEl = document.createElement("div");
-    bookEl.className = `shelf-book shelf-book-with-cover ${palette.class}`;
-    bookEl.setAttribute("title", `Click to explore ${ser.name || ser.title} in Book View`);
-
-    bookEl.innerHTML = `
-      <div class="shelf-book-binder" style="background-image: linear-gradient(180deg, rgba(16,13,10,0.72) 0%, rgba(16,13,10,0.32) 45%, rgba(16,13,10,0.90) 100%), url('${coverSrc}'); background-size: cover; background-position: center top;">
-        <div class="tome-gold-filigree-top"></div>
-        <div class="tome-volume-pill">Book ${bookNum}</div>
-
-        <div class="tome-cover-title" style="margin-top:auto; text-shadow:0 2px 10px rgba(0,0,0,0.85);">${sanitizeHTML(ser.name || ser.title)}</div>
-
-        <div class="tome-cover-badge" style="background:rgba(16,13,10,0.78); backdrop-filter:blur(4px);">
-          <strong>${totalPlates}</strong> Archival Plates
-        </div>
-
-        <div class="tome-open-prompt">
-          Explore Book
-        </div>
-      </div>
-      <div class="tome-ribbon-tail"></div>
-    `;
-
-    bookEl.addEventListener("click", () => {
-      openSeriesBook(ser.id);
+    const rackRow = document.createElement("div");
+    rackRow.className = "shelf-rack revised-shelf-rack";
+    group.books.forEach(ser => {
+      rackRow.appendChild(buildShelfBookElement(ser));
     });
+    shelfUnit.appendChild(rackRow);
 
-    rack.appendChild(bookEl);
+    const beam = document.createElement("div");
+    beam.className = "shelf-wood-beam";
+    shelfUnit.appendChild(beam);
+
+    const shadow = document.createElement("div");
+    shadow.className = "shelf-shadow-base";
+    shelfUnit.appendChild(shadow);
+
+    container.appendChild(shelfUnit);
   });
 }
 

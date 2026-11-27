@@ -69,10 +69,18 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=50">
+  <link rel="stylesheet" href="styles.css?v=56">
 </head>
 
 <body class="drm-protected">
+
+  <!-- Site-Wide Anti-Screenshot & Screen-Capture Privacy Curtain (Exempt for Superadmin) -->
+  <div id="screenshotPrivacyShield" class="screenshot-privacy-shield" aria-hidden="true">
+    <div class="privacy-shield-card">
+      <div class="privacy-shield-title">INDIAN ICONOGRAPHY ARCHIVES</div>
+      <p class="privacy-shield-msg">Screenshots and screen capture are restricted to protect archival plates and documentation.</p>
+    </div>
+  </div>
 
   <div class="app-shell">
 
@@ -92,7 +100,29 @@
       <!-- Desktop Navigation Tabs -->
       <nav class="nav-tabs" id="desktopNavTabs">
         <button class="nav-tab-btn active" data-tab="search">Archive</button>
-        <button class="nav-tab-btn" data-tab="collections">Iconographic Studies</button>
+        <div class="nav-dropdown-wrap" id="studiesNavDropdownWrap">
+          <button type="button" class="nav-tab-btn nav-studies-trigger" id="studiesDropdownTrigger" data-tab="collections"
+            aria-haspopup="true" aria-expanded="false" aria-controls="studiesDropdownMenu">
+            <span>Iconographic Studies</span>
+            <span class="nav-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div class="nav-studies-dropdown nav-studies-megamenu" id="studiesDropdownMenu" role="menu" aria-label="Iconographic Studies">
+            <button type="button" class="nav-dropdown-item nav-dropdown-all" role="menuitem" onclick="openAllStudiesFromNav()">
+              Browse All Studies &gt;
+            </button>
+            <div class="nav-dropdown-divider" role="separator"></div>
+            <div class="nav-megamenu-columns" id="desktopStudiesDropdownList">
+              <!-- Populated dynamically from /api/collections -->
+            </div>
+            <div class="nav-megamenu-legend" id="desktopStudiesLegend">
+              <svg class="mega-clock-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
+                <path d="M8 4.6V8.2L10.4 9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Not yet available in the Archives</span>
+            </div>
+          </div>
+        </div>
         <button class="nav-tab-btn" data-tab="book_view">Book View</button>
         <button class="nav-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin">
           Visual OCR Studio
@@ -364,19 +394,21 @@
           research.
         </p>
 
-        <!-- Collection Theme Filters Toolbar -->
+        <!-- Study Series Status Filters Toolbar -->
         <div class="collections-filter-strip" id="collectionsFilterStrip">
           <button class="col-filter-btn active" data-filter="all" onclick="filterCollections('all')">All Studies</button>
-          <button class="col-filter-btn" data-filter="Foundational Studies" onclick="filterCollections('Foundational Studies')">Foundational Studies</button>
-          <button class="col-filter-btn" data-filter="Iconometry & Proportions" onclick="filterCollections('Iconometry & Proportions')">Iconometry (Talamana)</button>
-          <button class="col-filter-btn" data-filter="Mythology & Iconography" onclick="filterCollections('Mythology & Iconography')">Mythics</button>
-          <button class="col-filter-btn" data-filter="Iconographic Terminology" onclick="filterCollections('Iconographic Terminology')">Iconographic Terminology</button>
-          <button class="col-filter-btn" data-filter="Sculptural Details" onclick="filterCollections('Sculptural Details')">Sculptural Details</button>
+          <button class="col-filter-btn" data-filter="completed" onclick="filterCollections('completed')">Completed</button>
+          <button class="col-filter-btn" data-filter="ongoing" onclick="filterCollections('ongoing')">Ongoing</button>
         </div>
       </div>
 
       <!-- Series Drilldown Header (Hidden by default, shown when a series is selected) -->
       <div id="seriesDrilldownHeader" style="display:none; margin-bottom:28px;">
+        <nav class="study-breadcrumbs" aria-label="Breadcrumb">
+          <a href="#collections" onclick="backToCollections(); return false;">Iconographic Studies</a>
+          <span class="breadcrumb-sep" aria-hidden="true">/</span>
+          <span class="breadcrumb-current" id="seriesBreadcrumbCurrent">Study</span>
+        </nav>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:16px;">
           <button class="sample-btn" onclick="backToCollections()" style="display:inline-flex; align-items:center; gap:8px; font-weight:600; padding:8px 16px; border:1px solid var(--accent); color:var(--accent); background:rgba(181, 139, 75, 0.08);">
             <span>←</span> Back to All Studies
@@ -430,29 +462,20 @@
           <div class="library-shelf-filter" id="bookShelfFilter">
             <span class="shelf-filter-label">Filter Bookshelf:</span>
             <button class="shelf-pill-btn active" data-filter="all" onclick="filterBookShelves('all')">All Books</button>
-            <button class="shelf-pill-btn" data-filter="Foundational Studies" onclick="filterBookShelves('Foundational Studies')">Foundational Studies</button>
-            <button class="shelf-pill-btn" data-filter="Iconometry & Proportions" onclick="filterBookShelves('Iconometry & Proportions')">Iconometry (Talamana)</button>
-            <button class="shelf-pill-btn" data-filter="Mythology & Iconography" onclick="filterBookShelves('Mythology & Iconography')">Mythics</button>
-            <button class="shelf-pill-btn" data-filter="Iconographic Terminology" onclick="filterBookShelves('Iconographic Terminology')">Iconographic Terminology</button>
+            <button class="shelf-pill-btn" data-filter="completed" onclick="filterBookShelves('completed')">Completed</button>
+            <button class="shelf-pill-btn" data-filter="ongoing" onclick="filterBookShelves('ongoing')">Ongoing</button>
           </div>
         </div>
       </div>
 
-      <!-- VIEW 1: THE BOOKSHELF -->
+      <!-- VIEW 1: THE BOOKSHELF (Completed Studies & Ongoing Studies Shelves) -->
       <div id="libraryShelvesStage" class="library-shelves-stage">
-        <div class="wood-shelf-unit">
-          <div class="shelf-cornice">
-            <div class="shelf-cornice-filigree">FIVE METAL MASONRY &middot; DIGITAL LIBRARY &middot; ICONOGRAPHIC BOOKS</div>
+        <div id="libraryShelfRack" class="library-grouped-shelves">
+          <!-- Dynamically populated with Completed Studies and Ongoing Studies shelves -->
+          <div class="loading-state-box" style="padding:60px; color:var(--muted); text-align:center;">
+            <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
+            <div style="margin-top:12px;">Loading Iconographic Books onto the bookshelf...</div>
           </div>
-          <div class="shelf-rack" id="libraryShelfRack">
-            <!-- Dynamically populated with realistic 3D books standing on shelf -->
-            <div class="loading-state-box" style="padding:60px; color:var(--muted); text-align:center;">
-              <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
-              <div style="margin-top:12px;">Loading Iconographic Books onto the bookshelf...</div>
-            </div>
-          </div>
-          <div class="shelf-wood-beam"></div>
-          <div class="shelf-shadow-base"></div>
         </div>
       </div>
 
@@ -465,7 +488,7 @@
               <span>←</span> Back to Bookshelf
             </button>
             <div class="reader-book-identity">
-              <span class="reader-volume-badge" id="readerVolumeBadge">Book 1</span>
+              <span class="reader-volume-badge" id="readerVolumeBadge" style="display:none;"></span>
               <h3 class="reader-tome-title" id="readerTomeTitle">Panchaloha Primer</h3>
             </div>
           </div>
@@ -2308,17 +2331,40 @@
     </div>
   </div>
 
+  <!-- Mobile Expandable Submenu for Iconographic Studies -->
+  <div class="mobile-studies-backdrop" id="mobileStudiesBackdrop" onclick="closeMobileStudiesMenu()"></div>
+  <div class="mobile-studies-sheet" id="mobileStudiesSheet" role="menu" aria-label="Iconographic Studies">
+    <div class="mobile-studies-sheet-head">
+      <span>Iconographic Studies</span>
+      <button type="button" class="mobile-studies-close" onclick="closeMobileStudiesMenu()" aria-label="Close menu">&times;</button>
+    </div>
+    <button type="button" class="nav-dropdown-item nav-dropdown-all" role="menuitem" onclick="openAllStudiesFromNav()">
+      Browse All Studies &gt;
+    </button>
+    <div class="nav-dropdown-divider" role="separator"></div>
+    <div class="nav-dropdown-scroll mobile-studies-accordions" id="mobileStudiesDropdownList">
+      <!-- Populated dynamically from /api/collections -->
+    </div>
+    <div class="nav-megamenu-legend">
+      <svg class="mega-clock-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M8 4.6V8.2L10.4 9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Not yet available in the Archives</span>
+    </div>
+  </div>
+
   <!-- ==================================================================== -->
   <!-- MOBILE / IPHONE BOTTOM NAVIGATION BAR (iOS Safe-Area Compliant)      -->
   <!-- ==================================================================== -->
   <nav class="mobile-tab-bar" id="mobileTabBar">
-    <button class="mobile-tab-btn active" data-tab="search" onclick="switchTab('search')">
+    <button class="mobile-tab-btn active" data-tab="search" onclick="closeMobileStudiesMenu(); switchTab('search')">
       <span class="tab-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">Archive</span>
     </button>
-    <button class="mobile-tab-btn" data-tab="collections" onclick="switchTab('collections')">
+    <button class="mobile-tab-btn" data-tab="collections" id="mobileStudiesTabBtn" onclick="toggleMobileStudiesMenu(event)" aria-haspopup="true" aria-expanded="false">
       <span class="tab-icon"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Studies</span>
+      <span class="tab-label">Studies &#9662;</span>
     </button>
     <button class="mobile-tab-btn" data-tab="book_view" onclick="switchTab('book_view')">
       <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
@@ -2349,7 +2395,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=76"></script>
+  <script src="app.js?v=87"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

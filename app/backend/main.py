@@ -1486,11 +1486,12 @@ def api_get_collections(request: Request):
                count(distinct st.id) as total_studies,
                count(sl.id) as total_plates,
                sum(case when sl.is_public = true then 1 else 0 end) as public_plates,
-               min(sl.image_url) as cover_image_url
+               min(sl.image_url) as cover_image_url,
+               COALESCE(s.study_status, 'ongoing') as study_status
         FROM series s
         JOIN studies st ON st.series_id = s.id
         JOIN study_slides sl ON sl.study_id = st.id
-        GROUP BY s.id, s.name, s.slug, s.scope
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status
         HAVING count(sl.id) > 0
         ORDER BY s.id ASC;
     """).fetchall()
@@ -1499,7 +1500,7 @@ def api_get_collections(request: Request):
 
     series_list = []
     for row in series_rows:
-        s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover = row
+        s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover, s_status = row
         theme_tag = "Foundational Studies"
         if s_id == 1 or s_slug == "panchaloha-primer":
             theme_tag = "Foundational Studies"
@@ -1532,6 +1533,7 @@ def api_get_collections(request: Request):
             "subtitle": s_scope,
             "summary": s_scope,
             "theme_tag": theme_tag,
+            "study_status": (s_status or "ongoing").lower(),
             "total_studies": tot_st,
             "total_plates": tot_pl,
             "total_slides": tot_pl,
@@ -1542,6 +1544,34 @@ def api_get_collections(request: Request):
             "pdf_url": f"/api/series/{s_id}/pdf"
         })
 
+    all_rows = conn.execute("""
+        SELECT s.id, s.name, s.slug, s.scope,
+               COALESCE(s.study_status, 'ongoing') as study_status,
+               count(sl.id) as total_plates
+        FROM series s
+        LEFT JOIN studies st ON st.series_id = s.id
+        LEFT JOIN study_slides sl ON sl.study_id = st.id
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status
+        ORDER BY s.id ASC
+    """).fetchall()
+    all_series = []
+    upcoming_list = []
+    for r in all_rows:
+        rid, rname, rslug, rscope, rstatus, rplates = r
+        display_name = "Tala \u2014 System of Iconometry" if (rid == 3 or rslug == "tala") else rname
+        item_obj = {
+            "id": rid,
+            "name": display_name,
+            "slug": rslug,
+            "scope": rscope or "",
+            "study_status": (rstatus or "ongoing").lower(),
+            "is_published": bool(rplates and rplates > 0),
+            "total_plates": rplates or 0
+        }
+        all_series.append(item_obj)
+        if not rplates:
+            upcoming_list.append(item_obj)
+
     conn.close()
     return {
         "status": "success",
@@ -1549,7 +1579,9 @@ def api_get_collections(request: Request):
         "user_role": user_role,
         "has_active_sub": has_active_sub,
         "collections": series_list,
-        "series": series_list
+        "series": series_list,
+        "upcoming_studies": upcoming_list,
+        "all_series": all_series
     }
 
 def clean_archival_title(t: str) -> str:
