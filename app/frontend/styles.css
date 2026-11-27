@@ -12563,3 +12563,57 @@ h1, h2, h3, h4, p, li, span, a, button {
     background: #d4a656;
   }
 }
+
+/* Book View Plate Loading Shimmer (Prevents Default Placeholder Flash) */
+.plate-ornate-border.plate-loading {
+  background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(212,166,86,0.12) 50%, rgba(255,255,255,0.03) 75%) !important;
+  background-size: 200% 100% !important;
+  animation: fmmSkelShimmer 1.3s infinite linear;
+}
+
+.plate-ornate-border > img.plate-image {
+  transition: opacity 0.22s ease;
+}
+
+.plate-ornate-border > img.plate-image.is-loading {
+  opacity: 0;
+}
+
+/* Mobile Book View: Hide Plates-Only & Two-Page/Single-Page Toggle Buttons */
+@media (max-width: 768px) {
+  #btnTomeMode,
+  #btnSpreadMode {
+    display: none !important;
+  }
+}
+
+/* Move High-Resolution View & Iconographic Notes cleanly BELOW the plate (zero artwork obstruction) */
+.plate-ornate-border {
+  flex-direction: column !important;
+  gap: 10px;
+}
+
+.plate-ornate-border > img.plate-image {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.plate-overlay-actions {
+  position: static !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  margin-top: 2px;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  .book-page.left-page::after,
+  .book-page.right-page::after {
+    display: none !important;
+  }
+}

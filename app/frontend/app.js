@@ -7716,6 +7716,52 @@ window.openSeriesBook = async function(seriesId, initialStudyId = null) {
   const chapterTitle = document.getElementById("studyChapterTitle");
   const proseEl = document.getElementById("studyShastraProse");
 
+  // Clear previous plate image & show clean loading shimmer while fetching series
+  const TRANSPARENT_PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  ["pageLeftPlateImg", "pageRightPlateImg"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.src = TRANSPARENT_PX;
+      el.classList.add("is-loading");
+      const border = el.closest(".plate-ornate-border");
+      if (border) border.classList.add("plate-loading");
+    }
+  });
+
+  if (window.innerWidth <= 768) {
+    isPlatesOnlyMode = true;
+  }
+
+  // Bind touch swipe navigation (Swipe Left -> Next Page, Swipe Right -> Prev Page) once
+  const swipeBinder = document.getElementById("antiqueBookBinder");
+  if (swipeBinder && !swipeBinder.dataset.swipeBound) {
+    swipeBinder.dataset.swipeBound = "1";
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+
+    swipeBinder.addEventListener("touchstart", (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+    }, { passive: true });
+
+    swipeBinder.addEventListener("touchend", (e) => {
+      if (!e.changedTouches || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      const dt = Date.now() - touchStartTime;
+      if (dt < 700 && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        if (dx < 0) {
+          turnBookNext();
+        } else {
+          turnBookPrev();
+        }
+      }
+    }, { passive: true });
+  }
+
   if (titleEl) titleEl.textContent = "Loading Archival Volume...";
   if (volEl) volEl.textContent = `Volume ${String(seriesId).padStart(2, '0')}`;
   if (chapterTitle) chapterTitle.textContent = "Loading Archival Study...";
@@ -8293,7 +8339,24 @@ function renderBookSpread() {
   let leftLockGate = leftBorder ? leftBorder.querySelector(".book-plate-locked-gate") : null;
 
   if (leftPlateImg) {
-    leftPlateImg.src = formatThumbUrl(plate.image_url || plate.thumbnail_url, 960);
+    const nextLeftSrc = formatThumbUrl(plate.image_url || plate.thumbnail_url, 960);
+    if (leftPlateImg.dataset.loadedSrc !== nextLeftSrc) {
+      leftPlateImg.classList.add("is-loading");
+      if (leftBorder) leftBorder.classList.add("plate-loading");
+      leftPlateImg.onload = () => {
+        leftPlateImg.dataset.loadedSrc = nextLeftSrc;
+        leftPlateImg.classList.remove("is-loading");
+        if (leftBorder) leftBorder.classList.remove("plate-loading");
+      };
+      leftPlateImg.onerror = () => {
+        leftPlateImg.classList.remove("is-loading");
+        if (leftBorder) leftBorder.classList.remove("plate-loading");
+      };
+      leftPlateImg.src = nextLeftSrc;
+    } else {
+      leftPlateImg.classList.remove("is-loading");
+      if (leftBorder) leftBorder.classList.remove("plate-loading");
+    }
     leftPlateImg.alt = plate.title;
     if (!canAccessLeft) {
       leftPlateImg.style.filter = "blur(7px) brightness(0.78)";
@@ -8380,7 +8443,24 @@ function renderBookSpread() {
       const canAccessRight = Boolean(facingPlate && facingPlate.can_access);
 
       if (rightPlateImg) {
-        rightPlateImg.src = formatThumbUrl(facingPlate.image_url || facingPlate.thumbnail_url, 960);
+        const nextRightSrc = formatThumbUrl(facingPlate.image_url || facingPlate.thumbnail_url, 960);
+        if (rightPlateImg.dataset.loadedSrc !== nextRightSrc) {
+          rightPlateImg.classList.add("is-loading");
+          if (rightBorder) rightBorder.classList.add("plate-loading");
+          rightPlateImg.onload = () => {
+            rightPlateImg.dataset.loadedSrc = nextRightSrc;
+            rightPlateImg.classList.remove("is-loading");
+            if (rightBorder) rightBorder.classList.remove("plate-loading");
+          };
+          rightPlateImg.onerror = () => {
+            rightPlateImg.classList.remove("is-loading");
+            if (rightBorder) rightBorder.classList.remove("plate-loading");
+          };
+          rightPlateImg.src = nextRightSrc;
+        } else {
+          rightPlateImg.classList.remove("is-loading");
+          if (rightBorder) rightBorder.classList.remove("plate-loading");
+        }
         rightPlateImg.alt = facingPlate.title;
         if (!canAccessRight) {
           rightPlateImg.style.filter = "blur(7px) brightness(0.78)";

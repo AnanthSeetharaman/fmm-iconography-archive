@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=66">
+  <link rel="stylesheet" href="styles.css?v=68">
 </head>
 
 <body class="drm-protected">
@@ -611,7 +611,7 @@
 
                 <div class="plate-frame-wrapper drm-shield-container">
                   <div class="plate-ornate-border" onclick="openCurrentPlateLightbox(event)">
-                    <img id="pageLeftPlateImg" class="plate-image drm-protected" src="assets/shilpa_shastra_iconography.jpg" alt="Archival Plate" />
+                    <img id="pageLeftPlateImg" class="plate-image drm-protected" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Archival Plate" />
                     
                     <!-- Dual Action Overlay on Plate -->
                     <div class="plate-overlay-actions">
@@ -669,7 +669,7 @@
                 <!-- Facing Plate Image Frame (Plates Only Mode) -->
                 <div class="plate-frame-wrapper drm-shield-container" id="pageRightPlateWrapper" style="display:none;">
                   <div class="plate-ornate-border" onclick="openRightPlateLightbox(event)">
-                    <img id="pageRightPlateImg" class="plate-image drm-protected" src="assets/shilpa_shastra_iconography.jpg" alt="Facing Archival Plate" />
+                    <img id="pageRightPlateImg" class="plate-image drm-protected" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Facing Archival Plate" />
                     
                     <!-- Dual Action Overlay on Right Plate -->
                     <div class="plate-overlay-actions">
@@ -2026,10 +2026,10 @@
 
             <div class="modal-footer curatorial-modal-footer">
               <button type="button" class="btn-secondary" onclick="closeModal('curatorialTextModal'); openCurrentPlateLightbox(event);">
-                <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /> Inspect 300 DPI
+                <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /> High-Resolution View
               </button>
               <button type="button" class="btn-primary" onclick="closeModal('curatorialTextModal')">
-                Return to Tome
+                Return to Plate
               </button>
             </div>
           </div>
@@ -2488,7 +2488,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=94"></script>
+  <script src="app.js?v=96"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
