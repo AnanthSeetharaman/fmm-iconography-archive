@@ -85,7 +85,7 @@ window.confirmMagicLinkLogin = async function () {
     if (!res.ok) throw new Error(data.detail || "Verification failed");
 
     state.currentUser = data.user;
-    sessionStorage.setItem("fmm_pending_toast", `Welcome to FMM Archive, ${data.user.full_name}! (30-Day Trial Active)`);
+    sessionStorage.setItem("fmm_pending_toast", `Welcome to FMM Archive, ${data.user.full_name}! (7-Day Trial Active)`);
     closeModal("authModal");
     window.location.reload();
   } catch (err) {
@@ -431,6 +431,7 @@ function initNavigation() {
   document.querySelectorAll(".nav-tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       const target = btn.dataset.tab;
+      if (!target) return;
       switchTab(target);
     });
   });
@@ -460,6 +461,7 @@ function switchTab(tabId) {
   }
   if (tabId === "admin_studio") {
     loadStudentApplications();
+    if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") loadAdminSettings();
@@ -500,6 +502,7 @@ function switchTab(tabId) {
 
   if (tabId === "admin_studio" && state.currentUser) {
     loadStudentApplications();
+    if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
   } else if (tabId === "dictionary") {
     loadDictionaryEntries();
   }
@@ -1509,7 +1512,18 @@ function renderSearchResults(studies) {
       if (!sl) return;
 
       const imgEl = card.querySelector(`#slide-img-${study.study_id}`);
-      if (imgEl) imgEl.src = formatImageUrl(sl.image_url);
+      const hasFullView = Boolean(
+        state.currentUser && (
+          state.currentUser.has_active_sub ||
+          state.currentUser.role === "admin" ||
+          state.currentUser.role === "curator"
+        )
+      );
+      const isSlideLocked = !hasFullView && (Boolean(sl.is_locked) || sl.is_public === false);
+      if (imgEl) {
+        imgEl.src = formatImageUrl(sl.image_url || sl.thumbnail_url);
+        imgEl.style.filter = isSlideLocked ? "blur(6px) brightness(0.8)" : "";
+      }
       const numLbl = card.querySelector(`#slide-num-lbl-${study.study_id}`);
       if (numLbl) {
         if (study.is_lexicon_filtered || (study.study_id === 's_dict_archival_index' && slides.length < 71)) {
@@ -4111,8 +4125,20 @@ window.openStudyModal = function (studyId) {
   document.getElementById("studyModalDesc").innerText = study.summary_markdown || study.subtitle || "A canonical study of South Indian Panchaloha bronze iconography.";
 
   const imgEl = document.getElementById("studyModalImg");
-  const imgSrc = study.cover_image_url || (study.slides && study.slides[0] ? study.slides[0].image_url : "");
+  const firstSlide = (study.slides && study.slides[0]) || null;
+  const hasFullView = Boolean(
+    state.currentUser && (
+      state.currentUser.has_active_sub ||
+      state.currentUser.role === "admin" ||
+      state.currentUser.role === "curator"
+    )
+  );
+  const isModalLocked = !hasFullView && Boolean(
+    firstSlide ? (firstSlide.is_locked || firstSlide.is_public === false) : study.requires_subscription
+  );
+  const imgSrc = study.cover_image_url || (firstSlide ? (firstSlide.image_url || firstSlide.thumbnail_url) : "");
   imgEl.src = imgSrc;
+  imgEl.style.filter = isModalLocked ? "blur(6px) brightness(0.8)" : "";
 
   // Scores
   const scoresEl = document.getElementById("studyModalScores");
@@ -4211,28 +4237,28 @@ let heroCarouselTimer = null;
 
 const HERO_SLIDES = [
   {
-    badge: "Curatorial Accession · Plate 1 of 71",
+    badge: "Featured Study · Plate 1 of 71",
     title: "Dictionary of Iconography #01: Master Iconometric Sūtras & Plumbline Systems",
     sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%201.png",
     study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Plate 2 of 71",
+    badge: "Featured Study · Plate 2 of 71",
     title: "Dictionary of Iconography #02: Archival Reference Schema & Alphabetic Taxonomy",
     sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%202.png",
     study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Plate 3 of 71",
-    title: "Dictionary of Iconography #03: Archival Introduction & Scope of the Tome",
+    badge: "Featured Study · Plate 3 of 71",
+    title: "Dictionary of Iconography #03: Archival Introduction & Scope",
     sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%203.png",
     study_id: "s_dict_archival_index"
   },
   {
-    badge: "Curatorial Accession · Plate 4 of 71",
+    badge: "Featured Study · Plate 4 of 71",
     title: "Dictionary of Iconography #04: Canonical Plumblines & Transverse Anatomical Levels",
     sub: "Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments & Timelines • 71 Plates",
     img: "https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%204.png",
@@ -4240,15 +4266,87 @@ const HERO_SLIDES = [
   }
 ];
 
+window.runTopicSearch = function(topic) {
+  const inputEl = document.getElementById("scholarSearchInput");
+  if (inputEl) {
+    inputEl.value = topic;
+    inputEl.focus();
+  }
+  if (typeof runScholarSearch === "function") {
+    runScholarSearch();
+  }
+  const resultsAnchor = document.getElementById("featuredStudiesHeader") || document.getElementById("scholarResultsContainer");
+  if (resultsAnchor) {
+    setTimeout(() => {
+      resultsAnchor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  }
+};
+
+function renderHomepageRecentAdditions(slides) {
+  const grid = document.getElementById("homeRecentGrid");
+  if (!grid || !Array.isArray(slides) || slides.length === 0) return;
+
+  grid.innerHTML = slides.slice(0, 6).map(sl => {
+    const imgSrc = formatImageUrl(sl.img);
+    const badgeLabel = sl.is_public ? "Open Access" : "Members";
+    const badgeClass = sl.is_public ? "home-pill-open" : "home-pill-member";
+    const seriesId = sl.series_id || "";
+    const studyId = (sl.study_id || "").replace(/'/g, "\\'");
+    const clickAction = seriesId
+      ? `window._skipNextBookShelvesLoad = true; switchTab('book_view'); openSeriesBook(${seriesId}, '${studyId}');`
+      : `openStudyModal('${studyId}');`;
+
+    return `
+      <article class="home-recent-card" onclick="${clickAction}">
+        <div class="home-recent-thumb">
+          <img src="${imgSrc}" alt="${sanitizeHTML(sl.title || 'Archival Plate')}" loading="lazy" />
+          <span class="home-recent-pill ${badgeClass}">${badgeLabel}</span>
+        </div>
+        <div class="home-recent-body">
+          <div class="home-recent-kicker">${sanitizeHTML(sl.badge || 'Featured Study')}</div>
+          <h3 class="home-recent-title">${sanitizeHTML(sl.title || 'Archival Plate')}</h3>
+          <p class="home-recent-sub">${sanitizeHTML(sl.study_title || sl.sub || '')}</p>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+async function loadHomepageShowcase() {
+  try {
+    const res = await fetch(`${API_BASE}/api/collections`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = (data && (data.collections || data)) || [];
+    if (!Array.isArray(items) || items.length === 0) return;
+
+    // 1. Dynamic "The Archives in Numbers" stats from database
+    const totalStudies = items.length;
+    const totalPlates = items.reduce((acc, c) => acc + (Number(c.total_plates || c.total_slides) || 0), 0);
+    const openAccessPlates = items.reduce((acc, c) => acc + (Number(c.public_plates) || 0), 0);
+
+    const elStudies = document.getElementById("homeStatStudies");
+    const elPlates = document.getElementById("homeStatPlates");
+    const elOpen = document.getElementById("homeStatOpenPlates");
+    if (elStudies) elStudies.textContent = String(totalStudies);
+    if (elPlates) elPlates.textContent = String(totalPlates);
+    if (elOpen) elOpen.textContent = String(openAccessPlates);
+  } catch (err) {
+    console.warn("Homepage showcase load skipped:", err);
+  }
+}
+
 async function loadLatestHeroSlides() {
   try {
-    const res = await fetch(`${API_BASE}/api/hero-slides?limit=4`);
+    const res = await fetch(`${API_BASE}/api/hero-slides?limit=6`);
     if (!res.ok) return;
     const data = await res.json();
     const latest = (data && data.slides) || [];
     if (latest.length === 0) return; // keep hardcoded fallback
     HERO_SLIDES.splice(0, HERO_SLIDES.length, ...latest);
     renderHeroSlide(0);
+    renderHomepageRecentAdditions(latest);
   } catch (err) {
     console.warn("Falling back to default hero slides:", err);
   }
@@ -4260,8 +4358,9 @@ function initHeroCarousel() {
 
   renderHeroSlide(0);
 
-  // Fetch the latest uploaded slides and refresh the carousel with them.
+  // Fetch featured slides & dynamic homepage sections (stats + studies + recent)
   loadLatestHeroSlides();
+  loadHomepageShowcase();
 
   // Auto rotate every 6 seconds
   if (heroCarouselTimer) clearInterval(heroCarouselTimer);
@@ -4405,38 +4504,40 @@ function renderCollectionsGrid(filterTheme) {
         <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title || item.name)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row">
           <span class="col-theme-badge">${sanitizeHTML(item.theme_tag || 'Iconography')}</span>
-          <span class="col-access-badge public">✓ ${item.public_plates || 3} Free Plates</span>
+          <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
         </div>
       </div>
       <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
-        <div class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Series')}</div>
+        <div class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Study')}</div>
         <h3 class="col-card-title">${sanitizeHTML(item.title || item.name)}</h3>
         <p class="col-card-desc" style="line-height:1.5; color:var(--ink-soft); flex:1;">${sanitizeHTML(item.scope || item.summary || '')}</p>
         
         <div class="col-card-actions" style="margin-top:auto; padding-top:14px; display:flex; flex-wrap:wrap; gap:8px;">
-          <button class="btn-primary col-card-btn explore-series-btn" style="flex:1; min-width:140px;">
+          <button class="btn-primary col-card-btn explore-series-btn" style="flex:1; min-width:130px;">
             <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
-            Explore Series →
+            Explore Study →
           </button>
-          <button class="btn-primary col-card-btn open-book-btn" style="flex:1; min-width:140px; background:linear-gradient(135deg, #b75b34, #b58b4b); color:#fff; font-weight:700;">
+          <button class="btn-primary col-card-btn open-book-btn" style="flex:1; min-width:120px; background:linear-gradient(135deg, #b75b34, #b58b4b); color:#fff; font-weight:700;">
             <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" style="filter:brightness(0) invert(1);" /></span>
-            Open Codex 📖
+            Book View
           </button>
-          <button class="btn-secondary col-pdf-btn" title="Download Full Series PDF" style="padding:8px 12px;">
-            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
+          <button class="btn-secondary col-pdf-btn" title="Download Full Study PDF" style="padding:8px 12px;">
+            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download PDF
           </button>
         </div>
       </div>
     `;
 
-    const imgWrap = card.querySelector(".col-card-img-wrap");
-    if (imgWrap) {
-      imgWrap.addEventListener("click", () => loadSeriesDrilldown(item.id));
-    }
+    card.style.cursor = "pointer";
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      loadSeriesDrilldown(item.id);
+    });
 
     const exploreBtn = card.querySelector(".explore-series-btn");
     if (exploreBtn) {
-      exploreBtn.addEventListener("click", () => {
+      exploreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         loadSeriesDrilldown(item.id);
       });
     }
@@ -4445,8 +4546,9 @@ function renderCollectionsGrid(filterTheme) {
     if (openBookBtn) {
       openBookBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        openSeriesBook(item.id);
+        window._skipNextBookShelvesLoad = true;
         switchTab("book_view");
+        openSeriesBook(item.id);
       });
     }
 
@@ -4523,7 +4625,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
       statsEl.innerHTML = `
         <span><strong>${ser.total_plates}</strong> Total Plates</span>
         <span>·</span>
-        <span style="color:var(--accent); font-weight:600;">Plates 1–${ser.public_plates || 3} Free Public Access</span>
+        <span style="color:var(--accent); font-weight:600;">Plates 1–${ser.public_plates || 3} Open Access</span>
         <span>·</span>
         <span>Plates ${(ser.public_plates || 3) + 1}–${ser.total_plates} Scholar Access</span>
       `;
@@ -4548,12 +4650,12 @@ window.loadSeriesDrilldown = async function (seriesId) {
       const canAccess = p.can_access;
 
       card.innerHTML = `
-        <div class="col-card-img-wrap" style="cursor:pointer;">
-          <img src="${formatImageUrl(p.image_url)}" alt="${sanitizeHTML(p.title)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+        <div class="col-card-img-wrap" style="cursor:pointer; overflow:hidden;">
+          <img src="${formatImageUrl(p.image_url || p.thumbnail_url)}" alt="${sanitizeHTML(p.title)}"${!canAccess ? ' style="filter:blur(5px) brightness(0.82); transform:scale(1.04);"' : ''} onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
           <div class="col-card-badge-row">
             <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${p.plate_badge}</span>
             ${isPublic
-              ? '<span class="col-access-badge public">✓ Public Plate</span>'
+              ? '<span class="col-access-badge public">✓ Open Access</span>'
               : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
             }
           </div>
@@ -4568,18 +4670,18 @@ window.loadSeriesDrilldown = async function (seriesId) {
           <div class="col-card-actions" style="margin-top:auto;">
             <button class="btn-primary col-card-btn view-plate-btn" style="flex:1; padding:8px 12px; font-size:12.5px;">
               <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
-              ${canAccess ? 'Explore Plate &amp; Notes' : 'Preview &amp; Unlock'}
+              ${canAccess ? 'View Full Plate' : 'Preview &amp; Unlock'}
             </button>
-            <button class="btn-secondary zoom-plate-btn" title="Zoom High-Res Plate" style="padding:8px 10px;">
-              <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
+            <button class="btn-secondary zoom-plate-btn" title="${canAccess ? 'Study Notes &amp; Corpus' : 'Unlock Plate'}" style="padding:8px 10px;">
+              <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
             </button>
           </div>
         </div>
       `;
 
-      const clickAction = () => {
+      const openPlateAction = () => {
         if (canAccess) {
-          openStudyNotesModal(p.study_id);
+          openLightbox(formatImageUrl(p.image_url), `${p.plate_badge}: ${p.title}`, p.id);
         } else {
           openSubscriptionGate({
             study_id: p.study_id,
@@ -4590,16 +4692,24 @@ window.loadSeriesDrilldown = async function (seriesId) {
       };
 
       const imgWrap = card.querySelector(".col-card-img-wrap");
-      if (imgWrap) imgWrap.addEventListener("click", clickAction);
+      if (imgWrap) imgWrap.addEventListener("click", openPlateAction);
 
       const viewBtn = card.querySelector(".view-plate-btn");
-      if (viewBtn) viewBtn.addEventListener("click", clickAction);
+      if (viewBtn) viewBtn.addEventListener("click", openPlateAction);
 
-      const zoomBtn = card.querySelector(".zoom-plate-btn");
-      if (zoomBtn) {
-        zoomBtn.addEventListener("click", (e) => {
+      const notesBtn = card.querySelector(".zoom-plate-btn");
+      if (notesBtn) {
+        notesBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          openLightbox(p.image_url, `${p.plate_badge}: ${p.title}`);
+          if (canAccess) {
+            openStudyNotesModal(p.study_id);
+          } else {
+            openSubscriptionGate({
+              study_id: p.study_id,
+              title: p.title,
+              total_slides: 1
+            });
+          }
         });
       }
 
@@ -4692,9 +4802,8 @@ window.openStudyNotesModal = async function (studyId) {
     if (study.is_premium_locked) {
       const shown = study.preview_count || (study.slides ? study.slides.length : 0);
       const total = study.total_slides || shown;
-      const note = study.trial_limit_reached
-        ? `Free trial study limit reached. Previewing ${shown} of ${total} plates. Upgrade to Student (\u20b9350/mo) or Scholar (\u20b9750/mo) for full access.`
-        : `Preview only: showing ${shown} of ${total} plates. Upgrade to Student (\u20b9350/mo) or Scholar (\u20b9750/mo) to view all plates and OCR.`;
+      const note = study.lock_message ||
+        `Free Explorer preview: showing ${shown} of ${total} plates. Register for a 7-day free trial or subscribe to Student Scholar (\u20b9149/mo) or Scholar Pro (\u20b9399/mo) to view all plates and OCR.`;
       if (abstractEl) abstractEl.textContent = note;
       if (ocrCorpusEl) ocrCorpusEl.textContent = "*** " + note + " ***\n\n" + corpusText;
     }
@@ -4770,7 +4879,7 @@ window.downloadStudyPdf = async function (studyId) {
 
     if (res.status === 403) {
       const errData = await res.json().catch(() => ({}));
-      const msg = errData.detail || "Free trial download limit reached. Upgrade to Student (₹350/mo) or Scholar (₹750/mo) for unlimited downloads.";
+      const msg = errData.detail || "Free trial download limit reached. Upgrade to Student Scholar (₹149/mo) or Scholar Pro (₹399/mo) for unlimited downloads.";
 
       // Open Subscription Gate or Alert
       alert(`Download Limit Notice:\n\n${msg}`);
@@ -6645,12 +6754,15 @@ async function initiateRazorpayPayment(tier = "scholar") {
   const btn = document.getElementById("gateModalPayBtn");
   if (btn) btn.innerHTML = `<span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Processing...`;
 
+  const billingCycle = window._selectedBillingCycle || "monthly";
+  const cycleLabel = billingCycle === "annual" ? "Annual" : "Monthly";
+
   try {
-    // 1. Create Order on Backend (tier-aware: student ₹350 requires prior approval)
+    // 1. Create Order on Backend (tier + billing_cycle aware)
     const response = await fetch(`${API_BASE}/api/payment/create-order`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tier })
+      body: JSON.stringify({ tier, billing_cycle: billingCycle })
     });
 
     if (!response.ok) {
@@ -6666,7 +6778,7 @@ async function initiateRazorpayPayment(tier = "scholar") {
       amount: orderData.amount,
       currency: orderData.currency,
       name: "Five Metal Masonry",
-      description: `${tierLabel} Membership Upgrade`,
+      description: `${tierLabel} ${cycleLabel} Membership`,
       image: "assets/icons/5mm_website_logo.avif",
       order_id: orderData.order_id,
       handler: async function (response) {
@@ -6681,7 +6793,8 @@ async function initiateRazorpayPayment(tier = "scholar") {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_signature: response.razorpay_signature,
-              tier: tier
+              tier: tier,
+              billing_cycle: billingCycle
             })
           });
 
@@ -6737,6 +6850,10 @@ let isPageTurnAnimating = false;
 let activeShelfFilter = "all";
 
 async function loadBookView(seriesId = null, initialStudyId = null) {
+  if (window._skipNextBookShelvesLoad) {
+    window._skipNextBookShelvesLoad = false;
+    return;
+  }
   // If specific series requested, open directly into reader
   if (seriesId) {
     await openSeriesBook(seriesId, initialStudyId);
@@ -6819,56 +6936,53 @@ function renderShelvesRack() {
 
   rack.innerHTML = "";
 
-  let list = loadedCollectionsData.filter(s => (s.total_plates || s.total_slides || 0) > 0);
+  const allBooks = loadedCollectionsData.filter(s => (s.total_plates || s.total_slides || 0) > 0);
+  let list = allBooks;
   if (activeShelfFilter && activeShelfFilter !== "all") {
-    list = list.filter(c => c.theme_tag === activeShelfFilter || (c.title && c.title.includes(activeShelfFilter)) || (c.name && c.name.includes(activeShelfFilter)));
+    list = allBooks.filter(c => c.theme_tag === activeShelfFilter || (c.title && c.title.includes(activeShelfFilter)) || (c.name && c.name.includes(activeShelfFilter)));
   }
 
   if (list.length === 0) {
     rack.innerHTML = `
       <div style="text-align:center; padding:50px; color:var(--ink-soft);">
-        <h4 style="font-family:var(--font-serif); font-size:18px; margin-bottom:8px;">No Tomes Found on this Shelf.</h4>
-        <button class="sample-btn" onclick="filterBookShelves('all')">View All Stacks</button>
+        <h4 style="font-family:var(--font-serif); font-size:18px; margin-bottom:8px;">No Iconographic Books found in this category.</h4>
+        <button class="sample-btn" onclick="filterBookShelves('all')">View All Books</button>
       </div>
     `;
     return;
   }
 
-  // Tome styling palettes
   const TOME_PALETTES = [
-    { class: "tome-crimson", roman: "VOL. I", badge: "Crimson Leather" },
-    { class: "tome-peacock", roman: "VOL. II", badge: "Temple Patina" },
-    { class: "tome-saffron", roman: "VOL. III", badge: "Imperial Cloth" },
-    { class: "tome-obsidian", roman: "VOL. V", badge: "Obsidian Cloth" },
-    { class: "tome-bronze", roman: "VOL. IX", badge: "Panchaloha Foil" },
+    { class: "tome-crimson" },
+    { class: "tome-peacock" },
+    { class: "tome-saffron" },
+    { class: "tome-obsidian" },
+    { class: "tome-bronze" },
   ];
 
   list.forEach((ser, index) => {
-    const palette = TOME_PALETTES[index % TOME_PALETTES.length];
-    const totalChapters = ser.total_studies || ser.total_plates || 1;
+    const bookNum = allBooks.findIndex(b => b.id === ser.id) + 1 || (index + 1);
+    const palette = TOME_PALETTES[(bookNum - 1) % TOME_PALETTES.length];
     const totalPlates = ser.total_plates || ser.total_slides || 1;
+    const coverSrc = formatImageUrl(ser.cover_image_url);
 
     const bookEl = document.createElement("div");
-    bookEl.className = `shelf-book ${palette.class}`;
-    bookEl.setAttribute("title", `Click to open ${ser.name || ser.title} in Book Codex`);
+    bookEl.className = `shelf-book shelf-book-with-cover ${palette.class}`;
+    bookEl.setAttribute("title", `Click to explore ${ser.name || ser.title} in Book View`);
 
     bookEl.innerHTML = `
-      <div class="shelf-book-binder">
+      <div class="shelf-book-binder" style="background-image: linear-gradient(180deg, rgba(16,13,10,0.72) 0%, rgba(16,13,10,0.32) 45%, rgba(16,13,10,0.90) 100%), url('${coverSrc}'); background-size: cover; background-position: center top;">
         <div class="tome-gold-filigree-top"></div>
-        <div class="tome-volume-pill">${palette.roman}</div>
-        
-        <div class="tome-crest">
-          <img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" />
-        </div>
+        <div class="tome-volume-pill">Book ${bookNum}</div>
 
-        <div class="tome-cover-title">${sanitizeHTML(ser.name || ser.title)}</div>
-        
-        <div class="tome-cover-badge">
-          <strong>${totalChapters}</strong> Studies · <strong>${totalPlates}</strong> Plates
+        <div class="tome-cover-title" style="margin-top:auto; text-shadow:0 2px 10px rgba(0,0,0,0.85);">${sanitizeHTML(ser.name || ser.title)}</div>
+
+        <div class="tome-cover-badge" style="background:rgba(16,13,10,0.78); backdrop-filter:blur(4px);">
+          <strong>${totalPlates}</strong> Archival Plates
         </div>
 
         <div class="tome-open-prompt">
-          Open Codex 📖
+          Explore Book
         </div>
       </div>
       <div class="tome-ribbon-tail"></div>
@@ -6892,14 +7006,14 @@ window.openSeriesBook = async function(seriesId, initialStudyId = null) {
   const chapterTitle = document.getElementById("studyChapterTitle");
   const proseEl = document.getElementById("studyShastraProse");
 
-  if (titleEl) titleEl.textContent = "Loading Archival Folio...";
-  if (volEl) volEl.textContent = `Vol. ${seriesId}`;
-  if (chapterTitle) chapterTitle.textContent = "Binding Monograph Codex...";
+  if (titleEl) titleEl.textContent = "Loading Archival Volume...";
+  if (volEl) volEl.textContent = `Volume ${String(seriesId).padStart(2, '0')}`;
+  if (chapterTitle) chapterTitle.textContent = "Loading Archival Study...";
   if (proseEl) {
     proseEl.innerHTML = `
       <div style="text-align:center; padding:40px; color:var(--muted);">
         <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:28px; height:28px;" alt="" />
-        <div style="margin-top:10px;">Illuminating Sanskrit Manuscript Pages...</div>
+        <div style="margin-top:10px;">Loading Iconographic Descriptions &amp; Plates...</div>
       </div>
     `;
   }
@@ -6960,6 +7074,22 @@ window.openSeriesBook = async function(seriesId, initialStudyId = null) {
         currentBookPageIndex = chapters[chIdx].first_plate_index;
       }
     }
+    if (isPlatesOnlyMode && currentBookPageIndex % 2 !== 0) {
+      currentBookPageIndex = Math.max(0, currentBookPageIndex - 1);
+    }
+
+    // Sync default toolbar button states (Plates Only + Two-Page View)
+    const tomeBtn = document.getElementById("btnTomeMode");
+    const tomeLbl = document.getElementById("tomeModeLabel");
+    if (tomeBtn) tomeBtn.classList.toggle("active", isPlatesOnlyMode);
+    if (tomeLbl) tomeLbl.textContent = isPlatesOnlyMode ? "🖼️ Plates Only" : "📝 Plate with Notes";
+
+    const spreadBtn = document.getElementById("btnSpreadMode");
+    const spreadLbl = document.getElementById("spreadModeIcon");
+    const binderEl = document.getElementById("antiqueBookBinder");
+    if (spreadBtn) spreadBtn.classList.toggle("active", isDualSpreadMode);
+    if (spreadLbl) spreadLbl.textContent = isDualSpreadMode ? "📖 Two-Page View" : "📄 Single-Page View";
+    if (binderEl) binderEl.classList.toggle("single-page-mode", !isDualSpreadMode);
 
     // Configure Scrubber Slider bounds
     const slider = document.getElementById("bookProgressSlider");
@@ -6998,7 +7128,7 @@ function populateBookToc(chapters) {
 
     item.innerHTML = `
       <div class="toc-title-area">
-        <div class="toc-chapter-num">Chapter ${idx + 1}</div>
+        <div class="toc-chapter-num">Plate ${String(idx + 1).padStart(2, '0')}</div>
         <div class="toc-chapter-name">${sanitizeHTML(sanitizeScholarlyTitle(ch.study_title))}</div>
       </div>
       <div class="toc-page-badge">${ch.can_access ? `Plate ${ch.first_plate_index + 1}` : `🔒 Plate ${ch.first_plate_index + 1}`}</div>
@@ -7030,7 +7160,7 @@ window.filterBookToc = function(query) {
 window.jumpToBookChapter = function(chapterIndex) {
   if (!currentBookData || !currentBookData.chapters[chapterIndex]) return;
   const targetPlateIdx = currentBookData.chapters[chapterIndex].first_plate_index;
-  currentBookPageIndex = targetPlateIdx;
+  currentBookPageIndex = isPlatesOnlyMode ? Math.floor(targetPlateIdx / 2) * 2 : targetPlateIdx;
   
   const drawer = document.getElementById("bookTocDrawer");
   if (drawer) drawer.classList.remove("open");
@@ -7038,7 +7168,7 @@ window.jumpToBookChapter = function(chapterIndex) {
   renderBookSpread();
 };
 
-let isPlatesOnlyMode = false;
+let isPlatesOnlyMode = true;
 
 window.toggleTomeMode = function() {
   isPlatesOnlyMode = !isPlatesOnlyMode;
@@ -7049,7 +7179,7 @@ window.toggleTomeMode = function() {
   }
   const btn = document.getElementById("btnTomeMode");
   const lbl = document.getElementById("tomeModeLabel");
-  if (lbl) lbl.textContent = isPlatesOnlyMode ? "📖 Study View" : "🖼️ Plates Only";
+  if (lbl) lbl.textContent = isPlatesOnlyMode ? "🖼️ Plates Only" : "📝 Plate with Notes";
   if (btn) btn.classList.toggle("active", isPlatesOnlyMode);
   renderBookSpread();
 };
@@ -7057,14 +7187,19 @@ window.toggleTomeMode = function() {
 window.toggleBookSpreadMode = function() {
   isDualSpreadMode = !isDualSpreadMode;
   const binder = document.getElementById("antiqueBookBinder");
+  const btn = document.getElementById("btnSpreadMode");
   const label = document.getElementById("spreadModeIcon");
   
   if (binder) {
     binder.classList.toggle("single-page-mode", !isDualSpreadMode);
   }
-  if (label) {
-    label.textContent = isDualSpreadMode ? "📖 Dual Page" : "📄 Single Page";
+  if (btn) {
+    btn.classList.toggle("active", isDualSpreadMode);
   }
+  if (label) {
+    label.textContent = isDualSpreadMode ? "📖 Two-Page View" : "📄 Single-Page View";
+  }
+  renderBookSpread();
 };
 
 window.onScrubberSlide = function(val) {
@@ -7082,45 +7217,170 @@ window.handlePageClick = function(side) {
   }
 };
 
-window.turnBookNext = function() {
-  if (!currentBookData || isPageTurnAnimating) return;
-  const total = currentBookData.plates.length;
-  const step = isPlatesOnlyMode ? 2 : 1;
-  if (currentBookPageIndex >= total - 1) {
-    showToast("You have reached the final plate of this volume.");
+function buildLeafFaceHTML(plateIdx, isNotesPage) {
+  const plates = (currentBookData && currentBookData.plates) || [];
+  const ser = (currentBookData && currentBookData.series) || {};
+  const plate = plates[plateIdx];
+
+  if (!plate) {
+    return `
+      <div class="leaf-header-mini"><span>${sanitizeHTML((ser.name || "Archival Study").toUpperCase())}</span><span>COLOPHON</span></div>
+      <div class="leaf-plate-box">
+        <img src="assets/shilpa_shastra_iconography.jpg" alt="End of Book" />
+      </div>
+      <div class="leaf-footer-mini"><span>End of Study</span><span>Colophon</span></div>
+    `;
+  }
+
+  const plateNum = plate.plate_number || (plateIdx + 1);
+  const padNum = String(plateNum).padStart(2, "0");
+
+  if (isNotesPage) {
+    const canAccess = Boolean(plate.can_access);
+    const snippet = canAccess
+      ? (plate.cleaned_text || plate.caption || "").replace(/[#*`]/g, "").substring(0, 340)
+      : "Iconographic commentary & references available for archive members.";
+    return `
+      <div class="leaf-header-mini"><span>${sanitizeHTML((ser.name || "Archival Study").toUpperCase())}</span><span>PAGE ${plateIdx * 2 + 2}</span></div>
+      <div class="leaf-notes-preview">
+        <h4>${sanitizeHTML(sanitizeScholarlyTitle(plate.study_title || plate.title || "Archival Plate"))}</h4>
+        <p>${sanitizeHTML(snippet)}${snippet.length >= 340 ? "…" : ""}</p>
+      </div>
+      <div class="leaf-footer-mini"><span>Plate ${padNum}</span><span>Page ${plateIdx * 2 + 2}</span></div>
+    `;
+  }
+
+  const imgSrc = formatImageUrl(plate.image_url || plate.thumbnail_url);
+  const blurStyle = plate.can_access ? "" : "filter: blur(7px) brightness(0.78);";
+  return `
+    <div class="leaf-header-mini">
+      <span>${sanitizeHTML((ser.name || "Archival Study").toUpperCase())}</span>
+      <span>PLATE ${padNum}</span>
+    </div>
+    <div class="leaf-plate-box">
+      <img src="${imgSrc}" alt="" style="${blurStyle}" />
+    </div>
+    <div class="leaf-footer-mini">
+      <span>Page ${isPlatesOnlyMode ? (plateIdx + 1) : (plateIdx * 2 + 1)}</span>
+      <span>Plate ${padNum}</span>
+    </div>
+  `;
+}
+
+function isEffectivelyDualPage() {
+  return isDualSpreadMode && window.innerWidth > 900;
+}
+
+function animateBookPageTurn(direction, targetIndex) {
+  const leafLayer = document.getElementById("bookTurnLeafLayer");
+  if (!leafLayer) {
+    currentBookPageIndex = targetIndex;
+    renderBookSpread();
     return;
   }
 
   isPageTurnAnimating = true;
-  const binder = document.getElementById("antiqueBookBinder");
-  if (binder) binder.classList.add("turn-flip-forward");
+  const oldIndex = currentBookPageIndex;
+  const effectiveDual = isEffectivelyDualPage();
+  const duration = effectiveDual ? 580 : 480;
+
+  if (!effectiveDual) {
+    // Single-Page View (or Mobile) flip
+    const outgoingHTML = buildLeafFaceHTML(oldIndex, false);
+    currentBookPageIndex = targetIndex;
+    try {
+      renderBookSpread();
+    } catch (err) {
+      console.error("renderBookSpread failed during single-page turn:", err);
+    }
+
+    leafLayer.innerHTML = `
+      <div class="book-flip-leaf ${direction === "next" ? "flip-single-next" : "flip-single-prev"}">
+        <div class="leaf-face leaf-front">${outgoingHTML}</div>
+      </div>
+    `;
+    setTimeout(() => {
+      leafLayer.innerHTML = "";
+      isPageTurnAnimating = false;
+    }, duration);
+    return;
+  }
+
+  // Two-Page Physical Spread Flip
+  let frontHTML = "";
+  let backHTML = "";
+  let staticUnderlayHTML = "";
+  let underlaySide = "";
+
+  if (direction === "next") {
+    // Right page lifts and flips over to land on Left page
+    frontHTML = isPlatesOnlyMode
+      ? buildLeafFaceHTML(oldIndex + 1, false)
+      : buildLeafFaceHTML(oldIndex, true);
+    backHTML = buildLeafFaceHTML(targetIndex, false);
+    staticUnderlayHTML = buildLeafFaceHTML(oldIndex, false);
+    underlaySide = "left:0; width:50%;";
+  } else {
+    // Left page lifts and flips over to land on Right page
+    frontHTML = buildLeafFaceHTML(oldIndex, false);
+    backHTML = isPlatesOnlyMode
+      ? buildLeafFaceHTML(targetIndex + 1, false)
+      : buildLeafFaceHTML(targetIndex, true);
+    staticUnderlayHTML = isPlatesOnlyMode
+      ? buildLeafFaceHTML(oldIndex + 1, false)
+      : buildLeafFaceHTML(oldIndex, true);
+    underlaySide = "left:50%; width:50%;";
+  }
+
+  // Render the new spread underneath so the lifting side reveals the incoming page immediately
+  currentBookPageIndex = targetIndex;
+  try {
+    renderBookSpread();
+  } catch (err) {
+    console.error("renderBookSpread failed during page turn:", err);
+  }
+
+  // Mount static underlay on the landing side + 3D flipping leaf + sweeping shadow
+  leafLayer.innerHTML = `
+    <div class="book-flip-cast-shadow ${direction === "next" ? "shadow-next" : "shadow-prev"}"></div>
+    <div style="position:absolute; top:0; bottom:0; ${underlaySide} z-index:1; overflow:hidden; pointer-events:none;">
+      <div class="book-flip-leaf is-static-underlay" style="position:relative; width:100%; height:100%; left:0; animation:none;">
+        <div class="leaf-face ${direction === "next" ? "leaf-back" : "leaf-front"}" style="transform:none; box-shadow:none;">${staticUnderlayHTML}</div>
+      </div>
+    </div>
+    <div class="book-flip-leaf ${direction === "next" ? "flip-next" : "flip-prev"}" style="z-index:2;">
+      <div class="leaf-face leaf-front">${frontHTML}</div>
+      <div class="leaf-face leaf-back">${backHTML}</div>
+    </div>
+  `;
 
   setTimeout(() => {
-    currentBookPageIndex = Math.min(total - 1, currentBookPageIndex + step);
-    renderBookSpread();
-    if (binder) binder.classList.remove("turn-flip-forward");
+    leafLayer.innerHTML = "";
     isPageTurnAnimating = false;
-  }, 220);
+  }, duration);
+}
+
+window.turnBookNext = function() {
+  if (!currentBookData || isPageTurnAnimating) return;
+  const total = currentBookData.plates.length;
+  const step = (isPlatesOnlyMode && isEffectivelyDualPage()) ? 2 : 1;
+  const nextIndex = currentBookPageIndex + step;
+  if (nextIndex >= total) {
+    showToast("You have reached the final plate of this book.");
+    return;
+  }
+  animateBookPageTurn("next", nextIndex);
 };
 
 window.turnBookPrev = function() {
   if (!currentBookData || isPageTurnAnimating) return;
-  const step = isPlatesOnlyMode ? 2 : 1;
+  const step = (isPlatesOnlyMode && isEffectivelyDualPage()) ? 2 : 1;
   if (currentBookPageIndex <= 0) {
-    showToast("You are at the prologue plate of this volume.");
+    showToast("You are at the first plate of this book.");
     return;
   }
-
-  isPageTurnAnimating = true;
-  const binder = document.getElementById("antiqueBookBinder");
-  if (binder) binder.classList.add("turn-flip-backward");
-
-  setTimeout(() => {
-    currentBookPageIndex = Math.max(0, currentBookPageIndex - step);
-    renderBookSpread();
-    if (binder) binder.classList.remove("turn-flip-backward");
-    isPageTurnAnimating = false;
-  }, 220);
+  const prevIndex = Math.max(0, currentBookPageIndex - step);
+  animateBookPageTurn("prev", prevIndex);
 };
 
 function sanitizeScholarlyTitle(title) {
@@ -7298,10 +7558,14 @@ function renderBookSpread() {
   const titleEl = document.getElementById("readerTomeTitle");
   const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
 
-  if (volEl) volEl.textContent = `Vol. ${ser.id || 1}`;
-  if (titleEl) titleEl.textContent = ser.name || "Iconography Monograph";
+  const padPlate = String(plate.plate_number || (currentBookPageIndex + 1)).padStart(2, '0');
+  const allBooksList = (loadedCollectionsData || []).filter(s => (s.total_plates || s.total_slides || 0) > 0);
+  const bookIdx = allBooksList.findIndex(b => b.id === ser.id);
+  const bookNumber = bookIdx >= 0 ? bookIdx + 1 : (ser.id || 1);
+  if (volEl) volEl.textContent = `Book ${bookNumber}`;
+  if (titleEl) titleEl.textContent = ser.name || "Iconographic Study";
   if (chapPillLabel) {
-    chapPillLabel.textContent = `Chapter ${activeChapterIdx + 1} of ${chapters.length} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
+    chapPillLabel.textContent = `Plate ${plate.plate_number || (currentBookPageIndex + 1)} of ${totalPlates} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
   // Left Page: Plate Folio
@@ -7311,8 +7575,8 @@ function renderBookSpread() {
   const leftNumArabic = document.getElementById("pageLeftNumArabic");
   const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
 
-  if (leftCanonHeader) leftCanonHeader.textContent = `FIVE METAL MASONRY · ${(ser.name || 'Archival Canon').toUpperCase()}`;
-  if (leftChapterHeader) leftChapterHeader.textContent = `CHAPTER ${activeChapterIdx + 1}`;
+  if (leftCanonHeader) leftCanonHeader.textContent = `FIVE METAL MASONRY · ${(ser.name || 'Archival Study').toUpperCase()}`;
+  if (leftChapterHeader) leftChapterHeader.textContent = `PLATE ${padPlate}`;
   const canAccessLeft = Boolean(plate && plate.can_access);
   const leftBorder = leftPlateImg ? leftPlateImg.closest(".plate-ornate-border") : null;
   const leftActions = leftBorder ? leftBorder.querySelector(".plate-overlay-actions") : null;
@@ -7322,7 +7586,7 @@ function renderBookSpread() {
     leftPlateImg.src = formatImageUrl(plate.image_url || plate.thumbnail_url);
     leftPlateImg.alt = plate.title;
     if (!canAccessLeft) {
-      leftPlateImg.style.filter = "blur(14px) brightness(0.6)";
+      leftPlateImg.style.filter = "blur(7px) brightness(0.78)";
       if (leftActions) leftActions.style.display = "none";
       if (!leftLockGate && leftBorder) {
         leftLockGate = document.createElement("div");
@@ -7334,15 +7598,15 @@ function renderBookSpread() {
           <div class="lock-gate-badge">
             <img src="assets/icons/kavacha-shield.svg" class="fmm-icon" alt="" />
           </div>
-          <div class="lock-gate-tag">🔒 Scholar Pro Archival Plate</div>
+          <div class="lock-gate-tag">🔒 Members-Only Archival Plate</div>
           <h4 class="lock-gate-title">${sanitizeHTML(plate.title || 'Archival Plate')}</h4>
           <p class="lock-gate-desc">
-            Plate ${plate.plate_number || (currentBookPageIndex + 1)} is part of the restricted Scholar Pro collection.
-            Subscribe or activate your 30-Day Free Trial to unlock high-res plates, Sanskrit exegesis, and research downloads.
+            Plate ${plate.plate_number || (currentBookPageIndex + 1)} is available to archive members.
+            Subscribe or start your 7-Day Free Trial to unlock unblurred plates, iconographic notes, and PDF downloads.
           </p>
           <div class="lock-gate-buttons">
             <button class="btn-primary btn-gold" onclick="event.stopPropagation(); openSubscriptionGate({ study_id: '${plate.study_id}', title: '${(plate.title || '').replace(/'/g, "\\'")}', total_slides: 1 })" style="padding:10px 16px; font-size:13px; font-weight:700; justify-content:center;">
-              <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Volume
+              <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Subscribe for Access
             </button>
             ${!state.currentUser ? `
               <button class="btn-secondary" onclick="event.stopPropagation(); openAuthModal()" style="padding:8px 14px; font-size:12px; justify-content:center;">
@@ -7409,7 +7673,7 @@ function renderBookSpread() {
         rightPlateImg.src = formatImageUrl(facingPlate.image_url || facingPlate.thumbnail_url);
         rightPlateImg.alt = facingPlate.title;
         if (!canAccessRight) {
-          rightPlateImg.style.filter = "blur(14px) brightness(0.6)";
+          rightPlateImg.style.filter = "blur(7px) brightness(0.78)";
           if (rightActions) rightActions.style.display = "none";
           if (!rightLockGate && rightBorder) {
             rightLockGate = document.createElement("div");
@@ -7421,16 +7685,21 @@ function renderBookSpread() {
               <div class="lock-gate-badge">
                 <img src="assets/icons/kavacha-shield.svg" class="fmm-icon" alt="" />
               </div>
-              <div class="lock-gate-tag">🔒 Scholar Pro Archival Plate</div>
+              <div class="lock-gate-tag">🔒 Members-Only Archival Plate</div>
               <h4 class="lock-gate-title">${sanitizeHTML(facingPlate.title || 'Archival Plate')}</h4>
               <p class="lock-gate-desc">
-                Plate ${facingPlate.plate_number || (facingIdx + 1)} is part of the restricted Scholar Pro collection.
-                Subscribe or start a 30-Day Free Trial to unlock high-res plates and exegesis.
+                Plate ${facingPlate.plate_number || (facingIdx + 1)} is available to archive members.
+                Subscribe or start a 7-Day Free Trial to view unblurred plates and iconographic notes.
               </p>
               <div class="lock-gate-buttons">
                 <button class="btn-primary btn-gold" onclick="event.stopPropagation(); openSubscriptionGate({ study_id: '${facingPlate.study_id}', title: '${(facingPlate.title || '').replace(/'/g, "\\'")}', total_slides: 1 })" style="padding:10px 16px; font-size:13px; font-weight:700; justify-content:center;">
-                  <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Unlock Volume
+                  <span><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></span> Subscribe for Access
                 </button>
+                ${!state.currentUser ? `
+                  <button class="btn-secondary" onclick="event.stopPropagation(); openAuthModal()" style="padding:8px 14px; font-size:12px; justify-content:center;">
+                    <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Sign In
+                  </button>
+                ` : ''}
               </div>
             `;
           }
@@ -7471,7 +7740,7 @@ function renderBookSpread() {
 
     if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
     if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
-    if (kickerEl) kickerEl.textContent = `CHAPTER ${activeChapterIdx + 1} OF ${chapters.length} · ${plate.plate_badge || 'Plate ' + (currentBookPageIndex + 1)}`;
+    if (kickerEl) kickerEl.textContent = `PLATE ${padPlate} OF ${totalPlates}`;
     if (studyTitleEl) studyTitleEl.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
     if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
 
@@ -7522,19 +7791,21 @@ function renderBookSpread() {
 
   if (slider) slider.value = currentBookPageIndex + 1;
   if (currentPlateLabel) {
-    currentPlateLabel.textContent = isPlatesOnlyMode && (currentBookPageIndex + 1 < totalPlates)
+    currentPlateLabel.textContent = (isPlatesOnlyMode && isEffectivelyDualPage() && (currentBookPageIndex + 1 < totalPlates))
       ? `Plates ${currentBookPageIndex + 1}–${currentBookPageIndex + 2} of ${totalPlates}`
       : `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
   }
-  if (currentChapterLabel) currentChapterLabel.textContent = `Chapter ${activeChapterIdx + 1}: ${sanitizeScholarlyTitle(currentChapter.study_title || '').substring(0, 32)}`;
+  if (currentChapterLabel) currentChapterLabel.textContent = `Plate ${padPlate} of ${totalPlates}: ${sanitizeScholarlyTitle(currentChapter.study_title || '').substring(0, 32)}`;
   if (percentLabel) {
     const pct = Math.round(((currentBookPageIndex + 1) / totalPlates) * 100);
     percentLabel.textContent = `${pct}%`;
   }
 
   // Prev / Next button states
-  const isFirst = (currentBookPageIndex === 0);
-  const isLast = (currentBookPageIndex >= totalPlates - 1);
+  const isFirst = (currentBookPageIndex <= 0);
+  const isLast = (isPlatesOnlyMode && isEffectivelyDualPage())
+    ? (currentBookPageIndex + 2 >= totalPlates)
+    : (currentBookPageIndex >= totalPlates - 1);
   const btnPrev = document.getElementById("btnBookPrev");
   const btnNext = document.getElementById("btnBookNext");
   const btnScrubberPrev = document.getElementById("btnScrubberPrev");
@@ -7553,6 +7824,7 @@ function renderBookSpread() {
 
 window.populateCuratorialModal = function(plateIndex) {
   if (!currentBookData || !currentBookData.plates || !currentBookData.plates[plateIndex]) return;
+  const totalPlates = currentBookData.plates.length;
   const plate = currentBookData.plates[plateIndex];
   const chapters = currentBookData.chapters || [];
   let chIdx = 0;
@@ -7572,7 +7844,7 @@ window.populateCuratorialModal = function(plateIndex) {
   const modalProse = document.getElementById("modalCuratorialProse");
   const modalTierFlag = document.getElementById("modalCuratorialTierFlag");
 
-  if (modalKicker) modalKicker.textContent = `Chapter ${chIdx + 1} of ${chapters.length} · ${plate.plate_badge || 'Plate ' + (plateIndex + 1)}`;
+  if (modalKicker) modalKicker.textContent = `Plate ${String(plate.plate_number || (plateIndex + 1)).padStart(2, '0')} of ${totalPlates}`;
   if (modalTitle) modalTitle.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
   if (modalBadges) {
     modalBadges.innerHTML = `
@@ -7797,7 +8069,7 @@ window.handleArchiveRegisterSubmit = async function (event) {
   const email = (document.getElementById("regEmail")?.value || "").trim();
   const contactNumber = (document.getElementById("regContactNumber")?.value || "").trim();
   const whatsappOptIn = Boolean(document.getElementById("regWhatsappOptIn")?.checked);
-  const whatsappUpdates = Boolean(document.getElementById("regWhatsappUpdates")?.checked);
+  const emailUpdates = true; // All communications default to the provided email ID
 
   if (!firstName || !lastName) return showErr("Please enter both your First Name and Last Name.");
   if (!email || !email.includes("@")) return showErr("Please enter a valid Email ID.");
@@ -7813,7 +8085,7 @@ window.handleArchiveRegisterSubmit = async function (event) {
   fd.append("email", email);
   fd.append("contact_number", contactNumber);
   fd.append("whatsapp_opt_in", whatsappOptIn ? "true" : "false");
-  fd.append("whatsapp_updates_opt_in", whatsappUpdates ? "true" : "false");
+  fd.append("email_updates_opt_in", emailUpdates ? "true" : "false");
 
   if (isStudent) {
     const institution = (document.getElementById("regInstitution")?.value || "").trim();
@@ -7821,15 +8093,15 @@ window.handleArchiveRegisterSubmit = async function (event) {
     const fileInput = document.getElementById("regCollegeIdFile");
     const file = fileInput && fileInput.files && fileInput.files[0];
 
-    if (!institution) return showErr("Please enter your College, University, or Gurukula name.");
-    if (!validUntil) return showErr("Please select the expiry / validity date shown on your College ID.");
+    if (!institution) return showErr("Please enter your School, College, or University name.");
+    if (!validUntil) return showErr("Please select the expiry / validity date shown on your Student ID.");
     const todayStr = new Date().toISOString().split("T")[0];
     if (validUntil < todayStr) {
-      return showErr("Your College ID expiry date has passed. Please upload a currently valid student ID.");
+      return showErr("Your Student ID expiry date has passed. Please upload a currently valid Student ID.");
     }
-    if (!file) return showErr("Please upload a copy of your current valid College ID (JPG, JPEG, PNG, or PDF, max 5 MB).");
+    if (!file) return showErr("Please upload a copy of your current valid Student ID (JPG, JPEG, PNG, or PDF, max 5 MB).");
     if (file.size > REG_MAX_FILE_BYTES) {
-      return showErr("Uploaded College ID exceeds the 5 MB size limit. Please upload a smaller image or PDF.");
+      return showErr("Uploaded Student ID exceeds the 5 MB size limit. Please upload a smaller image or PDF.");
     }
 
     fd.append("institution_name", institution);
@@ -7862,6 +8134,195 @@ window.handleArchiveRegisterSubmit = async function (event) {
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.textContent = isStudent ? "Submit Student Registration" : "Complete Scholar Registration";
+    }
+  }
+};
+
+// ============================================================================
+// ADMIN TAB: ARCHIVE REGISTRATIONS DIRECTORY + CSV EXPORT
+// ============================================================================
+let _cachedRegistrations = [];
+
+function _escHtml(val) {
+  return String(val == null ? "" : val)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+window.loadArchiveRegistrations = async function () {
+  const container = document.getElementById("registrationsTableContainer");
+  if (!container) return;
+  container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">Loading registrations...</div>';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/registrations`, { credentials: "include" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      container.innerHTML = `<div style="padding:18px; color:var(--muted); font-size:13px;">${_escHtml(err.detail || "Unable to load registrations.")}</div>`;
+      return;
+    }
+    const data = await res.json();
+    const list = data.registrations || [];
+    _cachedRegistrations = list;
+
+    if (!list.length) {
+      container.innerHTML = '<div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">No registrations submitted yet.</div>';
+      return;
+    }
+
+    const rowsHtml = list.map((r) => {
+      const isStudent = r.access_type === "student";
+      const typeBadge = isStudent
+        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(184,134,11,0.16);color:var(--bronze,#8a6d2f);">Student</span>'
+        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(39,174,96,0.14);color:#1e8449;">Scholar</span>';
+      const waBadge = r.whatsapp_opt_in ? "Yes" : "No";
+      const emBadge = r.email_updates_opt_in ? "Yes" : "No";
+      const instInfo = isStudent
+        ? `${_escHtml(r.institution_name || "—")}<div style="font-size:11px;color:var(--muted);">Valid until: ${_escHtml(r.id_valid_until || "—")}</div>`
+        : "—";
+      const idLink = r.id_proof_url
+        ? `<a href="${_escHtml(r.id_proof_url)}" target="_blank" rel="noopener" style="color:var(--bronze,#8a6d2f);font-weight:600;text-decoration:underline;font-size:12px;">View ID</a>`
+        : "—";
+      const dt = r.created_at ? _escHtml(String(r.created_at).slice(0, 16).replace("T", " ")) : "—";
+      return `
+        <tr style="border-bottom:1px solid var(--line);">
+          <td style="padding:10px 8px;font-size:12px;white-space:nowrap;color:var(--muted);">${dt}</td>
+          <td style="padding:10px 8px;">${typeBadge}</td>
+          <td style="padding:10px 8px;font-size:13px;font-weight:600;color:var(--ink);">${_escHtml(r.first_name)} ${_escHtml(r.last_name)}</td>
+          <td style="padding:10px 8px;font-size:12.5px;color:var(--ink-soft);">${_escHtml(r.email)}</td>
+          <td style="padding:10px 8px;font-size:12.5px;white-space:nowrap;color:var(--ink-soft);">${_escHtml(r.contact_number)}</td>
+          <td style="padding:10px 8px;font-size:12px;text-align:center;">${waBadge}</td>
+          <td style="padding:10px 8px;font-size:12px;text-align:center;">${emBadge}</td>
+          <td style="padding:10px 8px;font-size:12.5px;">${instInfo}</td>
+          <td style="padding:10px 8px;">${idLink}</td>
+          <td style="padding:10px 8px;font-size:12px;color:var(--muted);">${_escHtml(r.status || "—")}</td>
+        </tr>
+      `;
+    }).join("");
+
+    container.innerHTML = `
+      <table style="width:100%; border-collapse:collapse; font-size:13px; min-width:860px;">
+        <thead>
+          <tr style="border-bottom:2px solid var(--line); text-align:left; font-size:11.5px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">
+            <th style="padding:8px;">Date</th>
+            <th style="padding:8px;">Type</th>
+            <th style="padding:8px;">Name</th>
+            <th style="padding:8px;">Email ID</th>
+            <th style="padding:8px;">Contact</th>
+            <th style="padding:8px; text-align:center;">WhatsApp</th>
+            <th style="padding:8px; text-align:center;">Email Opt-In</th>
+            <th style="padding:8px;">Institution / Expiry</th>
+            <th style="padding:8px;">College ID</th>
+            <th style="padding:8px;">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div style="padding:18px; color:var(--danger); font-size:13px;">Error loading registrations: ${_escHtml(err.message)}</div>`;
+  }
+};
+
+window.exportArchiveRegistrationsCsv = function () {
+  if (!_cachedRegistrations.length) {
+    if (typeof showToast === "function") showToast("No registrations to export yet.");
+    return;
+  }
+  const headers = [
+    "ID", "Date", "Access Type", "First Name", "Last Name", "Email",
+    "Contact Number", "WhatsApp Opt-In", "Email Updates Opt-In",
+    "Institution", "ID Valid Until", "Status"
+  ];
+  const csvEsc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const lines = [headers.join(",")];
+  for (const r of _cachedRegistrations) {
+    lines.push([
+      r.id, r.created_at, r.access_type, r.first_name, r.last_name, r.email,
+      r.contact_number, r.whatsapp_opt_in ? "Yes" : "No", r.email_updates_opt_in ? "Yes" : "No",
+      r.institution_name || "", r.id_valid_until || "", r.status || ""
+    ].map(csvEsc).join(","));
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `fmm_archive_registrations_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+window.runTrialRemindersNow = async function () {
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/send-trial-reminders`, {
+      method: "POST",
+      credentials: "include",
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to run trial reminders");
+    const msg = data.sent_count > 0
+      ? `Sent ${data.sent_count} trial reminder email(s).`
+      : "Checked all active trials — no reminders due right now.";
+    if (typeof showToast === "function") showToast(msg);
+    else alert(msg);
+  } catch (err) {
+    alert("Trial Reminders Error: " + err.message);
+  }
+};
+
+// ============================================================================
+// MONTHLY / ANNUAL BILLING CYCLE TOGGLE
+// ============================================================================
+window._selectedBillingCycle = "monthly";
+
+window.setBillingCycle = function (cycle) {
+  const isAnnual = cycle === "annual";
+  window._selectedBillingCycle = isAnnual ? "annual" : "monthly";
+
+  const mBtn = document.getElementById("billingToggleMonthly");
+  const aBtn = document.getElementById("billingToggleAnnual");
+  if (mBtn) mBtn.classList.toggle("active", !isAnnual);
+  if (aBtn) aBtn.classList.toggle("active", isAnnual);
+
+  const studentPrice = document.getElementById("cfgStudentPrice");
+  const studentPeriod = document.getElementById("cfgStudentPeriod");
+  const studentAlt = document.getElementById("cfgStudentAltPrice");
+  const studentBtn = document.getElementById("memberTabStudentBtn");
+
+  const scholarPrice = document.getElementById("cfgScholarPrice");
+  const scholarPeriod = document.getElementById("cfgScholarPeriod");
+  const scholarAlt = document.getElementById("cfgScholarAltPrice");
+  const scholarBtn = document.getElementById("memberTabPayBtn");
+
+  if (isAnnual) {
+    if (studentPrice) studentPrice.textContent = "1,499";
+    if (studentPeriod) studentPeriod.textContent = "/year";
+    if (studentAlt) studentAlt.textContent = "~₹125/mo · 2 months free (vs ₹149/mo)";
+    if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+      studentBtn.textContent = studentBtn.textContent.replace(/₹[\d,]+\/(mo|yr)/, "₹1,499/yr");
+    }
+    if (scholarPrice) scholarPrice.textContent = "3,999";
+    if (scholarPeriod) scholarPeriod.textContent = "/year";
+    if (scholarAlt) scholarAlt.textContent = "~₹333/mo · 2 months free (vs ₹399/mo)";
+    if (scholarBtn && !scholarBtn.disabled) {
+      scholarBtn.textContent = "Upgrade to Scholar (₹3,999/yr)";
+    }
+  } else {
+    if (studentPrice) studentPrice.textContent = "149";
+    if (studentPeriod) studentPeriod.textContent = "/month";
+    if (studentAlt) studentAlt.textContent = "or ₹1,499/year (2 months free)";
+    if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
+      studentBtn.textContent = studentBtn.textContent.replace(/₹[\d,]+\/(mo|yr)/, "₹149/mo");
+    }
+    if (scholarPrice) scholarPrice.textContent = "399";
+    if (scholarPeriod) scholarPeriod.textContent = "/month";
+    if (scholarAlt) scholarAlt.textContent = "or ₹3,999/year (2 months free)";
+    if (scholarBtn && !scholarBtn.disabled) {
+      scholarBtn.textContent = "Upgrade to Scholar (₹399/mo)";
     }
   }
 };

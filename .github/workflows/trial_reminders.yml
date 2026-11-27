@@ -1,0 +1,16 @@
+name: Send 7-Day Trial Reminder Emails
+
+on:
+  schedule:
+    # Runs once daily at 04:00 UTC (09:30 AM IST)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Day 5 & Day 7 Trial Reminders
+        run: |
+          curl -fsS -X POST "${{ secrets.APP_BASE_URL }}/api/admin/send-trial-reminders" \
+            -H "X-Cron-Secret: ${{ secrets.JWT_SECRET_KEY }}"

@@ -748,15 +748,17 @@ def seed_param_config(conn):
                           SELECT id FROM param_config WHERE param_key = 'trial_duration_days' LIMIT 1
                       );
                 """)
-                conn.execute("UPDATE param_config SET param_value = '30' WHERE param_key = 'trial_duration_days';")
+                conn.execute("UPDATE param_config SET param_value = '7' WHERE param_key = 'trial_duration_days';")
 
             # Backfill canonical config keys for DBs seeded before they existed.
             # Only MISSING keys are inserted, so any admin-edited value is preserved.
             # Tuples: (param_group, param_key, param_value, value_type, description)
             required = [
-                ("pricing", "student_monthly_inr", "350", "number", "Monthly Student membership price in INR (requires ID review)"),
-                ("pricing", "scholar_monthly_inr", "750", "number", "Monthly Scholar membership price in INR (instant access)"),
-                ("pricing", "trial_duration_days", "30", "number", "Duration of free trial membership in days (default 30)"),
+                ("pricing", "student_monthly_inr", "149", "number", "Monthly Student membership price in INR (requires ID review)"),
+                ("pricing", "student_annual_inr", "1499", "number", "Annual Student membership price in INR (requires ID review)"),
+                ("pricing", "scholar_monthly_inr", "399", "number", "Monthly Scholar membership price in INR (instant access)"),
+                ("pricing", "scholar_annual_inr", "3999", "number", "Annual Scholar membership price in INR (instant access)"),
+                ("pricing", "trial_duration_days", "7", "number", "Duration of free trial membership in days (default 7)"),
                 ("pricing", "trial_download_limit", "1", "number", "Maximum PDF downloads allowed during free trial"),
                 ("pricing", "trial_study_limit", "3", "number", "Max distinct premium studies viewable during the free trial"),
                 ("features", "guest_slide_preview_count", "2", "number", "Number of slide previews shown to guests for premium studies"),
@@ -792,7 +794,7 @@ def seed_param_config(conn):
         ("pricing", "scholar_monthly_inr", "750", "number", "Monthly Scholar membership price in INR (instant access)", False),
         ("pricing", "scholar_pro_annual_inr", "750", "number", "Monthly Scholar membership price in INR", False),
         ("pricing", "study_license_inr", "199", "number", "Individual study license price in INR", False),
-        ("pricing", "trial_duration_days", "30", "number", "Duration of free trial membership in days (default 30)", False),
+        ("pricing", "trial_duration_days", "7", "number", "Duration of free trial membership in days (default 7)", False),
         ("pricing", "trial_download_limit", "1", "number", "Maximum PDF downloads allowed during free trial", False),
         ("pricing", "trial_study_limit", "3", "number", "Max distinct premium studies viewable during the free trial", False),
         ("pricing", "currency_code", "INR", "string", "Default currency code", False),

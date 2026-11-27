@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="FMM Archive">
+  <meta name="apple-mobile-web-app-title" content="Indian Iconography Archives">
   <meta name="theme-color" content="#121418">
-  <title>Five Metal Masonry — Iconography Archive & Scholar Engine</title>
+  <title>Indian Iconography Archives — An Initiative by Five Metal Masonry</title>
 
   <!-- Inline Theme Detection & Persistence Engine (Zero-Flicker) -->
   <script>
@@ -69,7 +69,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=28">
+  <link rel="stylesheet" href="styles.css?v=49">
 </head>
 
 <body class="drm-protected">
@@ -84,40 +84,36 @@
           <img src="assets/icons/5mm_website_logo.avif" alt="Five Metal Masonry Logo" class="brand-logo-img" />
         </div>
         <div class="brand-titles">
-          <h1>FIVE METAL MASONRY</h1>
-          <p>Iconography Archive · Scholar Edition</p>
+          <h1>INDIAN ICONOGRAPHY ARCHIVES</h1>
+          <p>An Initiative by Five Metal Masonry</p>
         </div>
       </a>
 
       <!-- Desktop Navigation Tabs -->
       <nav class="nav-tabs" id="desktopNavTabs">
-        <button class="nav-tab-btn active" data-tab="search">
-          <span><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span> Archive
-        </button>
-        <button class="nav-tab-btn" data-tab="collections">
-          <span><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span> Collections
-        </button>
-        <button class="nav-tab-btn" data-tab="book_view">
-          <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Book View
-        </button>
+        <button class="nav-tab-btn active" data-tab="search">Archive</button>
+        <button class="nav-tab-btn" data-tab="collections">Iconographic Studies</button>
+        <button class="nav-tab-btn" data-tab="book_view">Book View</button>
         <button class="nav-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin">
-          <span><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span> Visual OCR Studio
-          <!-- <span class="badge">Layer 2</span> -->
+          Visual OCR Studio
         </button>
         <button class="nav-tab-btn role-gated-tab" data-tab="admin_studio" data-role-required="admin,curator">
-          <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Student Approvals
+          Student Approvals
           <span class="badge">Admin</span>
         </button>
         <button class="nav-tab-btn role-gated-tab" data-tab="settings" data-role-required="admin">
-          <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Settings
+          Settings
           <span class="badge">Admin</span>
         </button>
-        <button class="nav-tab-btn" data-tab="about">
-          <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> About
-        </button>
-        <button class="nav-tab-btn member-nav-btn" data-tab="member">
-          <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Member Access
-        </button>
+        <button class="nav-tab-btn" data-tab="about">About</button>
+        <button class="nav-tab-btn" data-tab="member">Membership</button>
+        <a class="nav-explore-bronzes-btn" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
+          title="Explore handcrafted Panchaloha bronze sculptures by Five Metal Masonry.">
+          <span>Explore Bronzes</span>
+          <svg class="ext-link-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.5 3.5H3.5C2.95 3.5 2.5 3.95 2.5 4.5V12.5C2.5 13.05 2.95 13.5 3.5 13.5H11.5C12.05 13.5 12.5 13.05 12.5 12.5V9.5M9.5 2.5H13.5M13.5 2.5V6.5M13.5 2.5L7.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </a>
       </nav>
       <!-- <br> -->
       <!-- Auth & User Profile Section -->
@@ -192,40 +188,37 @@
     <!-- SCREEN 1: SCHOLAR SEARCH & SACRED ICONOGRAPH ARCHIVE                 -->
     <!-- ==================================================================== -->
     <section class="screen-pane active" id="tab-search">
-      <!-- Wireframe Hero Section with Sacred Iconograph Carousel -->
+      <!-- Hero Section with Featured Archival Plates Carousel -->
       <div class="fmm-hero">
         <div class="hero-left">
-          <div class="hero-eyebrow">Five Metal Masonry · Independent Archive</div>
-          <h1 class="hero-headline">Symbols. Objects. Stories.</h1>
+          <div class="hero-eyebrow">DOCUMENTATION &middot; PRESERVATION &middot; ACCESSIBILITY</div>
+          <h1 class="hero-headline">Exploring the World of Indian Iconography</h1>
           <p class="hero-description">
-            A permanent digital repository for Five Metal Masonry's sacred iconography studies — designed for serious
-            enthusiasts, students, and scholars beyond the transient feed of social media.
+            A growing digital knowledge repository dedicated to traditional Indian iconography, bringing together
+            detailed iconographic studies, photographic documentation, illustrations, iconometry and textual references
+            for learning, academic study and research.
           </p>
           <div class="hero-buttons">
             <button class="btn-primary" onclick="document.getElementById('scholarSearchInput').focus(); document.getElementById('scholarSearchInput').scrollIntoView({behavior: 'smooth', block: 'center'});">
-              <span><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span> Search Archive
+              Search the Archives
             </button>
             <button class="btn-secondary" onclick="switchTab('collections')">
-              <span><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span> Browse Collections
+              Browse Iconographic Studies
             </button>
-          </div>
-          <div class="hero-tags-row">
-            <span class="hero-tag-pill">🐘 Samabhanga Ganesha (Public)</span>
-            <span class="hero-tag-pill">🔥 Nataraja Ananda Tandava</span>
-            <span class="hero-tag-pill">📜 Shilpa Shastra Iconometry</span>
           </div>
         </div>
 
-        <!-- Sacred Iconograph Interactive Slide Carousel (Replaced 3D) -->
+        <!-- Featured Archival Plates Carousel -->
         <div class="hero-right">
+          <div class="hero-carousel-kicker">From the Archives</div>
           <div id="heroCarouselContainer" class="hero-carousel-box">
             <div class="hero-carousel-slide">
-              <div class="hero-slide-badge" id="heroSlideBadge">Curatorial Accession · Plate 1 of 71</div>
+              <div class="hero-slide-badge" id="heroSlideBadge">Featured Study &middot; Plate 1 of 71</div>
               <div class="hero-slide-img-wrap" onclick="handleHeroSlideClick()">
                 <img id="heroSlideImg" src="https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%201.png"
                   alt="Dictionary of Iconography #01: Master Iconometric Sūtras &amp; Plumbline Systems" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
                 <div class="hero-slide-overlay">
-                  <span class="hero-slide-inspect-hint">Click to Inspect Full Iconograph</span>
+                  <span class="hero-slide-inspect-hint">Click to Inspect Archival Plate</span>
                 </div>
               </div>
               <div class="hero-carousel-controls">
@@ -233,54 +226,141 @@
                   title="Previous Plate">&larr;</button>
                 <div class="hero-carousel-meta">
                   <div class="hero-slide-title" id="heroSlideTitle">Dictionary of Iconography #01: Master Iconometric Sūtras &amp; Plumbline Systems</div>
-                  <div class="hero-slide-sub" id="heroSlideSub">Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments &amp; Timelines • 71 Plates</div>
+                  <div class="hero-slide-sub" id="heroSlideSub">Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments &amp; Timelines &middot; 71 Plates</div>
                 </div>
                 <button class="hero-carousel-btn next-btn" onclick="nextHeroSlide()" title="Next Plate">&rarr;</button>
               </div>
             </div>
           </div>
           <div class="hero-3d-caption">
-            <span class="caption-bullet">✦</span> Sacred Iconograph Slide Carousel · Curatorial Accessions &amp; Recent Plates
+            Selected Studies &amp; Recent Additions
           </div>
         </div>
       </div>
 
-      <!-- Scholar Search Box -->
-      <div class="search-box-card">
+      <!-- Search the Archives -->
+      <div class="search-box-card home-search-section">
+        <div class="home-search-head">
+          <h2 class="home-search-title">Search the Archives</h2>
+          <p class="home-search-sub">Discover iconographic details across studies, illustrations and archival records.</p>
+        </div>
+
         <div class="search-input-group">
           <div class="search-input-wrapper">
             <span class="search-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="Search" /></span>
             <input type="text" id="scholarSearchInput" class="search-input"
-              placeholder="Search divinities, postures (Asina, Lalitasana), attributes, or regional forms..."
+              placeholder="Search deities, postures, gestures, attributes, ornaments and more..."
               autocomplete="off">
             <div id="autocompleteDropdown" class="autocomplete-dropdown"></div>
           </div>
-          <button id="scholarSearchBtn" class="search-btn">Search Archive</button>
+          <button id="scholarSearchBtn" class="search-btn">Search</button>
         </div>
 
-        <!-- Filters Toolbar -->
-        <div class="filter-bar">
-          <select id="seriesFilterSelect" class="filter-select">
-            <option value="">All Editorial Series</option>
-          </select>
+        <!-- Filters & Suggested Search Topics -->
+        <div class="home-search-meta-row">
+          <div class="filter-bar">
+            <select id="seriesFilterSelect" class="filter-select">
+              <option value="">All Iconographic Studies</option>
+            </select>
+          </div>
+          <div class="popular-topics-bar" aria-label="Explore Popular Topics">
+            <span class="popular-topics-label">Explore Popular Topics:</span>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Ganesha')">Ganesha</button>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Nataraja')">Nataraja</button>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Talamana')">Talamana</button>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Hasta')">Hasta</button>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Abharana')">Abharana</button>
+            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Ayudha')">Ayudha</button>
+          </div>
         </div>
       </div>
 
-      <!-- Featured Studies Header -->
+      <!-- Search Results Header -->
       <div class="section-lead-header" id="featuredStudiesHeader" style="display:none;">
         <div>
           <h2 class="section-lead-title" id="resultsLeadTitle">Search Results</h2>
           <span class="section-lead-sub" id="resultsCountLabel"></span>
         </div>
         <div class="ranking-notice">
-          <img src="assets/icons/tala-proportions.svg" class="fmm-icon"
-            style="width:14px; height:14px; vertical-align:middle; margin-right:4px;" alt="" /> <strong>Scholarly
-            Re-Ranking </strong>: Affinity (50%) + Confidence (30%) + Text (20%)
+          <strong>Archival Ranking</strong>: Relevance &middot; Iconographic Affinity &middot; Text Match
         </div>
       </div>
 
       <!-- Dynamic Study Results Container -->
       <div id="scholarResultsContainer"></div>
+
+      <!-- The Archives in Numbers (Dynamic DB Counts) -->
+      <div class="home-section-block home-numbers-section" id="homeArchivesStats">
+        <div class="home-section-head centered">
+          <div class="eyebrow">Documentation Scope</div>
+          <h2 class="home-section-title">The Archives in Numbers</h2>
+        </div>
+        <div class="home-stats-grid">
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeStatStudies">—</div>
+            <div class="home-stat-label">Iconographic Studies</div>
+          </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeStatPlates">—</div>
+            <div class="home-stat-label">Archival Plates</div>
+          </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeStatOpenPlates">—</div>
+            <div class="home-stat-label">Open-Access Plates</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Explore Iconographic Studies (Compact Gateway Section) -->
+      <div class="home-section-block" id="homeStudiesSection">
+        <div class="home-studies-gateway-card">
+          <h2 class="home-section-title">Explore Iconographic Studies</h2>
+          <p class="home-section-desc">
+            Discover thematic studies covering traditional Indian iconography, iconometry, sculptural forms,
+            terminology and śilpa-śāstra traditions.
+          </p>
+          <div class="home-studies-gateway-actions">
+            <button type="button" class="home-browse-studies-btn" onclick="switchTab('collections')">
+              Browse All Studies &gt;
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recently Added to the Archives (Prominent Showcase) -->
+      <div class="home-section-block home-recent-prominent" id="homeRecentSection">
+        <div class="home-section-head split">
+          <div>
+            <div class="eyebrow">Ongoing Research &amp; Documentation</div>
+            <h2 class="home-section-title">Recently Added to the Archives</h2>
+            <p class="home-section-desc">
+              Discover the latest iconographic studies, archival plates and research documentation.
+            </p>
+          </div>
+          <button type="button" class="btn-secondary home-section-link-btn" onclick="switchTab('book_view')">
+            Open Book View &rarr;
+          </button>
+        </div>
+        <div class="home-recent-grid" id="homeRecentGrid">
+          <!-- Populated dynamically from /api/hero-slides -->
+        </div>
+      </div>
+
+      <!-- Sustaining the Archives -->
+      <div class="home-sustaining-card">
+        <div class="eyebrow">Sustaining the Archives</div>
+        <h2 class="home-section-title">Sustaining the Archives</h2>
+        <p class="home-sustaining-text">
+          Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+          Membership contributions help sustain the research, documentation and digital infrastructure required to keep
+          this knowledge available.
+        </p>
+        <div class="home-sustaining-actions">
+          <button type="button" class="btn-primary btn-gold" onclick="switchTab('member')">
+            Support the Archives
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- ==================================================================== -->
@@ -288,21 +368,22 @@
     <!-- ==================================================================== -->
     <section class="screen-pane" id="tab-collections">
       <div class="collections-hero-header" id="collectionsHeroHeader">
-        <div class="collections-eyebrow">Panchaloha Sacred Bronzes · Curated Collections</div>
-        <h2 class="collections-title">Sacred Iconography Collections</h2>
+        <div class="collections-eyebrow">DOCUMENTATION &middot; PRESERVATION &middot; RESEARCH</div>
+        <h2 class="collections-title">Iconographic Studies</h2>
         <p class="collections-subtitle">
-          Masterpiece Panchaloha bronze series and archival plates sculpted according to Shilpa Shastra proportions,
-          temple iconometry, and living heritage traditions.
+          A growing repository of thematic studies exploring traditional Indian iconography, iconometry, sculptural
+          forms, terminology and śilpa-śāstra traditions, curated for systematic study, academic reference and
+          research.
         </p>
 
         <!-- Collection Theme Filters Toolbar -->
         <div class="collections-filter-strip" id="collectionsFilterStrip">
-          <button class="col-filter-btn active" data-filter="all" onclick="filterCollections('all')">All Series</button>
-          <button class="col-filter-btn" data-filter="Foundational Canons" onclick="filterCollections('Foundational Canons')">Foundations</button>
-          <button class="col-filter-btn" data-filter="Iconometry & Tala" onclick="filterCollections('Iconometry & Tala')">Iconometry (Tala)</button>
-          <button class="col-filter-btn" data-filter="Sacred Narratives" onclick="filterCollections('Sacred Narratives')">Mythics</button>
-          <button class="col-filter-btn" data-filter="Visual Lexicon & Index" onclick="filterCollections('Visual Lexicon & Index')">Dictionary Index</button>
-          <button class="col-filter-btn" data-filter="Masterwork Details" onclick="filterCollections('Masterwork Details')">Macro Details</button>
+          <button class="col-filter-btn active" data-filter="all" onclick="filterCollections('all')">All Studies</button>
+          <button class="col-filter-btn" data-filter="Foundational Studies" onclick="filterCollections('Foundational Studies')">Foundational Studies</button>
+          <button class="col-filter-btn" data-filter="Iconometry & Proportions" onclick="filterCollections('Iconometry & Proportions')">Iconometry (Talamana)</button>
+          <button class="col-filter-btn" data-filter="Mythology & Iconography" onclick="filterCollections('Mythology & Iconography')">Mythics</button>
+          <button class="col-filter-btn" data-filter="Iconographic Terminology" onclick="filterCollections('Iconographic Terminology')">Iconographic Terminology</button>
+          <button class="col-filter-btn" data-filter="Sculptural Details" onclick="filterCollections('Sculptural Details')">Sculptural Details</button>
         </div>
       </div>
 
@@ -310,7 +391,7 @@
       <div id="seriesDrilldownHeader" style="display:none; margin-bottom:28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:16px;">
           <button class="sample-btn" onclick="backToCollections()" style="display:inline-flex; align-items:center; gap:8px; font-weight:600; padding:8px 16px; border:1px solid var(--accent); color:var(--accent); background:rgba(181, 139, 75, 0.08);">
-            <span>←</span> Back to All Collections
+            <span>←</span> Back to All Studies
           </button>
           <div id="seriesDrilldownActions"></div>
         </div>
@@ -340,46 +421,46 @@
       <div class="bookview-hero-header" id="bookViewHeroHeader">
         <div class="collections-eyebrow">
           <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" style="width:14px; height:14px; vertical-align:middle; margin-right:4px;" /></span>
-          Classical Archival Codex &amp; Library Stacks
+          DIGITAL LIBRARY &middot; BOOK VIEW
         </div>
-        <h2 class="collections-title">The Grand Iconography Library</h2>
+        <h2 class="collections-title">The Iconography Library</h2>
         <p class="collections-subtitle" style="margin: 0 auto 16px auto; text-align: center;">
-          Pull a bound sacred monograph from the teakwood shelves to enter the illuminated page-turnable codex.
-          Each tome is chaptered by scholarly studies with high-resolution plates and Sanskrit exegesis.
+          Explore iconographic studies in an interactive book format. Browse individual studies, turn pages, examine
+          high-resolution archival plates and read accompanying iconographic descriptions and references.
         </p>
 
-        <!-- Library View Mode Switcher: Shelves vs Reading Desk -->
+        <!-- Library View Mode Switcher: Bookshelf vs Book Reader -->
         <div class="library-mode-bar">
           <div class="library-mode-toggles">
-            <button class="lib-mode-btn active" id="btnModeShelves" onclick="setLibraryViewMode('shelves')">
-              <span><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span> Library Stacks
+            <button class="lib-mode-btn active" id="btnModeShelves" onclick="setLibraryViewMode('shelves')" title="Browse available digital volumes.">
+              <span><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span> Bookshelf
             </button>
-            <button class="lib-mode-btn" id="btnModeReader" onclick="setLibraryViewMode('reader')">
-              <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Open Tome Reader
+            <button class="lib-mode-btn" id="btnModeReader" onclick="setLibraryViewMode('reader')" title="Read and navigate a selected volume.">
+              <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Book Reader
             </button>
           </div>
           <div class="library-shelf-filter" id="bookShelfFilter">
-            <span class="shelf-filter-label">Filter Stacks:</span>
-            <button class="shelf-pill-btn active" data-filter="all" onclick="filterBookShelves('all')">All Tomes</button>
-            <button class="shelf-pill-btn" data-filter="Foundational Canons" onclick="filterBookShelves('Foundational Canons')">Foundations</button>
-            <button class="shelf-pill-btn" data-filter="Iconometry & Tala" onclick="filterBookShelves('Iconometry & Tala')">Tālamāna</button>
-            <button class="shelf-pill-btn" data-filter="Sacred Narratives" onclick="filterBookShelves('Sacred Narratives')">Mythics</button>
-            <button class="shelf-pill-btn" data-filter="Visual Lexicon & Index" onclick="filterBookShelves('Visual Lexicon & Index')">Lexicon</button>
+            <span class="shelf-filter-label">Filter Bookshelf:</span>
+            <button class="shelf-pill-btn active" data-filter="all" onclick="filterBookShelves('all')">All Books</button>
+            <button class="shelf-pill-btn" data-filter="Foundational Studies" onclick="filterBookShelves('Foundational Studies')">Foundational Studies</button>
+            <button class="shelf-pill-btn" data-filter="Iconometry & Proportions" onclick="filterBookShelves('Iconometry & Proportions')">Iconometry (Talamana)</button>
+            <button class="shelf-pill-btn" data-filter="Mythology & Iconography" onclick="filterBookShelves('Mythology & Iconography')">Mythics</button>
+            <button class="shelf-pill-btn" data-filter="Iconographic Terminology" onclick="filterBookShelves('Iconographic Terminology')">Iconographic Terminology</button>
           </div>
         </div>
       </div>
 
-      <!-- VIEW 1: THE LIBRARY SHELVES (THE STACKS) -->
+      <!-- VIEW 1: THE BOOKSHELF -->
       <div id="libraryShelvesStage" class="library-shelves-stage">
         <div class="wood-shelf-unit">
           <div class="shelf-cornice">
-            <div class="shelf-cornice-filigree">FIVE METAL MASONRY · ARCHIVAL CODEX STACKS · CANONICAL VOLUMES</div>
+            <div class="shelf-cornice-filigree">FIVE METAL MASONRY &middot; DIGITAL LIBRARY &middot; ICONOGRAPHIC BOOKS</div>
           </div>
           <div class="shelf-rack" id="libraryShelfRack">
             <!-- Dynamically populated with realistic 3D books standing on shelf -->
             <div class="loading-state-box" style="padding:60px; color:var(--muted); text-align:center;">
               <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
-              <div style="margin-top:12px;">Arranging Monograph Tomes on Archival Shelves...</div>
+              <div style="margin-top:12px;">Loading Iconographic Books onto the bookshelf...</div>
             </div>
           </div>
           <div class="shelf-wood-beam"></div>
@@ -387,16 +468,16 @@
         </div>
       </div>
 
-      <!-- VIEW 2: THE TURNABLE BOOK READER (OPEN TOME) -->
+      <!-- VIEW 2: THE BOOK READER -->
       <div id="bookReaderStage" class="book-reader-stage" style="display:none;">
-        <!-- Reader Navigation & Chapter Header Bar -->
+        <!-- Reader Navigation & Plate Header Bar -->
         <div class="reader-toolbar">
           <div class="reader-toolbar-left">
-            <button class="sample-btn reader-back-btn" onclick="setLibraryViewMode('shelves')" style="display:inline-flex; align-items:center; gap:6px;">
-              <span>←</span> Stacks
+            <button class="sample-btn reader-back-btn" onclick="setLibraryViewMode('shelves')" title="Return to the Bookshelf" style="display:inline-flex; align-items:center; gap:6px;">
+              <span>←</span> Back to Bookshelf
             </button>
             <div class="reader-book-identity">
-              <span class="reader-volume-badge" id="readerVolumeBadge">Vol. I</span>
+              <span class="reader-volume-badge" id="readerVolumeBadge">Book 1</span>
               <h3 class="reader-tome-title" id="readerTomeTitle">Panchaloha Primer</h3>
             </div>
           </div>
@@ -404,30 +485,30 @@
           <div class="reader-toolbar-center">
             <button class="reader-chapter-pill" id="btnToggleToc" onclick="toggleBookToc()">
               <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
-              <span id="readerCurrentChapterLabel">Chapter 1 of 58 · Intro</span>
+              <span id="readerCurrentChapterLabel">Plate 1 of 58 · Intro</span>
               <span class="chapter-arrow">▾</span>
             </button>
           </div>
 
           <div class="reader-toolbar-right">
             <div class="reader-view-options">
-              <button class="reader-opt-btn" id="btnTomeMode" onclick="toggleTomeMode()" title="Switch between Study View (Image + Commentary) and Plates Only (Two Facing Images)">
+              <button class="reader-opt-btn active" id="btnTomeMode" onclick="toggleTomeMode()" title="Toggle Plates Only mode (click to show or hide accompanying notes).">
                 <span id="tomeModeLabel">🖼️ Plates Only</span>
               </button>
-              <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Toggle Dual / Single Page Spread">
-                <span id="spreadModeIcon">📖 Dual Page</span>
+              <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Switch between Two-Page View and Single-Page View.">
+                <span id="spreadModeIcon">📖 Two-Page View</span>
               </button>
-              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
-                <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> 300 DPI
+              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Examine the archival plate in high resolution (300 DPI).">
+                <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> High-Resolution View
               </button>
-              <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
-                <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Curatorial Text
+              <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View accompanying iconographic descriptions and references.">
+                <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Iconographic Notes
               </button>
-              <button class="reader-opt-btn" onclick="downloadCurrentPlate('pdf')" title="Download Current Plate (300 DPI Single-Plate PDF)">
-                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Plate PDF
+              <button class="reader-opt-btn" onclick="downloadCurrentPlate('pdf')" title="Download the individual archival plate as a PDF.">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Plate PDF
               </button>
-              <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download Volume PDF (Plates Only)">
-                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Series PDF
+              <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download the complete iconographic study as a PDF.">
+                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Study PDF
               </button>
             </div>
           </div>
@@ -436,14 +517,14 @@
         <!-- Table of Contents Slide-Out Drawer (Bookmark Ribbon) -->
         <div class="book-toc-drawer" id="bookTocDrawer">
           <div class="book-toc-header">
-            <h4><span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Table of Chapters &amp; Studies</h4>
+            <h4><span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Table of Plates &amp; Studies</h4>
             <button class="close-modal-btn" onclick="toggleBookToc()" style="background:none; border:none; font-size:16px; cursor:pointer;">✕</button>
           </div>
           <div class="book-toc-search">
-            <input type="text" id="bookTocSearchInput" placeholder="Search chapters, Sanskrit terms, mudras..." oninput="filterBookToc(this.value)" />
+            <input type="text" id="bookTocSearchInput" placeholder="Search plates, Sanskrit terms, mudras..." oninput="filterBookToc(this.value)" />
           </div>
           <div class="book-toc-list" id="bookTocList">
-            <!-- Populated dynamically with chapters -->
+            <!-- Populated dynamically with plates -->
           </div>
         </div>
 
@@ -459,6 +540,8 @@
 
           <!-- Book Desk & Folio (Antique Dual-Page Codex Spread) -->
           <div class="antique-book-binder" id="antiqueBookBinder">
+            <!-- 3D Physical Page Turn Overlay Layer -->
+            <div class="book-turn-leaf-layer" id="bookTurnLeafLayer" aria-hidden="true"></div>
             <!-- Center Leather Binding Spine / Gutter Shadow & Silk Ribbon -->
             <div class="book-gutter-shadow"></div>
             <div class="book-silk-ribbon"></div>
@@ -468,7 +551,7 @@
               <div class="page-inner-sheet">
                 <div class="page-running-header">
                   <span class="running-left-title" id="pageLeftCanonHeader">Five Metal Masonry Archival Canon</span>
-                  <span class="running-left-chapter" id="pageLeftChapterHeader">Chapter I</span>
+                  <span class="running-left-chapter" id="pageLeftChapterHeader">Plate 01</span>
                 </div>
 
                 <div class="plate-frame-wrapper drm-shield-container">
@@ -477,13 +560,13 @@
                     
                     <!-- Dual Action Overlay on Plate -->
                     <div class="plate-overlay-actions">
-                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openCurrentPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
+                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openCurrentPlateLightbox(event)" title="Examine the archival plate in high resolution (300 DPI).">
                         <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" />
-                        <span>Inspect 300 DPI</span>
+                        <span>High-Resolution View</span>
                       </button>
-                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openCurrentCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
+                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openCurrentCuratorialModal(event)" title="View accompanying iconographic descriptions and references.">
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
-                        <span>Curatorial Text</span>
+                        <span>Iconographic Notes</span>
                       </button>
                     </div>
                   </div>
@@ -535,13 +618,13 @@
                     
                     <!-- Dual Action Overlay on Right Plate -->
                     <div class="plate-overlay-actions">
-                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openRightPlateLightbox(event)" title="Inspect 300 DPI Archival Scan">
+                      <button type="button" class="plate-action-pill-btn zoom-btn" onclick="openRightPlateLightbox(event)" title="Examine the archival plate in high resolution (300 DPI).">
                         <img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" />
-                        <span>Inspect 300 DPI</span>
+                        <span>High-Resolution View</span>
                       </button>
-                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openRightCuratorialModal(event)" title="View Curatorial Approved Texts &amp; Epigraphy">
+                      <button type="button" class="plate-action-pill-btn curatorial" onclick="openRightCuratorialModal(event)" title="View accompanying iconographic descriptions and references.">
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
-                        <span>Curatorial Text</span>
+                        <span>Iconographic Notes</span>
                       </button>
                     </div>
                   </div>
@@ -1046,6 +1129,36 @@
         </div>
       </div>
     </div>
+
+    <!-- All Archive Registrations Viewer (Student & Scholar) -->
+    <div style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0; font-family:var(--font-serif); font-size:18px; color:var(--ink);">
+            Archive Registrations (Students &amp; Scholars)
+          </h3>
+          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+            Complete directory of registered members, contact numbers, WhatsApp/Email consent flags, and student College ID validity dates.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" onclick="runTrialRemindersNow()" style="padding:7px 14px; font-size:12.5px;">
+            Send Trial Reminders
+          </button>
+          <button type="button" class="btn-secondary" onclick="loadArchiveRegistrations()" style="padding:7px 14px; font-size:12.5px;">
+            Refresh
+          </button>
+          <button type="button" class="btn-primary" onclick="exportArchiveRegistrationsCsv()" style="padding:7px 14px; font-size:12.5px;">
+            Export CSV
+          </button>
+        </div>
+      </div>
+      <div id="registrationsTableContainer" style="overflow-x:auto;">
+        <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">
+          Loading registrations...
+        </div>
+      </div>
+    </div>
   </section>
 
 
@@ -1069,53 +1182,201 @@
   <!-- SCREEN 5: ABOUT THE ARCHIVE (Authentic Five Metal Masonry)            -->
   <!-- ==================================================================== -->
   <section class="screen-pane" id="tab-about">
-    <div class="detail-container">
-      <!-- About WebGL Element -->
-      <div class="detail-visual" id="about-canvas-container"></div>
-      <div class="detail-copy">
-        <div class="eyebrow">About Five Metal Masonry</div>
-        <h1 class="about-headline">Nurturing & Preserving Panchaloha Bronzes.</h1>
-        <p class="lead">
-          Five Metal Masonry was born out of sheer love for South Indian Bronze Panchaloha sculptures. We began this
-          journey in early 2024 with an aim to nurture and preserve this ancient art form, making sacred bronze icons
-          accessible while honoring canonical tradition.
-        </p>
-        <p style="color:var(--muted); font-size:14.5px; line-height:1.65; margin-bottom:20px;">
-          We believe our intricately crafted bronze icons transcend words — they speak to the soul, evoke devotional
-          emotion, create lifetime memories, and carry timeless stories down through generations. Collaborating with
-          both generational sthapatis and emerging master artisans, we bridge living heritage with computational
-          iconography.
-        </p>
-        <div class="facts-grid">
-          <div class="fact-item">
-            <b>Iconography & Iconometry</b>
-            <span>Deep study of Shilpa Shastra proportions (Talamana), attributes (Ayudha), and gestures
-              (Mudra).</span>
+    <div class="about-editorial-shell">
+
+      <!-- Top Split: Curated Archival Visual + Introduction -->
+      <div class="detail-container about-hero-split">
+        <!-- Curated Archival Montage (Authentic Field, Museum & Study Photography) -->
+        <div class="about-archival-montage" aria-label="Curated archival visual montage of temple documentation, sculptural studies, and iconographic research">
+          <figure class="about-montage-primary">
+            <img
+              src="assets/about/about_heic_1.jpg"
+              alt="South Indian temple architecture and sculpted vimana documentation"
+              loading="lazy"
+            />
+            <figcaption>Temple Architecture &amp; Field Documentation</figcaption>
+          </figure>
+          <div class="about-montage-secondary-row">
+            <figure class="about-montage-tile">
+              <img
+                src="assets/about/about_heic_2.jpg"
+                alt="Carved temple yali pillars and sculptural iconography"
+                loading="lazy"
+              />
+              <figcaption>Sculptural Details</figcaption>
+            </figure>
+            <figure class="about-montage-tile">
+              <img
+                src="assets/about/about_museum_nataraja.jpg"
+                alt="Examining a Chola bronze Nataraja sculpture in a museum gallery"
+                loading="lazy"
+              />
+              <figcaption>Bronze Sculpture Study</figcaption>
+            </figure>
           </div>
-          <div class="fact-item">
-            <b>Authentic Panchaloha</b>
-            <span>Traditional lost-wax (Madhuchehishtavidhana) casting using copper, zinc, lead, silver & gold.</span>
-          </div>
-          <div class="fact-item">
-            <b>Living Master Craftsmen</b>
-            <span>Direct partnership with hereditary artisans from Swamimalai, Thanjavur, and Kumbakonam.</span>
-          </div>
-          <div class="fact-item">
-            <b>Independent Digital Archive</b>
-            <span>Permanent, high-resolution study iconographs beyond the transient feed of social media.</span>
-          </div>
-          <div class="fact-item">
-            <b>OCR Ingestion</b>
-            <span>Automated Shastra term extraction, metadata auditing, and analytical indexing.</span>
-          </div>
-          <div class="fact-item">
-            <b>Social & Community</b>
-            <span>Active study discourse on Instagram <a href="https://instagram.com/five_metal_masonry" target="_blank"
-                style="color:var(--accent); font-weight:600;">@five_metal_masonry</a> &
-              Facebook.</span>
+        </div>
+
+        <div class="detail-copy">
+          <div class="eyebrow">About the Archives</div>
+          <h1 class="about-headline">Documenting &amp; Preserving Indian Iconography</h1>
+          <p class="lead">
+            Five Metal Masonry Archives is a digital knowledge repository dedicated to the study, documentation and
+            preservation of traditional Indian iconography.
+          </p>
+          <p class="about-body-para">
+            Born out of a deep interest in South Indian bronze sculpture and the traditions of śilpa-śāstra, the
+            initiative has evolved into a broader exploration of Indian iconography, iconometry, sculptural traditions,
+            terminology and textual references.
+          </p>
+          <p class="about-body-para">
+            The Archives brings together thematic studies, photographic documentation, illustrations and research notes
+            within a structured, searchable digital platform, making this knowledge accessible to enthusiasts, students,
+            scholars, researchers and practising artisans.
+          </p>
+
+          <div class="archive-mission-callout archive-mission-about">
+            <div class="archive-mission-label">Sustaining the Archives</div>
+            <p>
+              Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+              Membership contributions help sustain the research, documentation and digital infrastructure required to
+              keep this knowledge available.
+            </p>
           </div>
         </div>
       </div>
+
+      <!-- Core Pillars of the Archives -->
+      <div class="about-section-block">
+        <div class="about-section-head">
+          <div class="eyebrow">Core Pillars of the Archives</div>
+          <h2 class="about-section-title">A Structured Foundation for Iconographic Study</h2>
+        </div>
+        <div class="about-pillars-grid">
+          <div class="fact-item about-pillar-card">
+            <b>Research &amp; Study</b>
+            <span>Systematic exploration of Indian iconography, iconometry and śilpa-śāstra traditions.</span>
+          </div>
+          <div class="fact-item about-pillar-card">
+            <b>Documentation</b>
+            <span>Recording sculptural forms, iconographic details and traditional terminology through photographs, illustrations and structured studies.</span>
+          </div>
+          <div class="fact-item about-pillar-card">
+            <b>Knowledge Preservation</b>
+            <span>Building a lasting digital repository of traditional Indian iconographic knowledge for present and future generations.</span>
+          </div>
+          <div class="fact-item about-pillar-card">
+            <b>Accessibility</b>
+            <span>Facilitating access to iconographic knowledge through an organised, searchable and continually expanding digital archive.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- About the Founder: Behind the Archives -->
+      <div class="about-founder-card">
+        <div class="about-founder-copy">
+          <div class="eyebrow">About the Founder</div>
+          <h2 class="about-section-title">Behind the Archives</h2>
+          <div class="about-founder-prose">
+            <p>
+              Founded by <strong>Sundar Vinayakam</strong>, Five Metal Masonry Archives is an independent initiative that
+              brings together a passion for Indian iconography, traditional sculpture and technology.
+            </p>
+            <p>
+              Drawing upon textual studies, temple visits, photographic documentation and engagement with practising
+              sthapatis and artisans, the initiative seeks to bridge traditional knowledge and modern digital accessibility.
+            </p>
+            <p>
+              The Archives remains an ongoing endeavour of learning, research and documentation.
+            </p>
+          </div>
+        </div>
+        <div class="about-founder-strip">
+          <figure class="about-montage-tile">
+            <img
+              src="assets/about/about_heic_4.jpg"
+              alt="Sundar Vinayakam studying classical iconography and shilpa-shastra texts"
+              loading="lazy"
+            />
+            <figcaption>Textual Research</figcaption>
+          </figure>
+          <figure class="about-montage-tile">
+            <img
+              src="assets/about/about_desk_study.jpg"
+              alt="Iconometric sketching and textual study with Cholas reference monograph"
+              loading="lazy"
+            />
+            <figcaption>Drawing &amp; Textual Study</figcaption>
+          </figure>
+          <figure class="about-montage-tile">
+            <img
+              src="assets/about/about_heic_3.jpg"
+              alt="Observing South Indian bronze sculptures in a museum gallery"
+              loading="lazy"
+            />
+            <figcaption>Museum Gallery Study</figcaption>
+          </figure>
+          <figure class="about-montage-tile">
+            <img
+              src="assets/about/about_temple_reliefs.jpg"
+              alt="On-site documentation of sculpted temple frieze reliefs"
+              loading="lazy"
+            />
+            <figcaption>On-Site Relief Documentation</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- Beyond the Archives: From Research to Craft -->
+      <div class="about-beyond-card">
+        <div class="about-beyond-layout">
+          <div class="about-beyond-copy">
+            <div class="eyebrow">Beyond the Archives</div>
+            <h2 class="about-section-title">Beyond the Archives — From Research to Craft</h2>
+            <p class="about-beyond-desc">
+              Five Metal Masonry brings the study of traditional Indian iconography into practice through the design and
+              creation of handcrafted Panchaloha bronze sculptures, combining iconographic research, traditional
+              craftsmanship and śilpa-śāstra principles.
+            </p>
+            <div class="about-beyond-actions">
+              <a href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer" class="btn-primary btn-gold about-beyond-link">
+                Explore Five Metal Masonry →
+              </a>
+            </div>
+          </div>
+          <a href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer" class="about-site-preview-frame" aria-label="Preview of fivemetalmasonry.com — Click to open in new tab">
+            <div class="about-site-preview-bar">
+              <span class="preview-dots"><i></i><i></i><i></i></span>
+              <span class="preview-url">fivemetalmasonry.com</span>
+              <span class="preview-ext">↗</span>
+            </div>
+            <div class="about-site-preview-img-wrap">
+              <img
+                src="assets/about/fmm_homepage_preview.jpg"
+                alt="Five Metal Masonry homepage preview"
+                loading="lazy"
+              />
+            </div>
+          </a>
+        </div>
+      </div>
+
+      <!-- Closing Section: An Evolving Knowledge Repository -->
+      <div class="about-closing-cta">
+        <h2 class="about-section-title">An Evolving Knowledge Repository</h2>
+        <p class="about-closing-desc">
+          The Archives is a continually evolving initiative. New studies, documentation and references are added as the
+          research progresses, contributing to a growing resource for the study of traditional Indian iconography.
+        </p>
+        <div class="about-closing-actions">
+          <button type="button" class="btn-primary btn-gold" onclick="switchTab('search')">
+            Explore the Archives
+          </button>
+          <button type="button" class="btn-secondary" onclick="switchTab('collections')">
+            Browse Iconographic Studies
+          </button>
+        </div>
+      </div>
+
     </div>
   </section>
 
@@ -1128,124 +1389,135 @@
       <!-- Hero -->
       <div class="apple-member-hero">
         <p class="apple-eyebrow">Scholarship &amp; Research Access</p>
-        <h2 class="apple-hero-title">Delve Deep into the Sacred Canon</h2>
+        <h2 class="apple-hero-title">Explore the Depths of Indian Iconography</h2>
         <p class="apple-hero-subtitle">
-          Museum-grade 300 DPI archival plates, verified Sanskrit IAST epigraphy,
-          canonical iconometric proportions (Talamana), and uncompressed research downloads.
+          Quick search and retrieval, detailed iconographic studies, high-resolution archival plates (300 DPI), Sanskrit terminology with IAST transliteration, traditional iconometric proportions (Talamana), and uncompressed downloads &mdash; designed to facilitate systematic study, academic reference and scholarly research.
         </p>
+      </div>
+
+      <!-- Billing Cycle Toggle (Monthly / Annual) -->
+      <div class="billing-toggle-wrap" role="group" aria-label="Billing cycle">
+        <button type="button" class="billing-toggle-btn active" id="billingToggleMonthly" onclick="setBillingCycle('monthly')">
+          Monthly
+        </button>
+        <button type="button" class="billing-toggle-btn" id="billingToggleAnnual" onclick="setBillingCycle('annual')">
+          Annual <span class="billing-save-pill">Save ~16%</span>
+        </button>
       </div>
 
       <!-- Tier Cards -->
       <div class="apple-tiers">
 
-        <!-- 15-Day Free Trial -->
+        <!-- Free Explorer (₹0 - Limited Public Access, No Trial) -->
         <div class="apple-tier-card">
           <div class="apple-tier-head">
             <div class="apple-tier-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></div>
-            <h3 class="apple-tier-name">Free Trial</h3>
-            <div class="apple-tier-price"><span id="cfgTrialDays">30</span> Days<span
-                class="apple-price-note">access</span></div>
-            <p class="apple-tier-tagline">Explore the archive and start with canonical studies.</p>
+            <h3 class="apple-tier-name">Free Explorer</h3>
+            <div class="apple-tier-price"><span class="apple-currency">&#8377;</span>0<span
+                class="apple-price-note"> · Public</span></div>
+            <p class="apple-tier-tagline">Public access to introductory studies, selected iconographic references &amp; collection previews.</p>
           </div>
           <div class="apple-tier-divider"></div>
           <ul class="apple-feature-list">
-            <li class="apple-feature-yes"><span class="apple-check"></span> <span id="cfgTrialDaysFeature">30</span>-Day Full Archival Access</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong>Full Access: Panchaloha Primer</strong> (58 Plates)</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong>Full Access: Mythics</strong> (66 Plates)</li>
-            <li class="apple-feature-yes"><span class="apple-check"></span> Dictionary of Iconography &amp; Sanskrit Lexicon</li>
-            <li class="apple-feature-yes"><span class="apple-check"></span> Full Archival Corpus Search &amp; Epigraphy</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong><span id="cfgTrialDownloads">1</span> Archival Plate PDF Download</strong> included</li>
-            <li class="apple-feature-no">Unlimited PDF downloads</li>
+            <li class="apple-feature-yes"><span class="apple-check"></span> Introductory archival studies &amp; public plates</li>
+            <li class="apple-feature-yes"><span class="apple-check"></span> Selected iconographic references &amp; terminology</li>
+            <li class="apple-feature-yes"><span class="apple-check"></span> Collection previews &amp; search discovery</li>
+            <li class="apple-feature-no">Full archive viewing access</li>
+            <li class="apple-feature-no">Archival PDF downloads</li>
           </ul>
           <div class="apple-tier-cta">
-            <button class="apple-btn apple-btn-outline" onclick="openArchiveRegisterModal('scholar')">Register for <span
-                id="cfgTrialDaysBtn">30</span>-Day Free Trial</button>
+            <button class="apple-btn apple-btn-outline" onclick="switchTab('search')">Explore Public Archive</button>
           </div>
         </div>
 
-        <!-- Student Tier (₹350/mo - Requires ID Proof) -->
+        <!-- Student Tier (₹149/mo · ₹1,499/yr - Includes 7-Day Free Trial) -->
         <div class="apple-tier-card">
           <div class="apple-featured-badge" style="background:var(--accent);">Student Discount</div>
           <div class="apple-tier-head">
             <div class="apple-tier-icon"><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></div>
             <h3 class="apple-tier-name">Student Scholar</h3>
             <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span
-                id="cfgStudentPrice">350</span><span class="apple-price-note">/month</span></div>
-            <p class="apple-tier-tagline">Subsidized research tier for university &amp; gurukula students.</p>
+                id="cfgStudentPrice">149</span><span class="apple-price-note" id="cfgStudentPeriod">/month</span></div>
+            <div class="apple-price-alt" id="cfgStudentAltPrice">or &#8377;1,499/year (2 months free)</div>
+            <p class="apple-tier-tagline">Subsidized research access plan for students.</p>
           </div>
           <div class="apple-tier-divider"></div>
           <ul class="apple-feature-list">
-            <li class="apple-feature-section">Everything in Free Trial, plus:</li>
-            <li class="apple-feature-yes"><span class="apple-check"></span> Requires Student ID / Proof on signup</li>
-            <li class="apple-feature-yes"><span class="apple-check"></span> Curator review &amp; expedited verification
-            </li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong>All
-                Iconographs &amp; Slides</strong> unlocked</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong>Unlimited
-                300 DPI PDF</strong> downloads</li>
-            <li class="apple-feature-yes"><span class="apple-check"></span> Canonical measurement overlays</li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong><span id="cfgTrialDays">7</span>-Day Free Trial</strong> on registration (<span id="cfgTrialDownloads">1</span> PDF download)</span></li>
+            <li class="apple-feature-yes"><span class="apple-check"></span><span>Valid Student ID required on signup</span></li>
+            <li class="apple-feature-yes"><span class="apple-check"></span><span>Curator review &amp; expedited verification</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>All Iconographs &amp; Slides</strong> unlocked</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Unlimited 300 DPI PDF</strong> downloads</span></li>
           </ul>
           <div class="apple-tier-cta">
-            <button class="apple-btn apple-btn-fill" onclick="openArchiveRegisterModal('student')"
+            <button class="apple-btn apple-btn-fill" id="memberTabStudentBtn" onclick="openArchiveRegisterModal('student')"
               style="background-color: var(--accent); color: #fff;">
-              Register with Student ID (&#8377;350/mo)
+              Register with Student ID (&#8377;149/mo)
             </button>
           </div>
         </div>
 
-        <!-- Scholar (Featured - ₹750/mo) -->
+        <!-- Scholar Pro (Featured - ₹399/mo · ₹3,999/yr - Includes 7-Day Free Trial) -->
         <div class="apple-tier-card apple-tier-featured">
           <div class="apple-featured-badge">Instant Access</div>
           <div class="apple-tier-head">
             <div class="apple-tier-icon"><img src="assets/icons/varaha-coin.svg" class="fmm-icon" alt="" /></div>
             <h3 class="apple-tier-name">Scholar Pro</h3>
             <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span
-                id="cfgScholarPrice">750</span><span class="apple-price-note">/month</span></div>
-            <p class="apple-tier-tagline">Instant activation with no proof needed. Complete unrestricted access.</p>
+                id="cfgScholarPrice">399</span><span class="apple-price-note" id="cfgScholarPeriod">/month</span></div>
+            <div class="apple-price-alt" id="cfgScholarAltPrice">or &#8377;3,999/year (2 months free)</div>
+            <p class="apple-tier-tagline">Researchers, collectors, practitioners &amp; iconography enthusiasts.</p>
           </div>
           <div class="apple-tier-divider"></div>
           <ul class="apple-feature-list">
-            <li class="apple-feature-section">Everything in Student Scholar, plus:</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> <strong>Instant
-                activation (No ID proof needed)</strong></li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> All iconographs with
-              full slide carousels</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> Unlimited 300 DPI
-              PDF downloads</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> Priority curator
-              epigraphy support</li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span> Early access to
-              newly ingested studies</li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong><span id="cfgTrialDaysFeature">7</span>-Day Free Trial</strong> on registration (1 PDF download)</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Instant activation</strong> (No ID proof needed)</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>All iconographs with full slide carousels</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>Unlimited 300 DPI PDF downloads</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>Early access to newly ingested studies</span></li>
           </ul>
 
           <div class="apple-tier-cta">
             <button class="apple-btn apple-btn-fill" id="memberTabPayBtn" onclick="initiateRazorpayPayment('scholar');"
               style="background-color: #B58B4B; color: #fff; width: 100%;">
-              Upgrade to Scholar (&#8377;750/mo)
+              Upgrade to Scholar (&#8377;399/mo)
             </button>
           </div>
         </div>
 
+      </div>
+      <p style="text-align:center; font-size:12px; color:var(--muted); margin:12px 0 0 0;">
+        Launch prices shown in INR; any applicable taxes (GST) will be factored into displayed checkout amounts.
+      </p>
+
+      <!-- Archival Patronage / Mission Statement -->
+      <div class="archive-mission-callout archive-mission-member">
+        <div class="archive-mission-label">Why Membership Matters</div>
+        <p>
+          Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+          Membership contributions help sustain the research, documentation and digital infrastructure required to keep
+          this knowledge available.
+        </p>
       </div>
 
       <!-- Value Props -->
       <div class="apple-value-strip">
         <div class="apple-value-item">
           <div class="apple-value-icon"><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></div>
-          <h4>300 DPI Archival Plates &amp; PDF Export</h4>
-          <p>Museum-grade vector research iconographs formatted for printing, epigraphical study, and publication.</p>
+          <h4>High-Resolution Archival Plates &amp; PDF Downloads</h4>
+          <p>Access high-resolution archival plates (300 DPI) and downloadable PDFs for detailed iconographic study, academic reference and research.</p>
         </div>
 
         <div class="apple-value-item">
           <div class="apple-value-icon"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></div>
-          <h4>Living Panchaloha Archive</h4>
-          <p>New research studies and high-resolution lost-wax plates added continuously by master sthapatis.</p>
+          <h4>An Ever-Growing Iconography Archive</h4>
+          <p>A continually expanding repository of iconographic studies, photographic documentation, traditional terminology and references to śilpa-śāstra texts.</p>
         </div>
 
         <div class="apple-value-item">
           <div class="apple-value-icon"><img src="assets/icons/chola-seal.svg" class="fmm-icon" alt="" /></div>
-          <h4>Sacred Heritage Preservation</h4>
-          <p>Preserving over a millennium of South Indian cire-perdue bronze masterworks for future generations of sthapatis and researchers.</p>
+          <h4>Preserving Traditional Knowledge</h4>
+          <p>Documenting and preserving India&rsquo;s rich iconographic heritage, making this knowledge accessible to enthusiasts, students, scholars, artisans and future generations.</p>
         </div>
       </div>
 
@@ -1286,6 +1558,22 @@
       </div>
     </div>
   </section>
+
+  <!-- Site-wide Footer -->
+  <footer class="site-footer">
+    <div class="site-footer-brand">
+      <div class="site-footer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
+      <div class="site-footer-sub">An Initiative by Five Metal Masonry</div>
+    </div>
+    <nav class="site-footer-links" aria-label="Footer navigation">
+      <a href="#about" onclick="switchTab('about'); return false;">About</a>
+      <a href="mailto:contact@fivemetalmasonry.com">Contact</a>
+      <a href="#member" onclick="switchTab('member'); return false;">Membership</a>
+      <a href="#about" onclick="switchTab('about'); return false;">Policies</a>
+      <a href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer">Five Metal Masonry &#8599;</a>
+    </nav>
+    <div class="site-footer-copy">&copy; Five Metal Masonry &middot; Traditional Indian Iconography Documentation</div>
+  </footer>
   </div> <!-- /.app-shell -->
 
   <!-- ==================================================================== -->
@@ -1827,7 +2115,7 @@
             <span style="font-size: 14px; margin-top: 1px;">🔒</span>
             <span style="font-size: 11.5px; color: var(--ink-soft); line-height: 1.4;">
               <strong>Passwordless &amp; Secure:</strong> Passwords are never requested or stored. New members
-              automatically receive full <strong>30-Day Scholar Pro Trial</strong> access.
+              automatically receive full <strong>7-Day Scholar Pro Trial</strong> access (1 PDF download included).
             </span>
           </div>
 
@@ -1846,7 +2134,7 @@
           <h4 id="magicLinkSentTitle" style="font-size: 17px; margin-bottom: 6px; color: var(--ink);">Sign-In Link Created</h4>
           <p id="magicLinkSentText" style="font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.4;">
             A secure link has been generated for <strong id="magicLinkEmailDisplay"></strong>. Click below to enter your
-            30-day trial member session:
+            7-day trial member session:
           </p>
           <button class="btn-primary" id="magicLinkActivateBtn"
             style="width: 100%; justify-content: center; padding: 12px; font-size: 14px;"
@@ -1879,6 +2167,10 @@
       </div>
 
       <div class="modal-body" style="padding: 16px 0 0 0;">
+        <div class="reg-trial-banner">
+          <strong>7-Day Free Trial Included:</strong> Registered members receive a complimentary <strong>7-day free trial</strong> with full viewing access to the archive and limited download capability (<strong>1 archival PDF download</strong>). At the end of the trial period, you will need to select a subscription plan to continue full access.
+        </div>
+
         <form id="archiveRegisterForm" onsubmit="handleArchiveRegisterSubmit(event)" novalidate>
           <!-- Access Type Selector -->
           <div style="margin-bottom: 16px;">
@@ -1887,12 +2179,12 @@
               <label class="reg-type-card active" id="regTypeCardScholar" onclick="selectRegistrationAccessType('scholar')">
                 <input type="radio" name="access_type" id="regTypeScholar" value="scholar" checked />
                 <div class="reg-type-title">Scholar Access</div>
-                <div class="reg-type-sub">Researchers, collectors &amp; sthapatis · Instant access</div>
+                <div class="reg-type-sub">Researchers and Enthusiasts</div>
               </label>
               <label class="reg-type-card" id="regTypeCardStudent" onclick="selectRegistrationAccessType('student')">
                 <input type="radio" name="access_type" id="regTypeStudent" value="student" />
                 <div class="reg-type-title">Student Access</div>
-                <div class="reg-type-sub">University / gurukula students · Valid College ID required</div>
+                <div class="reg-type-sub">School/University students. Valid Student ID required</div>
               </label>
             </div>
           </div>
@@ -1926,16 +2218,16 @@
             <div class="reg-student-header">
               <span>🎓</span>
               <div>
-                <strong>Student College ID Verification</strong>
+                <strong>Student ID Verification</strong>
                 <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">
-                  Upload your current valid college/university ID clearly showing its validity or expiry date.
+                  Upload your current valid school/college/university Student ID clearly showing its validity or expiry date.
                 </div>
               </div>
             </div>
 
             <div class="reg-form-grid" style="margin-top: 12px;">
               <div>
-                <label class="reg-label" for="regInstitution">College / University Name <span class="reg-req">*</span></label>
+                <label class="reg-label" for="regInstitution">School / College / University Name <span class="reg-req">*</span></label>
                 <input type="text" id="regInstitution" name="institution_name" class="reg-input" placeholder="e.g. University of Madras" />
               </div>
               <div>
@@ -1946,7 +2238,7 @@
 
             <div style="margin-top: 12px;">
               <label class="reg-label" for="regCollegeIdFile">
-                Upload Current Valid College ID <span class="reg-req">*</span>
+                Upload Current Valid Student ID <span class="reg-req">*</span>
                 <span style="font-weight: 400; color: var(--muted);">(JPG, JPEG, PNG, or PDF · Max 5 MB)</span>
               </label>
               <input type="file" id="regCollegeIdFile" name="college_id_file"
@@ -1957,22 +2249,18 @@
             </div>
           </div>
 
-          <!-- WhatsApp Communication Preferences -->
+          <!-- Communication Preferences -->
           <div class="reg-whatsapp-box">
             <label class="reg-checkbox-row">
               <input type="checkbox" id="regWhatsappOptIn" name="whatsapp_opt_in" value="true" />
               <span>
-                <strong>Communicate via WhatsApp if required</strong>
-                <span class="reg-checkbox-hint">Allow Five Metal Masonry to reach out on WhatsApp at the contact number above regarding your registration, student ID verification, or archive access.</span>
+                <strong>Receive communications via WhatsApp</strong>
+                <span class="reg-checkbox-hint">Registration &amp; subscription info, student ID verification, new uploads, etc.</span>
               </span>
             </label>
-            <label class="reg-checkbox-row">
-              <input type="checkbox" id="regWhatsappUpdates" name="whatsapp_updates_opt_in" value="true" />
-              <span>
-                <strong>Receive new archive release alerts on WhatsApp</strong>
-                <span class="reg-checkbox-hint">Optional updates when new Panchaloha bronze studies and iconographic plates are published.</span>
-              </span>
-            </label>
+            <div style="font-size: 11.5px; color: var(--muted); line-height: 1.45; padding-top: 8px; border-top: 1px solid var(--line);">
+              Note: All communications by default (sign-in links, registration status, updates, and archival releases) will be sent to the email ID provided above.
+            </div>
           </div>
 
           <!-- Inline Validation / Server Error Banner -->
@@ -2042,7 +2330,7 @@
     </button>
     <button class="mobile-tab-btn" data-tab="collections" onclick="switchTab('collections')">
       <span class="tab-icon"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Collections</span>
+      <span class="tab-label">Studies</span>
     </button>
     <button class="mobile-tab-btn" data-tab="book_view" onclick="switchTab('book_view')">
       <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
@@ -2052,6 +2340,15 @@
       <span class="tab-icon"><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">About</span>
     </button>
+    <a class="mobile-tab-btn mobile-explore-bronzes" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
+      title="Explore handcrafted Panchaloha bronze sculptures by Five Metal Masonry.">
+      <span class="tab-icon" aria-hidden="true">
+        <svg class="ext-link-icon" viewBox="0 0 16 16" fill="none">
+          <path d="M6.5 3.5H3.5C2.95 3.5 2.5 3.95 2.5 4.5V12.5C2.5 13.05 2.95 13.5 3.5 13.5H11.5C12.05 13.5 12.5 13.05 12.5 12.5V9.5M9.5 2.5H13.5M13.5 2.5V6.5M13.5 2.5L7.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="tab-label">Bronzes</span>
+    </a>
     <button class="mobile-tab-btn" id="mobileAccountTabBtn" onclick="handleMobileAccountClick()">
       <span class="tab-icon" id="mobileAccountIcon"><img src="assets/icons/rishi-user.svg" class="fmm-icon"
           alt="" /></span>
@@ -2064,7 +2361,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=52"></script>
+  <script src="app.js?v=73"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
@@ -2136,7 +2433,7 @@
 
           <button class="btn-primary" onclick="closeModal('subscriptionGateModal'); openAuthModal();"
             style="width:100%; justify-content:center; padding:14px; font-size:14px;">
-            <span><img src="assets/icons/sthapati-chisel.svg" class="fmm-icon" alt="" /></span> Start 30-Day Free Trial
+            <span><img src="assets/icons/sthapati-chisel.svg" class="fmm-icon" alt="" /></span> Start 7-Day Free Trial
           </button>
           <button class="btn-secondary" onclick="closeModal('subscriptionGateModal'); openAuthModal();"
             style="width:100%; justify-content:center; padding:12px; font-size:13.5px;">

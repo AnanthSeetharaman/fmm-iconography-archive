@@ -47,6 +47,8 @@ from email_service import (
     send_student_application_received,
     send_student_decision,
     send_payment_receipt,
+    send_admin_registration_alert,
+    send_trial_reminder,
 )
 from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
 
@@ -144,17 +146,19 @@ def ensure_trial_subscription(user_id: str, email: str = "") -> dict:
 
         # Configurable trial duration (validated int -> safe to inline in INTERVAL)
         try:
-            trial_days = int(float(get_param(conn, "trial_duration_days", "30") or 30))
+            trial_days = int(float(get_param(conn, "trial_duration_days", "7") or 7))
         except Exception:
-            trial_days = 30
+            trial_days = 7
         if trial_days <= 0:
-            trial_days = 30
+            trial_days = 7
 
+        from datetime import datetime, timedelta, timezone
+        expires_at = datetime.now(timezone.utc) + timedelta(days=trial_days)
         sub_id = f"sub_trial_{uuid.uuid4().hex[:8]}"
-        conn.execute(f"""
+        conn.execute("""
             INSERT INTO user_subscriptions (id, user_id, tier, status, billing_cycle, amount_inr, payment_due_amount, next_billing_date, payment_method)
-            VALUES (?, ?, 'trial_member', 'active', 'trial', 0.0, 0.0, CURRENT_TIMESTAMP + INTERVAL {trial_days} DAY, 'google_sso');
-        """, (sub_id, str(user_id)))
+            VALUES (?, ?, 'trial_member', 'active', 'trial', 0.0, 0.0, ?, 'google_sso');
+        """, (sub_id, str(user_id), expires_at))
         conn.commit()
         if email:
             send_welcome(email, email.split("@")[0].replace(".", " ").title(), trial_days)
@@ -351,19 +355,23 @@ def api_delete_config(config_id: str, request: Request):
 def api_auth_config():
     """Returns public authentication configuration for frontend initialization."""
     client_id = GOOGLE_CLIENT_ID
+    trial_days = 7
     try:
         conn = get_db()
         row = conn.execute("SELECT param_value FROM param_config WHERE param_group = 'gcp' AND param_key = 'google_client_id'").fetchone()
-        conn.close()
         if row and row[0] and row[0].strip():
             client_id = row[0].strip()
+        td_row = conn.execute("SELECT param_value FROM param_config WHERE param_group = 'pricing' AND param_key = 'trial_duration_days'").fetchone()
+        if td_row and td_row[0]:
+            trial_days = int(float(td_row[0]))
+        conn.close()
     except Exception:
         pass
     return {
         "google_client_id": client_id,
         "auth_enabled": True,
         "trial_enabled": True,
-        "trial_duration_days": 30
+        "trial_duration_days": trial_days
     }
 
 @app.post("/api/auth/google")
@@ -392,7 +400,7 @@ def api_auth_google(payload: GoogleAuthPayload):
     
     user["has_active_sub"] = has_sub
     user["subscription_tier"] = "admin" if is_admin else ("curator" if is_curator else "trial_member")
-    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if is_curator else "Scholar Pro (30-Day Free Trial)")
+    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if is_curator else "Scholar Pro (7-Day Free Trial)")
     
     token = create_session_token(user)
     response = JSONResponse({
@@ -624,7 +632,7 @@ def api_verify_magic_link_post(payload: MagicLinkVerifyPayload):
     has_sub = is_admin or role == "curator" or check_active_subscription(user["id"])
     user["has_active_sub"] = has_sub
     user["subscription_tier"] = "admin" if is_admin else ("curator" if role == "curator" else "trial_member")
-    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if role == "curator" else "Scholar Pro (30-Day Free Trial)")
+    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if role == "curator" else "Scholar Pro (7-Day Free Trial)")
 
     session_token = create_session_token(user)
     response = JSONResponse({
@@ -662,7 +670,7 @@ def _ensure_registration_tables(conn) -> None:
             email VARCHAR NOT NULL,
             contact_number VARCHAR NOT NULL,
             whatsapp_opt_in BOOLEAN DEFAULT FALSE,
-            whatsapp_updates_opt_in BOOLEAN DEFAULT FALSE,
+            email_updates_opt_in BOOLEAN DEFAULT FALSE,
             institution_name VARCHAR,
             id_valid_until VARCHAR,
             id_proof_file_id VARCHAR,
@@ -686,6 +694,10 @@ def _ensure_registration_tables(conn) -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
     """)
+    try:
+        conn.execute("ALTER TABLE archive_registrations ADD COLUMN IF NOT EXISTS email_updates_opt_in BOOLEAN DEFAULT FALSE;")
+    except Exception:
+        pass
 
 
 def _detect_valid_id_file(file_bytes: bytes, filename: str, content_type: Optional[str]) -> Tuple[str, str]:
@@ -721,7 +733,7 @@ async def api_archive_register(
     email: str = Form(...),
     contact_number: str = Form(...),
     whatsapp_opt_in: bool = Form(False),
-    whatsapp_updates_opt_in: bool = Form(False),
+    email_updates_opt_in: bool = Form(False),
     institution_name: Optional[str] = Form(None),
     id_valid_until: Optional[str] = Form(None),
     college_id_file: Optional[UploadFile] = File(None),
@@ -869,14 +881,14 @@ async def api_archive_register(
             """
             INSERT INTO archive_registrations (
                 id, user_id, access_type, first_name, last_name, email, contact_number,
-                whatsapp_opt_in, whatsapp_updates_opt_in, institution_name, id_valid_until,
+                whatsapp_opt_in, email_updates_opt_in, institution_name, id_valid_until,
                 id_proof_file_id, id_proof_url, id_proof_filename, id_proof_mime,
                 id_proof_size_bytes, id_card_hash, status
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
                 reg_id, user_id, atype, fname, lname, clean_email, phone,
-                bool(whatsapp_opt_in), bool(whatsapp_updates_opt_in), clean_inst, clean_expiry,
+                bool(whatsapp_opt_in), bool(email_updates_opt_in), clean_inst, clean_expiry,
                 file_id, proof_url, proof_filename, proof_mime,
                 len(proof_bytes) if proof_bytes else None, doc_hash, reg_status,
             ),
@@ -893,6 +905,24 @@ async def api_archive_register(
         email_sent = send_magic_link(clean_email, full_name, magic_token)
         if atype == "student" and clean_inst:
             send_student_application_received(clean_email, full_name, clean_inst)
+        # Notify admin of every new Student or Scholar registration
+        try:
+            adm_conn = get_db()
+            admin_email = get_param(adm_conn, "admin_email", "contact@fivemetalmasonry.com") or "contact@fivemetalmasonry.com"
+            adm_conn.close()
+        except Exception:
+            admin_email = "contact@fivemetalmasonry.com"
+        send_admin_registration_alert(
+            admin_email=admin_email,
+            access_type=atype,
+            full_name=full_name,
+            applicant_email=clean_email,
+            contact_number=phone,
+            whatsapp_opt_in=bool(whatsapp_opt_in),
+            email_updates_opt_in=bool(email_updates_opt_in),
+            institution_name=clean_inst,
+            id_valid_until=clean_expiry,
+        )
 
     if atype == "student":
         msg = (
@@ -961,7 +991,7 @@ def api_list_archive_registrations(request: Request):
         rows = conn.execute(
             """
             SELECT id, access_type, first_name, last_name, email, contact_number,
-                   whatsapp_opt_in, whatsapp_updates_opt_in, institution_name,
+                   whatsapp_opt_in, email_updates_opt_in, institution_name,
                    id_valid_until, id_proof_url, id_proof_filename, id_proof_size_bytes,
                    status, created_at
             FROM archive_registrations
@@ -981,7 +1011,7 @@ def api_list_archive_registrations(request: Request):
                 "email": r[4],
                 "contact_number": r[5],
                 "whatsapp_opt_in": bool(r[6]),
-                "whatsapp_updates_opt_in": bool(r[7]),
+                "email_updates_opt_in": bool(r[7]),
                 "institution_name": r[8],
                 "id_valid_until": r[9],
                 "id_proof_url": r[10],
@@ -992,6 +1022,124 @@ def api_list_archive_registrations(request: Request):
             }
             for r in rows
         ]
+    }
+
+
+def _ensure_trial_reminder_table(conn) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS trial_reminder_logs (
+            user_id VARCHAR NOT NULL,
+            reminder_type VARCHAR NOT NULL,
+            sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, reminder_type)
+        );
+    """)
+
+
+@app.post("/api/admin/send-trial-reminders")
+def api_send_trial_reminders(request: Request, dry_run: bool = False):
+    """
+    Sends automated Day 5 ('2 days left') and Day 7 ('trial ended') reminder emails
+    to active free-trial members. Tracks sent notices in `trial_reminder_logs` so no
+    member ever receives duplicate reminders.
+
+    Authorized via either:
+      - Signed-in Admin/Curator session, OR
+      - `X-Cron-Secret` header matching CRON_SECRET / JWT_SECRET_KEY (for GitHub Actions daily cron).
+    """
+    from datetime import datetime, timezone
+    from config import JWT_SECRET_KEY
+
+    cron_header = (request.headers.get("x-cron-secret") or "").strip()
+    expected_cron = (os.environ.get("CRON_SECRET") or JWT_SECRET_KEY or "").strip()
+    is_cron_ok = bool(cron_header and expected_cron and secrets.compare_digest(cron_header, expected_cron))
+
+    if not is_cron_ok:
+        user = get_current_user_from_request(request)
+        if not user or user.get("role") not in ["admin", "curator"]:
+            raise HTTPException(status_code=403, detail="Forbidden: Admin session or valid X-Cron-Secret required.")
+
+    now = datetime.now(timezone.utc)
+    conn = get_db()
+    sent_list = []
+    skipped_list = []
+
+    try:
+        _ensure_trial_reminder_table(conn)
+        rows = conn.execute("""
+            SELECT s.user_id, u.email, u.full_name, s.next_billing_date
+            FROM user_subscriptions s
+            JOIN users u ON s.user_id = u.id
+            WHERE s.tier IN ('trial_member', 'trial')
+              AND s.status = 'active'
+              AND s.next_billing_date IS NOT NULL
+              AND LOWER(u.role) NOT IN ('admin', 'curator');
+        """).fetchall()
+
+        already_sent = {
+            (r[0], r[1])
+            for r in conn.execute("SELECT user_id, reminder_type FROM trial_reminder_logs;").fetchall()
+        }
+
+        for uid, email, full_name, exp_raw in rows:
+            if not email or not exp_raw:
+                continue
+            if isinstance(exp_raw, str):
+                try:
+                    exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+            else:
+                exp_dt = exp_raw
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+
+            hours_left = (exp_dt - now).total_seconds() / 3600.0
+            reminder_type = None
+            days_left = 0
+
+            # Day 5 window: between 0 and 60 hours (~2.5 days) before expiry
+            if 0 < hours_left <= 60:
+                reminder_type = "day5_expiring_soon"
+                days_left = max(1, int(round(hours_left / 24.0)))
+            # Day 7 expiry window: expired within the last 7 days
+            elif -168 <= hours_left <= 0:
+                reminder_type = "day7_expired"
+                days_left = 0
+            else:
+                continue
+
+            if (uid, reminder_type) in already_sent:
+                skipped_list.append({"email": email, "type": reminder_type, "reason": "already_sent"})
+                continue
+
+            if dry_run:
+                sent_list.append({"email": email, "type": reminder_type, "days_left": days_left, "dry_run": True})
+                continue
+
+            if email_enabled():
+                ok = send_trial_reminder(email, full_name or email.split("@")[0], days_left)
+                if ok:
+                    conn.execute(
+                        "INSERT INTO trial_reminder_logs (user_id, reminder_type) VALUES (?, ?);",
+                        (uid, reminder_type),
+                    )
+                    sent_list.append({"email": email, "type": reminder_type, "days_left": days_left})
+                else:
+                    skipped_list.append({"email": email, "type": reminder_type, "reason": "smtp_failed"})
+            else:
+                skipped_list.append({"email": email, "type": reminder_type, "reason": "smtp_disabled"})
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "status": "success",
+        "dry_run": dry_run,
+        "sent_count": len(sent_list),
+        "sent": sent_list,
+        "skipped_count": len(skipped_list),
     }
 
 @app.post("/api/auth/demo-login")
@@ -1041,7 +1189,7 @@ def api_auth_demo_login(payload: DemoAuthPayload):
     has_sub = is_admin or is_curator or check_active_subscription(user.get("id", ""))
     user["has_active_sub"] = has_sub
     user["subscription_tier"] = "admin" if is_admin else ("curator" if is_curator else ("trial_member" if has_sub else "free"))
-    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if is_curator else ("Scholar Pro (30-Day Free Trial)" if has_sub else "Visiting Scholar (Free)"))
+    user["tier_name"] = "Super Administrator" if is_admin else ("Admin Curator" if is_curator else ("Scholar Pro (7-Day Free Trial)" if has_sub else "Visiting Scholar (Free)"))
     response = JSONResponse({
         "status": "success",
         "user": user,
@@ -1135,33 +1283,36 @@ class PaymentVerifyRequest(BaseModel):
     razorpay_order_id: str
     razorpay_signature: str
     tier: Optional[str] = "scholar"
+    billing_cycle: Optional[str] = "monthly"
 
 class CreateOrderPayload(BaseModel):
     tier: str = "scholar"
+    billing_cycle: str = "monthly"
 
-def _resolve_paid_tier(tier: Optional[str]):
-    """Maps a requested tier label to (tier_key, price_config_key, default_price_inr).
-
-    The internal Scholar identifier remains `scholar_pro` for compatibility with
-    existing rows and `check_active_subscription`.
-    """
+def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "monthly"):
+    """Maps a requested tier + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
     t = (tier or "scholar").strip().lower()
+    cycle = "annual" if (billing_cycle or "").strip().lower() in ("annual", "yearly", "year") else "monthly"
+    days = 365 if cycle == "annual" else 30
     if t == "student":
-        return "student", "student_monthly_inr", 350.0
-    return "scholar_pro", "scholar_monthly_inr", 750.0
+        if cycle == "annual":
+            return "student", "student_annual_inr", 1499.0, "annual", days
+        return "student", "student_monthly_inr", 149.0, "monthly", days
+    if cycle == "annual":
+        return "scholar_pro", "scholar_annual_inr", 3999.0, "annual", days
+    return "scholar_pro", "scholar_monthly_inr", 399.0, "monthly", days
 
 @app.post("/api/payment/create-order")
 def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = Body(default=None)):
-    """Creates a Razorpay order for a Student (requires approval) or Scholar upgrade.
-
-    Price is read from param_config (`student_monthly_inr` / `scholar_monthly_inr`).
-    Student orders are rejected unless the applicant's ID proof is already approved.
-    """
+    """Creates a Razorpay order for a Student (requires approval) or Scholar upgrade (monthly or annual)."""
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized. Please sign in to upgrade.")
 
-    tier_key, price_key, default_price = _resolve_paid_tier(payload.tier if payload else "scholar")
+    tier_key, price_key, default_price, cycle, _ = _resolve_paid_tier(
+        payload.tier if payload else "scholar",
+        payload.billing_cycle if payload else "monthly",
+    )
 
     conn = get_db()
     try:
@@ -1186,7 +1337,7 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
     finally:
         conn.close()
 
-    order = create_subscription_order(amount_inr, user["sub"], tier=tier_key)
+    order = create_subscription_order(amount_inr, user["sub"], tier=f"{tier_key}_{cycle}")
     if "error" in order:
         raise HTTPException(status_code=500, detail=order["error"])
 
@@ -1197,27 +1348,31 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
         "currency": order.get("currency"),
         "key_id": RAZORPAY_KEY_ID,
         "tier": tier_key,
+        "billing_cycle": cycle,
         "amount_inr": amount_inr
     }
 
 @app.post("/api/payment/verify")
 def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
-    """Verifies payment and activates the purchased tier (Student ₹350 / Scholar ₹750)."""
+    """Verifies payment and activates the purchased tier (Student or Scholar, monthly or annual)."""
+    from datetime import datetime, timedelta, timezone
+
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized")
-        
+
     is_valid = verify_payment_signature(
         payload.razorpay_payment_id,
         payload.razorpay_order_id,
         payload.razorpay_signature
     )
-    
+
     if not is_valid:
         raise HTTPException(status_code=400, detail="Invalid payment signature")
-        
+
     user_id = user["sub"]
-    tier_key, price_key, default_price = _resolve_paid_tier(payload.tier)
+    tier_key, price_key, default_price, cycle, duration_days = _resolve_paid_tier(payload.tier, payload.billing_cycle)
+    next_billing_dt = datetime.now(timezone.utc) + timedelta(days=duration_days)
 
     # Update Subscription in Database
     conn = get_db()
@@ -1234,27 +1389,30 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
             conn.execute("""
                 UPDATE user_subscriptions 
                 SET tier = ?, status = 'active', payment_method = 'razorpay', 
-                    verification_status = 'approved', billing_cycle = 'monthly',
+                    verification_status = 'approved', billing_cycle = ?,
                     last_payment_date = CURRENT_TIMESTAMP, 
-                    next_billing_date = CURRENT_TIMESTAMP + INTERVAL 30 DAY,
+                    next_billing_date = ?,
                     amount_inr = ?
                 WHERE user_id = ?
-            """, (tier_key, amount_inr, user_id))
+            """, (tier_key, cycle, next_billing_dt, amount_inr, user_id))
         else:
             conn.execute("""
                 INSERT INTO user_subscriptions 
                 (id, user_id, tier, status, billing_cycle, amount_inr, payment_method, verification_status, last_payment_date, next_billing_date) 
-                VALUES (?, ?, ?, 'active', 'monthly', ?, 'razorpay', 'approved', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL 30 DAY)
-            """, (sub_id, user_id, tier_key, amount_inr))
+                VALUES (?, ?, ?, 'active', ?, ?, 'razorpay', 'approved', CURRENT_TIMESTAMP, ?)
+            """, (sub_id, user_id, tier_key, cycle, amount_inr, next_billing_dt))
+        conn.commit()
 
-        tier_label = "Student" if tier_key == "student" else "Scholar"
+        tier_label = "Student Scholar" if tier_key == "student" else "Scholar Pro"
+        unit = "yr" if cycle == "annual" else "mo"
         if user.get("email"):
-            send_payment_receipt(user["email"], user.get("name") or "Scholar", tier_label, amount_inr)
+            send_payment_receipt(user["email"], user.get("name") or "Scholar", f"{tier_label} ({cycle.title()})", amount_inr)
         return {
             "status": "success",
             "tier": tier_key,
+            "billing_cycle": cycle,
             "amount_inr": amount_inr,
-            "message": f"Upgraded to {tier_label} (\u20b9{int(amount_inr)}/mo) successfully! All premium iconographs and unlimited PDF downloads are now active."
+            "message": f"Upgraded to {tier_label} (\u20b9{int(amount_inr)}/{unit}) successfully! All premium iconographs and unlimited PDF downloads are now active."
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -1342,27 +1500,27 @@ def api_get_collections(request: Request):
     series_list = []
     for row in series_rows:
         s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover = row
-        theme_tag = "Foundations"
+        theme_tag = "Foundational Studies"
         if s_id == 1 or s_slug == "panchaloha-primer":
-            theme_tag = "Foundational Canons"
+            theme_tag = "Foundational Studies"
             s_name = "Panchaloha Primer"
-            s_scope = "Comprehensive foundational guide to Panchaloha sacred bronze casting, iconometry, iconography, and metallurgy."
+            s_scope = "An introduction to Panchaloha, traditional lost-wax casting, iconography, iconometry and the fundamentals of Indian bronze sculpture."
         elif s_id == 2 or s_slug == "dictionary-of-iconography":
-            theme_tag = "Visual Lexicon & Index"
+            theme_tag = "Iconographic Terminology"
             s_name = "Dictionary of Iconography"
-            s_scope = "Complete archival visual lexicon and index of iconographical terms, mudras, weapons, and Agamic terminology."
+            s_scope = "An illustrated reference to traditional iconographic terminology, covering postures, hand gestures, attributes, ornaments, attire and sculptural elements."
         elif s_id == 3 or s_slug == "tala":
-            theme_tag = "Iconometry & Tala"
-            s_name = "Tala - System of Iconometry"
-            s_scope = "Canons of proportions, measurements, angula systems, and rhythmic geometry according to Kashyapa Shilpa Shastra & Mayamata."
+            theme_tag = "Iconometry & Proportions"
+            s_name = "Tala \u2014 System of Iconometry"
+            s_scope = "A study of traditional iconometric principles, systems of measurement and prescribed sculptural proportions as documented in \u015bilpa-\u015b\u0101stra texts."
         elif s_id == 5 or s_slug == "mythics":
-            theme_tag = "Sacred Narratives"
-            s_name = "Mythics - Sacred Narratives & Forms"
-            s_scope = "Sacred mythological narratives, divine manifestations, avatars, and symbolic iconography across classical traditions."
+            theme_tag = "Mythology & Iconography"
+            s_name = "Mythics"
+            s_scope = "An exploration of mythological characters, divine forms and narratives through their iconographic representations in Indian sculptural traditions."
         elif s_id == 9 or s_slug == "god-is-in-the-details":
-            theme_tag = "Masterwork Details"
+            theme_tag = "Sculptural Details"
             s_name = "God is in the Details"
-            s_scope = "Detailed curatorial macro-photographic study of museum and temple sacred bronzes."
+            s_scope = "Detailed photographic documentation of sculptural elements, mudr\u0101s, ornaments and iconographic craft details in Indian bronzes."
 
         series_list.append({
             "id": s_id,
@@ -1464,7 +1622,8 @@ def api_get_series_plates(series_id: str, request: Request):
         raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
 
     s_id, s_name, s_slug, s_scope = ser
-    can_access_volume = can_access_all or (is_trial_sub and int(s_id) in (1, 2, 5))
+    # Active 7-Day Free Trial grants full viewing access across all series (PDF downloads remain limited to 1)
+    can_access_volume = can_access_all or is_trial_sub
 
     plates_raw = conn.execute("""
         SELECT 
@@ -1595,37 +1754,18 @@ def api_get_study(study_id: str, request: Request):
         if has_paid:
             has_premium_access = True
         elif sub_tier in ("trial_member", "trial"):
-            study_series_id = study[10] # ser.id AS series_id
-            # 30-Day Free Trial gives 100% full access to Panchaloha Primer (1), Dictionary (2), and Mythics (5)
-            if study_series_id in (1, 2, 5):
-                has_premium_access = True
-            else:
-                try:
-                    study_limit = int(float(get_param(conn, "trial_study_limit", "3") or 3))
-                except Exception:
-                    study_limit = 3
-                distinct_premium = conn.execute("""
-                    SELECT COUNT(DISTINCT st.id)
-                    FROM user_behavior_logs bl
-                    JOIN studies st ON (bl.resource_id = st.id OR bl.resource_id = st.slug)
-                    WHERE bl.user_id = ?
-                      AND bl.event_type = 'study_view'
-                      AND st.access_level != 'public'
-                      AND st.series_id NOT IN (1, 2, 5);
-                """, (user.get("sub", ""),)).fetchone()
-                viewed = distinct_premium[0] if distinct_premium else 0
-                if study_limit <= 0 or viewed <= study_limit:
-                    has_premium_access = True
-                else:
-                    trial_limit_reached = True
+            # Active 7-Day Free Trial grants full viewing access across the entire archive
+            # (PDF downloads are strictly limited to 1 across the trial period).
+            has_premium_access = True
         elif sub_tier:
             # Paid Student / Scholar tiers: full access
             has_premium_access = True
 
     if not has_premium_access:
-        # Explicit per-plate public picks WIN: if the study has any is_public plates,
-        # expose exactly those and ignore the global preview count. Otherwise fall back
-        # to the admin-configurable global preview (count + first/latest).
+        # Free Explorer gating:
+        # 1. If the study's series already has explicit public front-matter plates (e.g. first 3 / up to ToC),
+        #    only plates marked is_public=true are unblurred; all others are returned locked/blurred.
+        # 2. Otherwise (standalone multi-slide study), expose the first 3 slides and blur the rest.
         all_slides = conn.execute("""
             SELECT id, slide_number, slide_title, image_url, thumbnail_url,
                    caption, extracted_ocr_text, cleaned_text, visual_elements_summary, is_public
@@ -1634,53 +1774,51 @@ def api_get_study(study_id: str, request: Request):
             ORDER BY slide_number ASC
         """, (sid,)).fetchall()
 
-        explicit = [sl for sl in all_slides if sl[9]]
-        if explicit:
-            subset = explicit
-            preview_basis = "explicit"
-        else:
-            try:
-                prev_count = int(float(get_param(conn, "guest_slide_preview_count", "2") or 2))
-            except Exception:
-                prev_count = 2
-            prev_mode = (get_param(conn, "guest_slide_preview_mode", "latest") or "latest").strip().lower()
-            if prev_count > 0:
-                subset = all_slides[-prev_count:] if prev_mode == "latest" else all_slides[:prev_count]
-            else:
-                subset = []
-            preview_basis = "global"
+        series_has_public = False
+        if study[10] is not None:
+            sc = conn.execute("""
+                SELECT COUNT(*) FROM study_slides sl
+                JOIN studies st ON sl.study_id = st.id
+                WHERE st.series_id = ? AND sl.is_public = true;
+            """, (study[10],)).fetchone()
+            series_has_public = bool(sc and sc[0] > 0)
 
-        preview_slides = [
-            {
+        try:
+            prev_count = int(float(get_param(conn, "guest_slide_preview_count", "3") or 3))
+        except Exception:
+            prev_count = 3
+
+        preview_slides = []
+        unlocked_count = 0
+        for idx, sl in enumerate(all_slides):
+            if series_has_public:
+                can_view = bool(sl[9])
+            else:
+                can_view = bool(sl[9]) or (idx < prev_count)
+            if can_view:
+                unlocked_count += 1
+            preview_slides.append({
                 "id": sl[0],
                 "slide_number": sl[1],
                 "slide_title": sl[2],
-                "image_url": sl[3],
-                "thumbnail_url": sl[4],
-                "caption": sl[5],
-                "raw_ocr": sl[6],
-                "cleaned_text": sl[7],
-                "summary": sl[8],
-                "is_public": bool(sl[9])
-            } for sl in subset
-        ]
+                "image_url": sl[3] if can_view else None,
+                "thumbnail_url": sl[4] or sl[3],
+                "caption": sl[5] if can_view else ((sl[5][:120] + "...") if sl[5] else ""),
+                "raw_ocr": sl[6] if can_view else "",
+                "cleaned_text": sl[7] if can_view else "",
+                "summary": sl[8] if can_view else "",
+                "is_public": bool(sl[9]),
+                "is_locked": not can_view,
+            })
+        preview_basis = "explicit" if series_has_public else "first_3"
         conn.close()
 
-        if trial_limit_reached:
-            lock_title = "Free Trial Study Limit Reached"
-            lock_message = (
-                f"Your free trial includes full access to {study_limit} premium studies "
-                "(plus all public studies, the Dictionary, and Search). Upgrade to "
-                "Student (\u20b9350/mo) or Scholar (\u20b9750/mo) to unlock the complete archive."
-            )
-        else:
-            lock_title = "Scholar Iconograph Access"
-            lock_message = (
-                "The free scholar access includes full study plates and OCR for Study 001 "
-                "(Ganesa Variations in Iconography) along with Dictionary and Search. To unlock "
-                "full multi-slide plates, high-res details, and OCR taxonomy for this iconograph, "
-                "upgrade to Student (\u20b9350/mo) or Scholar (\u20b9750/mo)."
-            )
+        lock_title = "Free Explorer Preview"
+        lock_message = (
+            "Free Explorer shows the introductory plates (up to Table of Contents / first 3 slides). "
+            "Register for a complimentary 7-day free trial (full viewing access + 1 PDF download), or "
+            "subscribe to Student Scholar (\u20b9149/mo) or Scholar Pro (\u20b9399/mo)."
+        )
         return {
             "id": study[0],
             "slug": study[1],
@@ -1697,8 +1835,8 @@ def api_get_study(study_id: str, request: Request):
             "trial_limit_reached": trial_limit_reached,
             "lock_title": lock_title,
             "lock_message": lock_message,
-            "is_preview": len(preview_slides) > 0,
-            "preview_count": len(preview_slides),
+            "is_preview": unlocked_count > 0,
+            "preview_count": unlocked_count,
             "preview_basis": preview_basis,
             "slides": preview_slides,
             "taxonomy": []
@@ -1799,7 +1937,7 @@ def api_download_study_pdf(study_id: str, request: Request):
             conn.close()
             raise HTTPException(
                 status_code=401,
-                detail="Authentication required. Please sign in or activate your 15-day Free Trial to download research iconograph PDFs."
+                detail="Authentication required. Please sign in or activate your 7-day Free Trial to download research iconograph PDFs."
             )
 
         user_role = user.get("role", "scholar")
@@ -1819,14 +1957,14 @@ def api_download_study_pdf(study_id: str, request: Request):
                 except Exception:
                     dl_limit = 1
                 dl_count = conn.execute("""
-                    SELECT COUNT(DISTINCT study_id) FROM user_downloads WHERE user_id = ?;
+                    SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;
                 """, (user_id,)).fetchone()[0]
 
                 if dl_count >= dl_limit:
                     conn.close()
                     raise HTTPException(
                         status_code=403,
-                        detail=f"Free Trial download quota reached ({dl_limit} download limit). Upgrade to Student (\u20b9350/month) or Scholar (\u20b9750/month) for unlimited 300 DPI PDF downloads."
+                        detail=f"7-Day Free Trial PDF download limit reached ({dl_limit} PDF allowed during free trial). Upgrade to Student (\u20b9350/month) or Scholar (\u20b9750/month) for unlimited 300 DPI PDF downloads."
                     )
 
     # Fetch all slides
@@ -1850,13 +1988,15 @@ def api_download_study_pdf(study_id: str, request: Request):
 
     # Record download log
     dl_id = f"dl_{uuid.uuid4().hex[:10]}"
-    try:
-        conn.execute("""
-            INSERT INTO user_downloads (id, user_id, study_id, license_ref, resolution, downloaded_at)
-            VALUES (?, ?, ?, 'pdf_export', '300dpi_master', CURRENT_TIMESTAMP);
-        """, (dl_id, user_id, sid))
-    except Exception:
-        pass
+    if user_id:
+        try:
+            conn.execute("""
+                INSERT INTO user_downloads (id, user_id, study_id, license_ref, resolution, downloaded_at)
+                VALUES (?, ?, ?, 'pdf_export', '300dpi_master', CURRENT_TIMESTAMP);
+            """, (dl_id, user_id, sid))
+            conn.commit()
+        except Exception:
+            pass
     conn.close()
 
     study_dict = {
@@ -1906,10 +2046,42 @@ def api_download_series_pdf(series_id: str, request: Request):
     Download an entire curatorial series as a single images-only PDF:
     every plate image from every study in the series, one image per page,
     ordered by study number then slide number.
-    Uses persistent disk cache so repeated requests stream immediately.
-    Named simply by series.pdf (e.g. panchaloha_primer.pdf, tala.pdf, mythics.pdf).
+    Enforces the 1-PDF Free Trial limit (Admins, Curators, and paid Student/Scholar tiers get unlimited downloads).
     """
+    user = get_current_user_from_request(request)
+    user_role = user.get("role") if user else "guest"
+    is_staff = user_role in ["admin", "curator"]
+    user_id = user.get("sub") if user else None
+
+    if not is_staff and (not user or not user_id):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in or start your 7-Day Free Trial to download archival series PDFs."
+        )
+
     conn = get_db()
+    if not is_staff:
+        sub_row = conn.execute(
+            "SELECT tier, status FROM user_subscriptions WHERE user_id = ? AND status = 'active'",
+            (user_id,),
+        ).fetchone()
+        sub_tier = sub_row[0] if sub_row else "free"
+        if sub_tier in ["trial_member", "trial", "free"]:
+            try:
+                dl_limit = int(float(get_param(conn, "trial_download_limit", "1") or 1))
+            except Exception:
+                dl_limit = 1
+            dl_count = conn.execute(
+                "SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;",
+                (user_id,),
+            ).fetchone()[0]
+            if dl_count >= dl_limit:
+                conn.close()
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"7-Day Free Trial PDF download limit reached ({dl_limit} PDF allowed during free trial). Upgrade to Student (\u20b9350/month) or Scholar (\u20b9750/month) for unlimited 300 DPI PDF downloads."
+                )
+
     series = None
     try:
         ser_int = int(series_id)
@@ -1931,6 +2103,16 @@ def api_download_series_pdf(series_id: str, request: Request):
         WHERE s.series_id = ?
         ORDER BY s.study_number ASC, s.id ASC, ss.slide_number ASC
     """, (ser_id,)).fetchall()
+
+    if user_id and not is_staff:
+        try:
+            conn.execute("""
+                INSERT INTO user_downloads (id, user_id, study_id, license_ref, resolution, downloaded_at)
+                VALUES (?, ?, ?, 'series_pdf', '300dpi_master', CURRENT_TIMESTAMP);
+            """, (f"dl_{uuid.uuid4().hex[:10]}", user_id, f"series_{ser_id}"))
+            conn.commit()
+        except Exception:
+            pass
     conn.close()
 
     image_urls = [r[0] for r in rows if r[0]]
@@ -1962,7 +2144,7 @@ def api_download_plate(plate_id: str, request: Request, format: str = "pdf"):
     DOWNLOAD QUOTA ENFORCEMENT:
     - Free Trial members: Exactly 1 single-plate PDF download allowed across the trial period.
     - Paid Student / Scholar Pro / Admin: Unlimited downloads.
-    - Guest users (not signed in): Prompt to sign in / activate 30-Day Free Trial.
+    - Guest users (not signed in): Prompt to sign in / activate 7-Day Free Trial.
     """
     user = get_current_user_from_request(request)
     user_role = user.get("role") if user else "guest"
@@ -1990,7 +2172,7 @@ def api_download_plate(plate_id: str, request: Request, format: str = "pdf"):
             conn.close()
             raise HTTPException(
                 status_code=401,
-                detail="Please sign in or start your 30-Day Free Trial to download your archival plate PDF."
+                detail="Please sign in or start your 7-Day Free Trial to download your archival plate PDF."
             )
 
         sub_row = conn.execute("""
@@ -3075,11 +3257,12 @@ def format_media_url(url: Optional[str]) -> Optional[str]:
     return f"/{u}"
 
 @app.get("/api/hero-slides")
-def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
+def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
     """
-    Returns the most recently uploaded slide plates for the landing-page hero
-    carousel. Ordered by insertion order (DuckDB rowid DESC) so the newest
-    curated uploads always surface first.
+    Returns featured open-access archival plates for the landing-page carousel
+    and 'Recently Added to the Archives' section, prioritizing actual content
+    plates (iconometric drawings, temple/sculptural photography, illustrations)
+    over study covers.
     """
     conn = get_db()
     rows = conn.execute("""
@@ -3092,28 +3275,58 @@ def api_hero_slides(limit: int = Query(4, ge=1, le=12)):
             st.title AS study_title,
             st.subtitle AS study_subtitle,
             st.access_level,
-            st.total_slides
+            st.total_slides,
+            st.series_id,
+            s.is_public
         FROM study_slides s
         JOIN studies st ON s.study_id = st.id
-        ORDER BY s.created_at DESC, s.slide_number ASC
+        WHERE s.image_url IS NOT NULL AND s.image_url != ''
+        ORDER BY
+            CASE WHEN s.is_public = TRUE AND s.slide_number > 1 THEN 0
+                 WHEN s.is_public = TRUE THEN 1
+                 ELSE 2 END ASC,
+            s.created_at DESC,
+            s.slide_number ASC
         LIMIT ?
-    """, (limit,)).fetchall()
+    """, (limit * 4,)).fetchall()
     conn.close()
 
-    slides = []
+    # Diversify across studies first so the carousel shows a balanced mix
+    selected = []
+    seen_series = set()
+    leftovers = []
     for r in rows:
+        ser_key = r[9] if r[9] is not None else r[4]
+        if ser_key not in seen_series:
+            seen_series.add(ser_key)
+            selected.append(r)
+        else:
+            leftovers.append(r)
+        if len(selected) >= limit:
+            break
+    for r in leftovers:
+        if len(selected) >= limit:
+            break
+        selected.append(r)
+
+    slides = []
+    for r in selected:
         slide_number, slide_title, image_url = r[1], r[2], r[3]
         study_title, study_subtitle, access_level, total_slides = r[5], r[6], r[7], r[8]
+        series_id, is_public = r[9], bool(r[10])
         if total_slides:
-            badge = f"Curatorial Accession \u00b7 Plate {slide_number} of {total_slides}"
+            badge = f"Featured Study \u00b7 Plate {slide_number} of {total_slides}"
         else:
-            badge = "Curatorial Accession \u00b7 Featured Plate"
+            badge = "Featured Study \u00b7 Featured Plate"
         slides.append({
             "badge": badge,
             "title": slide_title or study_title or f"Plate {slide_number}",
-            "sub": study_subtitle or "Sacred Panchaloha Bronze Iconography",
+            "sub": study_subtitle or "Traditional Indian Iconography & Shilpa Shastra",
             "img": format_media_url(image_url),
-            "study_id": r[4]
+            "study_id": r[4],
+            "study_title": study_title or "",
+            "series_id": series_id,
+            "is_public": is_public
         })
 
     return {"status": "success", "count": len(slides), "slides": slides}

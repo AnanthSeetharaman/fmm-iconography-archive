@@ -24,6 +24,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 from html import escape
+from typing import Optional
 
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
@@ -95,12 +96,91 @@ def send_magic_link(to_email: str, name: str, token: str, minutes: int = 15) -> 
                       f"Sign in to the Archives: {url}\nValid for {minutes} minutes.")
 
 
-def send_welcome(to_email: str, name: str, trial_days: int = 30) -> None:
+def send_welcome(to_email: str, name: str, trial_days: int = 7) -> None:
     body = (f"<p>Dear {escape(name)},</p><p>Welcome to the Five Metal Masonry Sacred Iconography Archive. "
-            f"Your account is ready and your {trial_days}-day trial membership is active.</p>"
+            f"Your account is ready and your {trial_days}-day trial membership (including 1 archival PDF download) is active.</p>"
             f"{_button(APP_BASE_URL, 'Enter the Archives')}")
     send_async(to_email, "Welcome to the Archives", _layout("Welcome to the Archives", body),
                f"Welcome to the Archives. Your {trial_days}-day trial is active: {APP_BASE_URL}")
+
+
+def send_admin_registration_alert(
+    admin_email: str,
+    access_type: str,
+    full_name: str,
+    applicant_email: str,
+    contact_number: str,
+    whatsapp_opt_in: bool,
+    email_updates_opt_in: bool,
+    institution_name: Optional[str] = None,
+    id_valid_until: Optional[str] = None,
+) -> None:
+    if not admin_email:
+        return
+    is_student = access_type == "student"
+    kind = "Student" if is_student else "Scholar"
+    subject = f"[New {kind} Registration] {full_name}" + (f" — {institution_name}" if is_student and institution_name else "")
+    rows = [
+        ("Access Type", f"{kind} Access"),
+        ("Full Name", full_name),
+        ("Email ID", applicant_email),
+        ("Contact Number", contact_number),
+        ("WhatsApp Communications", "Yes" if whatsapp_opt_in else "No"),
+        ("Email Updates / Newsletters", "Yes" if email_updates_opt_in else "No"),
+    ]
+    if is_student:
+        rows.append(("Institution", institution_name or "—"))
+        rows.append(("College ID Valid Until", id_valid_until or "—"))
+    table_rows = "".join(
+        f"<tr><td style='padding:6px 10px;border-bottom:1px solid #ece3d2;color:#6b6254;font-weight:bold'>{escape(k)}</td>"
+        f"<td style='padding:6px 10px;border-bottom:1px solid #ece3d2;color:#1f1c18'>{escape(str(v))}</td></tr>"
+        for k, v in rows
+    )
+    body = (
+        f"<p>A new <strong>{kind}</strong> registration has been submitted on the Archives website:</p>"
+        f"<table style='width:100%;border-collapse:collapse;margin:14px 0;font-size:14px'>{table_rows}</table>"
+        + ("<p>Their College ID proof is ready for review in the Admin tab.</p>" if is_student else "")
+        + _button(f"{APP_BASE_URL}/#admin_studio", "Open Admin Registrations")
+    )
+    plain = "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\nAdmin panel: {APP_BASE_URL}/#admin_studio"
+    send_async(admin_email, subject, _layout(f"New {kind} Registration", body), plain)
+
+
+def send_trial_reminder(to_email: str, name: str, days_left: int) -> bool:
+    """Sends a Day 5 expiring-soon reminder (days_left > 0) or Day 7 trial-ended notice (days_left <= 0)."""
+    plans_url = f"{APP_BASE_URL}/#member"
+    if days_left > 0:
+        day_word = "day" if days_left == 1 else "days"
+        subject = f"{days_left} {day_word} left in your Archives free trial"
+        title = f"{days_left} {day_word} left in your free trial"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>You have <strong>{days_left} {day_word} remaining</strong> in your 7-day complimentary trial "
+            f"of the Five Metal Masonry Sacred Iconography Archive.</p>"
+            f"<p>To keep uninterrupted full access to all 160+ iconographic studies, Sanskrit canons, and unlimited "
+            f"300 DPI archival PDF downloads, please select a <strong>Student Scholar (&#8377;149/month or &#8377;1,499/year)</strong> or "
+            f"<strong>Scholar Pro (&#8377;399/month or &#8377;3,999/year)</strong> plan before your trial concludes.</p>"
+            f"{_button(plans_url, 'Choose a Subscription Plan')}"
+        )
+        plain = (
+            f"Dear {name},\n\nYou have {days_left} {day_word} remaining in your 7-day free trial of the "
+            f"Archives at Five Metal Masonry.\n\nChoose a plan to continue: {plans_url}"
+        )
+    else:
+        subject = "Your 7-day Archives free trial has ended"
+        title = "Your 7-day free trial has ended"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your 7-day complimentary trial of the Five Metal Masonry Sacred Iconography Archive has ended.</p>"
+            f"<p>Select a <strong>Student Scholar (&#8377;149/month or &#8377;1,499/year)</strong> or <strong>Scholar Pro (&#8377;399/month or &#8377;3,999/year)</strong> "
+            f"subscription plan to restore full viewing access and unlimited 300 DPI archival PDF downloads.</p>"
+            f"{_button(plans_url, 'Select a Subscription Plan')}"
+        )
+        plain = (
+            f"Dear {name},\n\nYour 7-day free trial of the Archives at Five Metal Masonry has ended.\n\n"
+            f"Select a plan to continue: {plans_url}"
+        )
+    return send_email(to_email, subject, _layout(title, body), plain)
 
 
 def send_student_application_received(to_email: str, name: str, institution: str) -> None:
