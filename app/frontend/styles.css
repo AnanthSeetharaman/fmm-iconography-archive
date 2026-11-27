@@ -2324,37 +2324,31 @@ select,
     text-overflow: ellipsis;
   }
 
-  /* Keep Top Text-Only Menu Visible on Mobile (Consistent with Desktop) */
+  /* Keep Top Text-Only Menu Fixed & Wrapped on Mobile (No Sideways Sliding) */
   .nav-tabs#desktopNavTabs {
     display: flex !important;
     order: 3;
     width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    justify-content: flex-start;
-    padding: 4px;
-    gap: 4px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    justify-content: center;
+    padding: 6px;
+    gap: 5px 6px;
     border-radius: 12px;
-  }
-
-  .nav-tabs#desktopNavTabs::-webkit-scrollbar {
-    display: none;
   }
 
   .nav-tabs#desktopNavTabs .nav-tab-btn,
   .nav-tabs#desktopNavTabs .nav-explore-bronzes-btn {
-    padding: 7px 11px;
-    font-size: 12px;
+    padding: 6px 10px;
+    font-size: 11.5px;
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .mobile-studies-sheet {
-    top: calc(114px + env(safe-area-inset-top));
+    top: calc(144px + env(safe-area-inset-top));
     bottom: auto;
-    max-height: calc(100vh - 140px);
+    max-height: calc(100vh - 170px);
     overflow-y: auto;
   }
 
@@ -10746,7 +10740,22 @@ body[data-theme="dark"],
 }
 
 @media (max-width: 640px) {
-  .home-stats-grid,
+  .home-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home-stat-card {
+    padding: 14px 6px;
+    gap: 4px;
+  }
+  .home-stat-num {
+    font-size: 22px;
+  }
+  .home-stat-label {
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+  }
   .home-studies-grid,
   .home-recent-grid {
     grid-template-columns: 1fr;
