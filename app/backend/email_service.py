@@ -96,6 +96,38 @@ def send_magic_link(to_email: str, name: str, token: str, minutes: int = 15) -> 
                       f"Sign in to the Archives: {url}\nValid for {minutes} minutes.")
 
 
+def send_otp_code(to_email: str, code: str, minutes: int = 10) -> bool:
+    """Sends a 6-digit one-time verification code using the exact approved specification template."""
+    safe_code = escape(str(code).strip())
+    body = (
+        "<div style='font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#8c6a2f;font-weight:700;'>"
+        "INDIAN ICONOGRAPHY ARCHIVES</div>"
+        "<div style='font-size:12px;color:#6b645c;margin:2px 0 18px 0;'>An initiative by Five Metal Masonry</div>"
+        "<p style='margin:0 0 12px 0;font-size:14px;'>Your one-time verification code is:</p>"
+        f"<div style='font-family:monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;"
+        f"padding:14px 18px;margin:0 0 18px 0;background:#faf7f1;border:1px solid #d9cbb0;border-radius:8px;"
+        f"text-align:center;color:#141210;'>{safe_code}</div>"
+        f"<p style='font-size:13px;line-height:1.55;color:#3d3832;'>This code is valid for {minutes} minutes and can be used only once. "
+        "Do not share it with anyone. If you did not request this code, you may disregard this email.</p>"
+        "<p style='font-size:12.5px;color:#6b645c;margin-top:16px;'>Need assistance? "
+        "<a href='mailto:archives@fivemetalmasonry.com' style='color:#8c6a2f;'>archives@fivemetalmasonry.com</a></p>"
+    )
+    plain = (
+        "INDIAN ICONOGRAPHY ARCHIVES\n"
+        "An initiative by Five Metal Masonry\n\n"
+        f"Your one-time verification code is: {code}\n\n"
+        f"This code is valid for {minutes} minutes and can be used only once. "
+        "Do not share it with anyone. If you did not request this code, you may disregard this email.\n\n"
+        "Need assistance? archives@fivemetalmasonry.com"
+    )
+    return send_email(
+        to_email,
+        "Indian Iconography Archives | Your Access Code",
+        _layout("Your verification code", body),
+        plain,
+    )
+
+
 def send_welcome(to_email: str, name: str, trial_days: int = 7) -> None:
     body = (f"<p>Dear {escape(name)},</p><p>Welcome to the Five Metal Masonry Sacred Iconography Archive. "
             f"Your account is ready and your {trial_days}-day trial membership (including 1 archival PDF download) is active.</p>"

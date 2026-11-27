@@ -12203,9 +12203,36 @@ h1, h2, h3, h4, p, li, span, a, button {
     display: none !important;
   }
 
-  .auth-guest-view,
-  .auth-user-view {
+  .auth-guest-view {
     display: none !important;
+  }
+
+  /* Keep logged-in user indicator visible as a compact top-right icon on mobile */
+  .auth-user-view {
+    position: relative;
+  }
+
+  .auth-user-view .user-pill {
+    padding: 3px !important;
+    min-height: 40px !important;
+    min-width: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    border-color: rgba(201, 166, 107, 0.5) !important;
+  }
+
+  .auth-user-view .user-info-text,
+  .auth-user-view .dropdown-caret {
+    display: none !important;
+  }
+
+  .auth-user-view .user-dropdown-menu {
+    right: 0 !important;
+    left: auto !important;
+    min-width: 240px !important;
+    max-width: calc(100vw - 24px) !important;
   }
 
   .auth-section {
@@ -13593,5 +13620,138 @@ textarea:focus-visible,
   .member-region-edit-btn {
     min-height: 44px;
     padding: 8px 16px;
+  }
+}
+
+/* Signed-In User Header Pill: Avatar Initials + Online Indicator */
+.user-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.user-avatar-initials {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c9a66b, #8d6b34);
+  color: #141210;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-online-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3fb96c;
+  border: 2px solid var(--paper-elevated, #181512);
+}
+
+.user-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ========================================================================== */
+/* PASSWORDLESS 6-DIGIT EMAIL VERIFICATION CODE (OTP) MODAL                   */
+/* ========================================================================== */
+.otp-verify-dialog {
+  max-width: 440px;
+  width: min(94vw, 440px);
+  padding: 26px 24px;
+}
+
+.otp-verify-subtitle {
+  margin: 0 0 18px 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.otp-verify-subtitle strong {
+  color: var(--ink);
+}
+
+.otp-code-input {
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-align: center;
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+
+.otp-verify-btn {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 16px;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.otp-info-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(76, 175, 114, 0.14);
+  border: 1px solid rgba(76, 175, 114, 0.4);
+  color: #86d4a2;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.otp-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.otp-text-link {
+  background: none;
+  border: none;
+  min-height: 44px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bronze, #c9a66b);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.otp-text-link:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+@media (max-width: 768px) {
+  .otp-verify-dialog {
+    width: calc(100vw - 32px);
+    max-width: calc(100vw - 32px);
+    padding: 20px 16px;
   }
 }

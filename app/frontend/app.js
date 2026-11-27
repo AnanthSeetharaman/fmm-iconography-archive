@@ -389,6 +389,7 @@ const state = {
 document.addEventListener("DOMContentLoaded", () => {
   initNavigation();
   if (typeof initCountrySelectors === "function") initCountrySelectors();
+  if (typeof checkAuthQueryParams === "function") checkAuthQueryParams();
   initDRMProtection();
   initAuth();
   applyRouteGuards();
@@ -1133,6 +1134,25 @@ function showToast(msg) {
 // AUTHENTICATION & GOOGLE OAUTH 2.0 CONTROLLER
 // ============================================================================
 
+async function checkSession() {
+  try {
+    const meRes = await fetch(`${API_BASE}/api/auth/me`, { credentials: "same-origin" });
+    const meData = await meRes.json();
+    if (meData.authenticated && meData.user) {
+      state.currentUser = meData.user;
+    } else {
+      state.currentUser = null;
+    }
+    updateAuthUI();
+    applyRouteGuards();
+    return state.currentUser;
+  } catch (err) {
+    console.warn("Session refresh note:", err);
+    return state.currentUser;
+  }
+}
+window.checkSession = checkSession;
+
 async function initAuth() {
   try {
     // 1. Check if user already has an active session
@@ -1284,19 +1304,51 @@ function updateAuthUI() {
     const nameEl = document.getElementById("userNameLabel");
     const roleEl = document.getElementById("userRoleBadge");
     const avatarEl = document.getElementById("userAvatarImg");
+    const initialsEl = document.getElementById("userAvatarInitials");
+    const pillBtn = document.getElementById("userPillBtn");
     const emailEl = document.getElementById("dropdownUserEmail");
     const dropRoleEl = document.getElementById("dropdownUserRole");
 
-    if (nameEl) nameEl.innerText = state.currentUser.full_name.split(" ")[0];
-    if (roleEl) roleEl.innerText = state.currentUser.role.toUpperCase();
-    if (avatarEl) {
-      avatarEl.src = state.currentUser.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80";
+    const fullName = (state.currentUser.full_name || state.currentUser.name || (state.currentUser.email || "Member").split("@")[0]).trim();
+    const firstName = fullName.split(/\s+/)[0] || fullName;
+    const initials = fullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("") || "U";
+
+    if (nameEl) {
+      nameEl.innerText = fullName;
+      nameEl.title = fullName;
     }
-    if (emailEl) emailEl.innerText = state.currentUser.email;
-    if (dropRoleEl) dropRoleEl.innerText = `Role: ${state.currentUser.role.toUpperCase()}`;
+    if (pillBtn) {
+      pillBtn.setAttribute("aria-label", `Signed in as ${fullName}. Open account menu`);
+      pillBtn.title = `Signed in as ${fullName}`;
+    }
+    if (roleEl) roleEl.innerText = (state.currentUser.role || "scholar").toUpperCase();
+
+    if (state.currentUser.avatar_url && avatarEl) {
+      avatarEl.src = state.currentUser.avatar_url;
+      avatarEl.style.display = "block";
+      if (initialsEl) initialsEl.style.display = "none";
+    } else {
+      if (avatarEl) avatarEl.style.display = "none";
+      if (initialsEl) {
+        initialsEl.textContent = initials;
+        initialsEl.style.display = "flex";
+      }
+    }
+    if (emailEl) emailEl.innerText = state.currentUser.email || "";
+    if (dropRoleEl) dropRoleEl.innerText = `${fullName} · ${(state.currentUser.role || "scholar").toUpperCase()}`;
+
+    // Sync pricing region with user's declared country of residence if set
+    if (state.currentUser.country_of_residence && typeof setMemberPricingCountry === "function") {
+      setMemberPricingCountry(state.currentUser.country_of_residence);
+    }
 
     // Update mobile tab bar
-    if (mobileAccountLabel) mobileAccountLabel.innerText = state.currentUser.full_name.split(" ")[0];
+    if (mobileAccountLabel) mobileAccountLabel.innerText = firstName;
     if (mobileAccountIcon) mobileAccountIcon.innerHTML = `<img src="assets/icons/rishi-user.svg" class="fmm-icon" alt="Profile" />`;
 
     // Auto pre-fill GPay modal email
@@ -4479,6 +4531,11 @@ function openGPayPaymentModal(study, slide) {
 
   modal.classList.add("active");
 }
+
+window.openModal = function (modalId) {
+  const m = document.getElementById(modalId);
+  if (m) m.classList.add("active");
+};
 
 window.closeModal = function (modalId) {
   const m = document.getElementById(modalId);
@@ -9126,7 +9183,7 @@ window.selectRegistrationAccessType = function (type) {
   if (expiryInput) expiryInput.required = isStudent;
   if (fileInput) fileInput.required = isStudent;
   if (submitBtn && !submitBtn.disabled) {
-    submitBtn.textContent = isStudent ? "Submit Student Registration" : "Complete Scholar Registration";
+    submitBtn.textContent = "Send Verification Code";
   }
 };
 
@@ -9247,7 +9304,7 @@ window.handleArchiveRegisterSubmit = async function (event) {
 
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.textContent = isStudent ? "Uploading ID & Submitting..." : "Registering...";
+    submitBtn.textContent = isStudent ? "Uploading ID & Sending Code..." : "Sending Verification Code...";
   }
 
   try {
@@ -9255,21 +9312,25 @@ window.handleArchiveRegisterSubmit = async function (event) {
       method: "POST",
       body: fd,
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "Registration failed. Please try again.");
 
-    if (form) form.style.display = "none";
-    if (successTitle) {
-      successTitle.textContent = isStudent ? "Student Registration Submitted" : "Scholar Registration Complete";
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Send Verification Code";
     }
-    if (successMsg) successMsg.textContent = data.message || "Registration successful!";
-    if (successSec) successSec.style.display = "block";
-    if (typeof showToast === "function") showToast(isStudent ? "Student registration submitted!" : "Registration complete — check your email!");
+    closeModal("archiveRegisterModal");
+    openOtpVerifyModal({
+      email: data.email || email,
+      maskedEmail: data.masked_email || email,
+      purpose: "register",
+      resendAfter: data.resend_after || 60,
+    });
   } catch (err) {
     showErr(err.message || "Unable to complete registration right now.");
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = isStudent ? "Submit Student Registration" : "Complete Scholar Registration";
+      submitBtn.textContent = "Send Verification Code";
     }
   }
 };
@@ -9543,7 +9604,7 @@ const POLICIES_CONTENT = {
         id: "how-we-use-information",
         heading: "How we use information",
         paragraphs: [
-          "We use information to provide and secure accounts, deliver membership access, process payments and invoices, respond to enquiries, prevent abuse, maintain records, improve the service and comply with legal duties. Optional research updates and promotional communications are sent according to your preferences. We process information on applicable lawful grounds, including consent where required."
+          "We use information to provide and secure passwordless accounts (including delivering one-time six-digit email verification codes and maintaining persistent authenticated sessions), deliver membership access, process payments and invoices, respond to enquiries, prevent abuse, maintain security logs and records, improve the service and comply with legal duties. Optional research updates and promotional communications are sent according to your preferences. We process information on applicable lawful grounds, including consent where required."
         ]
       },
       {
@@ -9631,7 +9692,7 @@ const POLICIES_CONTENT = {
         id: "accounts",
         heading: "Accounts",
         paragraphs: [
-          "You must be at least 18 to register. Provide accurate information, protect your credentials and promptly report unauthorized access. Accounts are personal and must not be shared or resold. You may close your account through the available account controls or by contacting us at archives@fivemetalmasonry.com. Closing an account does not automatically cancel external payment mandates; follow the cancellation instructions."
+          "You must be at least 18 to register. Accounts use passwordless one-time six-digit email verification codes (valid for 10 minutes) or Google Sign-In. Provide accurate information, protect access to your email account and verification codes, and promptly report unauthorized access. Accounts are personal and must not be shared or resold. You may close your account through the available account controls or by contacting us at archives@fivemetalmasonry.com. Closing an account does not automatically cancel external payment mandates; follow the cancellation instructions."
         ]
       },
       {
@@ -10163,7 +10224,7 @@ window.submitAccountDeletionRequest = async function () {
 // WCAG 2.2 AA: Close topmost open modal on Escape key
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  const openModals = Array.from(document.querySelectorAll(".modal-backdrop.open, .modal-backdrop.show"));
+  const openModals = Array.from(document.querySelectorAll(".modal-backdrop.active, .modal-backdrop.open, .modal-backdrop.show"));
   if (openModals.length > 0) {
     const topModal = openModals[openModals.length - 1];
     if (topModal && topModal.id && typeof closeModal === "function") {
@@ -10298,4 +10359,234 @@ window.setMemberPricingCountry = function (isoCode) {
   if (typeof setBillingCycle === "function") {
     setBillingCycle(window._selectedBillingCycle || "monthly");
   }
+};
+
+// ============================================================================
+// PASSWORDLESS 6-DIGIT EMAIL VERIFICATION CODE (OTP) FLOW
+// ============================================================================
+let _otpState = { email: "", maskedEmail: "", purpose: "login", timerId: null, remainingSec: 0 };
+
+function _setAuthModalMsg(errMsg, okMsg) {
+  const errEl = document.getElementById("authLoginError");
+  const okEl = document.getElementById("authLoginSuccess");
+  if (errEl) {
+    errEl.textContent = errMsg || "";
+    errEl.style.display = errMsg ? "block" : "none";
+  }
+  if (okEl) {
+    okEl.textContent = okMsg || "";
+    okEl.style.display = okMsg ? "block" : "none";
+  }
+}
+
+function _setOtpModalMsg(errMsg, infoMsg) {
+  const errEl = document.getElementById("otpVerifyError");
+  const infoEl = document.getElementById("otpVerifyInfo");
+  if (errEl) {
+    errEl.textContent = errMsg || "";
+    errEl.style.display = errMsg ? "block" : "none";
+  }
+  if (infoEl) {
+    infoEl.textContent = infoMsg || "";
+    infoEl.style.display = infoMsg ? "block" : "none";
+  }
+}
+
+function _startOtpResendTimer(seconds = 60) {
+  if (_otpState.timerId) clearInterval(_otpState.timerId);
+  _otpState.remainingSec = Math.max(0, Number(seconds) || 60);
+  const btn = document.getElementById("otpResendBtn");
+  const tick = () => {
+    if (!btn) return;
+    if (_otpState.remainingSec <= 0) {
+      clearInterval(_otpState.timerId);
+      _otpState.timerId = null;
+      btn.disabled = false;
+      btn.textContent = "Resend code";
+    } else {
+      btn.disabled = true;
+      btn.textContent = `Resend code in ${_otpState.remainingSec}s`;
+      _otpState.remainingSec -= 1;
+    }
+  };
+  tick();
+  if (_otpState.remainingSec >= 0) {
+    _otpState.timerId = setInterval(tick, 1000);
+  }
+}
+
+window.handleOtpInputSanitize = function (inputEl) {
+  if (!inputEl) return;
+  // Preserve leading zeros; strip non-digits (supports paste cleanly)
+  const digits = String(inputEl.value || "").replace(/\D/g, "").slice(0, 6);
+  if (inputEl.value !== digits) inputEl.value = digits;
+};
+
+window.openOtpVerifyModal = function ({ email, maskedEmail, purpose = "login", resendAfter = 60 }) {
+  _otpState.email = (email || "").trim().toLowerCase();
+  _otpState.maskedEmail = maskedEmail || _otpState.email;
+  _otpState.purpose = purpose === "register" ? "register" : "login";
+
+  const maskEl = document.getElementById("otpMaskedEmail");
+  const submitBtn = document.getElementById("otpVerifySubmitBtn");
+  const codeInput = document.getElementById("otpCodeInput");
+
+  if (maskEl) maskEl.textContent = _otpState.maskedEmail;
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = _otpState.purpose === "register" ? "Verify & Continue" : "Verify & Log in";
+  }
+  if (codeInput) codeInput.value = "";
+  _setOtpModalMsg("", "");
+
+  openModal("otpVerifyModal");
+  _startOtpResendTimer(resendAfter);
+  setTimeout(() => {
+    if (codeInput) codeInput.focus();
+  }, 80);
+};
+
+window.handleOtpLoginRequest = async function (event) {
+  if (event) event.preventDefault();
+  _setAuthModalMsg("", "");
+
+  const email = (document.getElementById("customGoogleEmailInput")?.value || "").trim().toLowerCase();
+  const btn = document.getElementById("emailSignInBtn");
+
+  if (!email || !email.includes("@")) {
+    return _setAuthModalMsg("Please enter a valid registered email address.");
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Sending Login Code...";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/otp/request-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || "Unable to send login code right now. Please try again.");
+    }
+    closeModal("authModal");
+    openOtpVerifyModal({
+      email: data.email || email,
+      maskedEmail: data.masked_email || email,
+      purpose: "login",
+      resendAfter: data.resend_after || 60,
+    });
+  } catch (err) {
+    _setAuthModalMsg(err.message || "Unable to send login code.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Send Login Code";
+    }
+  }
+};
+
+window.handleOtpVerifySubmit = async function (event) {
+  if (event) event.preventDefault();
+  _setOtpModalMsg("", "");
+
+  const code = String(document.getElementById("otpCodeInput")?.value || "").replace(/\D/g, "");
+  const btn = document.getElementById("otpVerifySubmitBtn");
+  const defaultLabel = _otpState.purpose === "register" ? "Verify & Continue" : "Verify & Log in";
+
+  if (code.length !== 6) {
+    return _setOtpModalMsg("Please enter the 6-digit verification code sent to your email.");
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Verifying...";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/otp/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        email: _otpState.email,
+        code,
+        purpose: _otpState.purpose,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || "Incorrect or expired verification code.");
+    }
+
+    if (_otpState.timerId) {
+      clearInterval(_otpState.timerId);
+      _otpState.timerId = null;
+    }
+    closeModal("otpVerifyModal");
+    if (data.user) {
+      state.currentUser = data.user;
+      updateAuthUI();
+    }
+    await checkSession();
+    if (typeof showToast === "function") {
+      showToast(data.message || `Welcome, ${data.user?.full_name || _otpState.email}!`);
+    }
+  } catch (err) {
+    _setOtpModalMsg(err.message || "Verification failed. Please try again.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = defaultLabel;
+    }
+  }
+};
+
+window.handleOtpResend = async function () {
+  _setOtpModalMsg("", "");
+  const btn = document.getElementById("otpResendBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Sending...";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/otp/resend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: _otpState.email, purpose: _otpState.purpose }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || "Could not resend code. Please wait a moment.");
+    }
+    const codeInput = document.getElementById("otpCodeInput");
+    if (codeInput) {
+      codeInput.value = "";
+      codeInput.focus();
+    }
+    _setOtpModalMsg("", data.message || "A new 6-digit code has been sent to your email.");
+    _startOtpResendTimer(data.resend_after || 60);
+  } catch (err) {
+    _setOtpModalMsg(err.message || "Could not resend code.");
+    _startOtpResendTimer(15);
+  }
+};
+
+window.handleOtpChangeEmail = function () {
+  if (_otpState.timerId) {
+    clearInterval(_otpState.timerId);
+    _otpState.timerId = null;
+  }
+  closeModal("otpVerifyModal");
+  if (_otpState.purpose === "register") {
+    openModal("archiveRegisterModal");
+  } else {
+    openAuthModal();
+  }
+};
+
+window.checkAuthQueryParams = function () {
+  // Retained as a safe no-op hook on DOMContentLoaded
 };

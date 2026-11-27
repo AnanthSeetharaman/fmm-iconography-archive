@@ -1,4 +1,5 @@
 import secrets
+import json
 import time
 import os
 import sys
@@ -43,6 +44,7 @@ from razorpay_service import create_subscription_order, verify_payment_signature
 from email_service import (
     email_enabled,
     send_magic_link,
+    send_otp_code,
     send_welcome,
     send_student_application_received,
     send_student_decision,
@@ -709,6 +711,79 @@ def _ensure_registration_tables(conn) -> None:
         pass
     _ensure_policy_acceptances_table(conn)
     _ensure_user_profiles_table(conn)
+    _ensure_otp_challenges_table(conn)
+
+
+OTP_EXPIRY_SECONDS = 600      # 10 minutes
+OTP_RESEND_COOLDOWN = 60      # 60 seconds
+OTP_MAX_ATTEMPTS = 5          # 5 failed attempts per challenge
+SESSION_MAX_AGE_SECONDS = 30 * 24 * 3600  # 30-day persistent login
+
+
+def _mask_email(email: str) -> str:
+    parts = (email or "").split("@")
+    if len(parts) != 2:
+        return email
+    local, domain = parts[0], parts[1]
+    if len(local) <= 2:
+        masked_local = local[0] + "***" if local else "***"
+    else:
+        masked_local = local[0] + "***" + local[-1]
+    return f"{masked_local}@{domain}"
+
+
+def _hash_otp_code(email: str, code: str) -> str:
+    """Hashes a 6-digit OTP using HMAC-SHA256 with server secret; never stores plaintext OTPs."""
+    import hashlib
+    import hmac
+    pepper = os.environ.get("SESSION_SECRET", "fmm-archive-otp-secret-key")
+    msg = f"{email.strip().lower()}:{code.strip()}".encode("utf-8")
+    return hmac.new(pepper.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def _ensure_otp_challenges_table(conn) -> None:
+    """Creates hashed one-time 6-digit OTP challenge table (PostgreSQL & DuckDB safe)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS auth_otp_challenges (
+            email VARCHAR PRIMARY KEY,
+            purpose VARCHAR NOT NULL,
+            code_hash VARCHAR NOT NULL,
+            expires_at BIGINT NOT NULL,
+            attempts INTEGER DEFAULT 0,
+            last_sent_at BIGINT NOT NULL,
+            pending_meta_json TEXT
+        );
+    """)
+
+
+def _upsert_otp_challenge(conn, email: str, purpose: str, code: str, pending_meta: Optional[dict] = None) -> None:
+    _ensure_otp_challenges_table(conn)
+    clean_email = email.strip().lower()
+    now_ts = int(time.time())
+    exp_ts = now_ts + OTP_EXPIRY_SECONDS
+    code_hash = _hash_otp_code(clean_email, code)
+    meta_str = json.dumps(pending_meta) if pending_meta is not None else None
+    existing = conn.execute(
+        "SELECT email FROM auth_otp_challenges WHERE email = ? LIMIT 1;",
+        (clean_email,),
+    ).fetchone()
+    if existing:
+        conn.execute(
+            """
+            UPDATE auth_otp_challenges
+            SET purpose = ?, code_hash = ?, expires_at = ?, attempts = 0, last_sent_at = ?, pending_meta_json = ?
+            WHERE email = ?;
+            """,
+            (purpose, code_hash, exp_ts, now_ts, meta_str, clean_email),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT INTO auth_otp_challenges (email, purpose, code_hash, expires_at, attempts, last_sent_at, pending_meta_json)
+            VALUES (?, ?, ?, ?, 0, ?, ?);
+            """,
+            (clean_email, purpose, code_hash, exp_ts, now_ts, meta_str),
+        )
 
 
 ISO_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
@@ -1148,19 +1223,51 @@ async def api_archive_register(
                 conn, user_id, clean_email, "whatsapp_updates", "opted_in", "whatsapp_updates",
                 request=request,
             )
+        # Generate 6-digit passwordless OTP (hashed, 10-minute expiry, 60-second cooldown)
+        existing_ch = conn.execute(
+            "SELECT last_sent_at FROM auth_otp_challenges WHERE email = ? LIMIT 1;",
+            (clean_email,),
+        ).fetchone()
+        now_ts = int(time.time())
+        if existing_ch and (now_ts - int(existing_ch[0])) < OTP_RESEND_COOLDOWN:
+            wait_sec = OTP_RESEND_COOLDOWN - (now_ts - int(existing_ch[0]))
+            raise HTTPException(
+                status_code=429,
+                detail=f"A verification code was just sent. Please wait {wait_sec} seconds before requesting another.",
+                headers={"Retry-After": str(wait_sec)},
+            )
+
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        pending_meta = {
+            "user_id": user_id,
+            "reg_id": reg_id,
+            "access_type": atype,
+            "first_name": fname,
+            "last_name": lname,
+            "full_name": full_name,
+            "contact_number": phone,
+            "country_of_residence": clean_country,
+            "institution_name": clean_inst,
+            "id_valid_until": clean_expiry,
+            "whatsapp_opt_in": bool(whatsapp_opt_in),
+            "marketing_updates_opt_in": bool(marketing_updates_opt_in),
+        }
+        _upsert_otp_challenge(conn, clean_email, "register", otp_code, pending_meta=pending_meta)
         conn.commit()
     finally:
         conn.close()
 
-    # Issue a DB-backed passwordless sign-in link and send transactional emails
-    magic_token = secrets.token_urlsafe(32)
-    _save_magic_link_token(magic_token, clean_email, full_name, int(time.time()) + 900)
+    # Send 6-digit verification code via SMTP (never returned in API response)
     email_sent = False
     if email_enabled():
-        email_sent = send_magic_link(clean_email, full_name, magic_token)
+        email_sent = send_otp_code(clean_email, otp_code, minutes=10)
+        if not email_sent:
+            raise HTTPException(
+                status_code=502,
+                detail="We could not deliver your verification code right now. Please check your email address and try again.",
+            )
         if atype == "student" and clean_inst:
             send_student_application_received(clean_email, full_name, clean_inst)
-        # Notify admin of every new Student or Scholar registration
         try:
             adm_conn = get_db()
             admin_email = get_param(adm_conn, "admin_email", "contact@fivemetalmasonry.com") or "contact@fivemetalmasonry.com"
@@ -1174,31 +1281,237 @@ async def api_archive_register(
             applicant_email=clean_email,
             contact_number=phone,
             whatsapp_opt_in=bool(whatsapp_opt_in),
-            email_updates_opt_in=bool(email_updates_opt_in),
+            email_updates_opt_in=bool(marketing_updates_opt_in),
             institution_name=clean_inst,
             id_valid_until=clean_expiry,
         )
 
-    if atype == "student":
-        msg = (
-            f"Thank you, {fname}! Your Student Access registration and College ID (valid until {clean_expiry}) "
-            f"have been submitted for curator verification. "
-            + (f"We have also emailed a sign-in link to {clean_email}." if email_sent else "Your account is ready.")
-        )
-    else:
-        msg = (
-            f"Welcome, {fname}! Your Scholar Access registration is complete. "
-            + (f"We have emailed a one-click sign-in link to {clean_email} (valid for 15 minutes)." if email_sent else "Your account is ready.")
-        )
+    return {
+        "status": "verification_required",
+        "purpose": "register",
+        "email": clean_email,
+        "masked_email": _mask_email(clean_email),
+        "expires_in": OTP_EXPIRY_SECONDS,
+        "resend_after": OTP_RESEND_COOLDOWN,
+        "email_sent": email_sent,
+        "message": f"We sent a 6-digit verification code to {_mask_email(clean_email)}.",
+    }
+
+
+class OtpRequestLoginPayload(BaseModel):
+    email: str
+
+
+class OtpVerifyPayload(BaseModel):
+    email: str
+    code: str
+    purpose: Optional[str] = "login"
+
+
+class OtpResendPayload(BaseModel):
+    email: str
+    purpose: Optional[str] = "login"
+
+
+@app.post("/api/auth/otp/request-login")
+def api_otp_request_login(payload: OtpRequestLoginPayload, request: Request):
+    """
+    Passwordless Login Step 1: sends a 6-digit one-time code to an existing registered email.
+    Does NOT implicitly create new accounts for unknown emails.
+    """
+    _check_rate_limit(request, "otp_login_req", max_requests=10, window_seconds=600)
+    clean_email = (payload.email or "").strip().lower()
+    if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    conn = get_db()
+    try:
+        _ensure_otp_challenges_table(conn)
+        u_row = conn.execute("SELECT id, full_name FROM users WHERE LOWER(email) = ? LIMIT 1;", (clean_email,)).fetchone()
+        if not u_row:
+            raise HTTPException(
+                status_code=404,
+                detail="We could not find an account for this email address. Please create an account to register.",
+            )
+
+        existing_ch = conn.execute(
+            "SELECT last_sent_at FROM auth_otp_challenges WHERE email = ? LIMIT 1;",
+            (clean_email,),
+        ).fetchone()
+        now_ts = int(time.time())
+        if existing_ch and (now_ts - int(existing_ch[0])) < OTP_RESEND_COOLDOWN:
+            wait_sec = OTP_RESEND_COOLDOWN - (now_ts - int(existing_ch[0]))
+            raise HTTPException(
+                status_code=429,
+                detail=f"Please wait {wait_sec} seconds before requesting a new login code.",
+                headers={"Retry-After": str(wait_sec)},
+            )
+
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        _upsert_otp_challenge(conn, clean_email, "login", otp_code, pending_meta={"user_id": u_row[0]})
+        conn.commit()
+    finally:
+        conn.close()
+
+    if email_enabled():
+        sent = send_otp_code(clean_email, otp_code, minutes=10)
+        if not sent:
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to deliver the login code right now. Please try again shortly.",
+            )
 
     return {
-        "status": "success",
-        "registration_id": reg_id,
-        "access_type": atype,
+        "status": "code_sent",
+        "purpose": "login",
         "email": clean_email,
-        "email_sent": email_sent,
-        "message": msg,
+        "masked_email": _mask_email(clean_email),
+        "expires_in": OTP_EXPIRY_SECONDS,
+        "resend_after": OTP_RESEND_COOLDOWN,
+        "message": f"We sent a 6-digit login code to {_mask_email(clean_email)}.",
     }
+
+
+@app.post("/api/auth/otp/resend")
+def api_otp_resend(payload: OtpResendPayload, request: Request):
+    """Resends a fresh 6-digit OTP after enforcing the 60-second server-side cooldown."""
+    _check_rate_limit(request, "otp_resend", max_requests=8, window_seconds=600)
+    clean_email = (payload.email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    conn = get_db()
+    try:
+        _ensure_otp_challenges_table(conn)
+        row = conn.execute(
+            "SELECT purpose, last_sent_at, pending_meta_json FROM auth_otp_challenges WHERE email = ? LIMIT 1;",
+            (clean_email,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="No active verification request found. Please start again.")
+
+        purpose, last_sent_at, meta_str = row[0], int(row[1]), row[2]
+        now_ts = int(time.time())
+        elapsed = now_ts - last_sent_at
+        if elapsed < OTP_RESEND_COOLDOWN:
+            wait_sec = OTP_RESEND_COOLDOWN - elapsed
+            raise HTTPException(
+                status_code=429,
+                detail=f"Please wait {wait_sec} seconds before resending a code.",
+                headers={"Retry-After": str(wait_sec)},
+            )
+
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        pending_meta = json.loads(meta_str) if meta_str else None
+        _upsert_otp_challenge(conn, clean_email, purpose, otp_code, pending_meta=pending_meta)
+        conn.commit()
+    finally:
+        conn.close()
+
+    if email_enabled():
+        sent = send_otp_code(clean_email, otp_code, minutes=10)
+        if not sent:
+            raise HTTPException(status_code=502, detail="Could not deliver the verification code. Please try again.")
+
+    return {
+        "status": "code_sent",
+        "masked_email": _mask_email(clean_email),
+        "expires_in": OTP_EXPIRY_SECONDS,
+        "resend_after": OTP_RESEND_COOLDOWN,
+        "message": f"A new 6-digit code has been sent to {_mask_email(clean_email)}.",
+    }
+
+
+@app.post("/api/auth/otp/verify")
+def api_otp_verify(payload: OtpVerifyPayload, request: Request):
+    """
+    Verifies a 6-digit one-time code (preserving leading zeros, max 5 attempts, 10-min expiry).
+    Deletes challenge on success (one-time use) and sets a 30-day persistent HttpOnly session cookie.
+    """
+    import hmac
+
+    _check_rate_limit(request, "otp_verify", max_requests=20, window_seconds=600)
+    clean_email = (payload.email or "").strip().lower()
+    clean_code = re.sub(r"\D", "", payload.code or "")
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(clean_code) != 6:
+        raise HTTPException(status_code=400, detail="Please enter the 6-digit verification code.")
+
+    conn = get_db()
+    try:
+        _ensure_otp_challenges_table(conn)
+        row = conn.execute(
+            """
+            SELECT purpose, code_hash, expires_at, attempts, pending_meta_json
+            FROM auth_otp_challenges WHERE email = ? LIMIT 1;
+            """,
+            (clean_email,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="Verification code expired or already used. Please request a new code.")
+
+        purpose, stored_hash, expires_at, attempts, meta_str = row[0], row[1], int(row[2]), int(row[3] or 0), row[4]
+        now_ts = int(time.time())
+        if now_ts > expires_at:
+            conn.execute("DELETE FROM auth_otp_challenges WHERE email = ?;", (clean_email,))
+            conn.commit()
+            raise HTTPException(status_code=400, detail="This verification code has expired. Please request a new code.")
+
+        if attempts >= OTP_MAX_ATTEMPTS:
+            conn.execute("DELETE FROM auth_otp_challenges WHERE email = ?;", (clean_email,))
+            conn.commit()
+            raise HTTPException(status_code=429, detail="Too many incorrect attempts. Please request a new verification code.")
+
+        expected_hash = _hash_otp_code(clean_email, clean_code)
+        if not hmac.compare_digest(expected_hash, stored_hash):
+            new_attempts = attempts + 1
+            if new_attempts >= OTP_MAX_ATTEMPTS:
+                conn.execute("DELETE FROM auth_otp_challenges WHERE email = ?;", (clean_email,))
+                conn.commit()
+                raise HTTPException(status_code=429, detail="Too many incorrect attempts. Please request a new verification code.")
+            conn.execute(
+                "UPDATE auth_otp_challenges SET attempts = ? WHERE email = ?;",
+                (new_attempts, clean_email),
+            )
+            conn.commit()
+            rem = OTP_MAX_ATTEMPTS - new_attempts
+            raise HTTPException(
+                status_code=400,
+                detail=f"Incorrect verification code. {rem} attempt{'s' if rem != 1 else ''} remaining.",
+            )
+
+        # Valid one-time code -> consume immediately so it cannot be reused
+        conn.execute("DELETE FROM auth_otp_challenges WHERE email = ?;", (clean_email,))
+        conn.commit()
+
+        u_row = conn.execute("SELECT id, full_name, role FROM users WHERE LOWER(email) = ? LIMIT 1;", (clean_email,)).fetchone()
+        meta = json.loads(meta_str) if meta_str else {}
+        full_name = (u_row[1] if u_row and u_row[1] else meta.get("full_name") or clean_email.split("@")[0])
+        existing_role = (u_row[2] if u_row and u_row[2] else None)
+    finally:
+        conn.close()
+
+    is_admin = clean_email in {"contact@fivemetalmasonry.com", "ananth.seetharaman@gmail.com"}
+    role = "admin" if is_admin else (existing_role or "scholar")
+    user = upsert_user(email=clean_email, full_name=full_name, role=role)
+    ensure_trial_subscription(user["id"], clean_email)
+
+    session_token = create_session_token(user)
+    response = JSONResponse({
+        "status": "success",
+        "purpose": purpose,
+        "user": user,
+        "message": f"Welcome, {full_name}! You are now signed in.",
+    })
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_MAX_AGE_SECONDS,
+    )
+    return response
 
 
 @app.get("/api/admin/registration-id/{file_id}")

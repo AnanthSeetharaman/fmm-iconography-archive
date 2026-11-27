@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=74">
+  <link rel="stylesheet" href="styles.css?v=76">
 </head>
 
 <body class="drm-protected">
@@ -190,15 +190,19 @@
 
         <!-- Authenticated User Profile View -->
         <div id="authUserView" class="auth-user-view" style="display: none;">
-          <div class="user-pill" id="userPillBtn" onclick="toggleUserMenu()">
-            <img id="userAvatarImg" class="user-avatar" src="" alt="Avatar" />
+          <button type="button" class="user-pill" id="userPillBtn" onclick="toggleUserMenu()" aria-label="Account menu" aria-haspopup="true">
+            <span class="user-avatar-wrap">
+              <img id="userAvatarImg" class="user-avatar" src="" alt="" style="display:none;" />
+              <span id="userAvatarInitials" class="user-avatar-initials" aria-hidden="true">U</span>
+              <span class="user-online-dot" aria-hidden="true"></span>
+            </span>
             <div class="user-info-text">
               <span id="userNameLabel" class="user-name">Scholar</span>
               <span id="userRoleBadge" class="user-role-badge">Scholar</span>
             </div>
             <span class="dropdown-caret"><img src="assets/icons/caret-down.svg" class="fmm-icon"
                 style="width:9px; height:9px;" alt="" /></span>
-          </div>
+          </button>
 
           <!-- User Dropdown Menu -->
           <div id="userDropdownMenu" class="user-dropdown-menu">
@@ -2287,36 +2291,34 @@
           <div style="flex: 1; height: 1px; background: var(--line);"></div>
         </div>
 
-        <!-- Passwordless Email Sign-In -->
+        <!-- Passwordless 6-Digit Email Code Sign-In -->
         <div id="emailAuthSection">
-          <label
-            style="display: block; font-size: 12px; font-weight: 600; color: var(--ink-soft); margin-bottom: 6px;">Email
-            address</label>
-          <div style="display: flex; flex-direction: column; gap: 10px;">
+          <form id="otpLoginForm" onsubmit="handleOtpLoginRequest(event)" novalidate>
+            <label for="customGoogleEmailInput"
+              style="display: block; font-size: 12px; font-weight: 600; color: var(--ink-soft); margin-bottom: 6px;">Registered
+              email address <span class="reg-req">*</span></label>
             <input type="email" id="customGoogleEmailInput" placeholder="scholar@university.edu" class="search-input"
-              style="width: 100%; padding: 12px 14px; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box;">
-            <button class="btn-primary" id="emailSignInBtn"
-              style="width: 100%; justify-content: center; padding: 12px; font-size: 14px; font-weight: 600; border-radius: 8px;"
-              onclick="handleEmailPasswordlessLogin()">
-              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Continue with Email
+              autocomplete="email" required
+              style="width: 100%; min-height: 44px; padding: 12px 14px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; margin-bottom: 12px;">
+
+            <div id="authLoginError" class="reg-error-banner" style="display: none; margin-bottom: 10px;" role="alert"></div>
+            <div id="authLoginSuccess" style="display: none; margin-bottom: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(76, 175, 114, 0.14); border: 1px solid rgba(76, 175, 114, 0.4); color: #86d4a2; font-size: 12.5px; line-height: 1.45;"></div>
+
+            <button type="submit" class="btn-primary" id="emailSignInBtn"
+              style="width: 100%; min-height: 44px; justify-content: center; padding: 12px; font-size: 15px; font-weight: 600; border-radius: 8px;">
+              Send Login Code
             </button>
-          </div>
+          </form>
 
-          <!-- Passwordless Security Badge -->
-          <div
-            style="display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; padding: 10px 12px; background: rgba(184, 134, 11, 0.06); border-radius: 8px; border: 1px solid rgba(184, 134, 11, 0.2);">
-            <span style="font-size: 14px; margin-top: 1px;">🔒</span>
-            <span style="font-size: 11.5px; color: var(--ink-soft); line-height: 1.4;">
-              <strong>Passwordless &amp; Secure:</strong> Passwords are never requested or stored. New members
-              automatically receive full <strong>7-Day Scholar Pro Trial</strong> access (1 PDF download included).
-            </span>
-          </div>
+          <p style="font-size: 12px; color: var(--muted); margin: 12px 0 0 0; line-height: 1.45;">
+            We&rsquo;ll email a 6-digit one-time verification code (valid for 10 minutes). No password needed.
+          </p>
 
-          <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; color: var(--muted);">
+          <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; font-size: 13.5px; color: var(--muted);">
             New to the Archives?
             <button type="button" onclick="closeModal('authModal'); openArchiveRegisterModal('scholar');"
-              style="background: none; border: none; padding: 0; margin-left: 4px; color: var(--bronze); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: 13px;">
-              Register for Student or Scholar Access
+              style="background: none; border: none; padding: 6px 4px; margin-left: 4px; color: var(--bronze); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: 13.5px;">
+              Create an Account
             </button>
           </div>
         </div>
@@ -2478,15 +2480,15 @@
           <!-- Actions -->
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
             <button type="button" onclick="closeModal('archiveRegisterModal'); openAuthModal();"
-              style="background: none; border: none; padding: 0; color: var(--muted); font-size: 12.5px; cursor: pointer; text-decoration: underline;">
-              Already registered? Sign In
+              style="background: none; border: none; padding: 6px 0; color: var(--muted); font-size: 13px; cursor: pointer; text-decoration: underline;">
+              Already registered? Log in
             </button>
             <div style="display: flex; gap: 10px;">
-              <button type="button" class="btn-secondary" onclick="closeModal('archiveRegisterModal')" style="padding: 10px 18px;">
+              <button type="button" class="btn-secondary" onclick="closeModal('archiveRegisterModal')" style="min-height: 44px; padding: 10px 18px;">
                 Cancel
               </button>
-              <button type="submit" class="btn-primary" id="regSubmitBtn" style="padding: 10px 22px; font-weight: 600;">
-                Complete Registration
+              <button type="submit" class="btn-primary" id="regSubmitBtn" style="min-height: 44px; padding: 10px 22px; font-weight: 600;">
+                Send Verification Code
               </button>
             </div>
           </div>
@@ -2891,7 +2893,68 @@
     </div>
   </div>
 
-  <script src="app.js?v=104"></script>
+  <!-- ==================================================================== -->
+  <!-- MODAL: SHARED 6-DIGIT EMAIL VERIFICATION CODE SCREEN (OTP)           -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="otpVerifyModal" role="dialog" aria-modal="true" aria-labelledby="otpVerifyTitle">
+    <div class="modal-dialog otp-verify-dialog">
+      <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 12px 0; display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
+            Indian Iconography Archives
+          </span>
+          <h3 id="otpVerifyTitle" style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+            Verify your email
+          </h3>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('otpVerifyModal')" aria-label="Close verification dialog">
+          <img src="assets/icons/ornament-cross.svg" class="fmm-icon" alt="Close" />
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 0 0 0;">
+        <p class="otp-verify-subtitle" id="otpVerifySubtitle">
+          Enter the six-digit code sent to <strong id="otpMaskedEmail"></strong>.
+        </p>
+
+        <form id="otpVerifyForm" onsubmit="handleOtpVerifySubmit(event)" novalidate>
+          <label class="reg-label" for="otpCodeInput">6-digit verification code</label>
+          <input
+            type="text"
+            id="otpCodeInput"
+            class="reg-input otp-code-input"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            placeholder="000000"
+            aria-label="Six-digit verification code"
+            oninput="handleOtpInputSanitize(this)"
+            required
+          />
+
+          <div id="otpVerifyError" class="reg-error-banner" style="display: none; margin-top: 12px;" role="alert"></div>
+          <div id="otpVerifyInfo" class="otp-info-banner" style="display: none; margin-top: 12px;" role="status" aria-live="polite"></div>
+
+          <button type="submit" id="otpVerifySubmitBtn" class="btn-primary btn-gold otp-verify-btn">
+            Verify &amp; Log in
+          </button>
+        </form>
+
+        <div class="otp-secondary-actions">
+          <button type="button" id="otpResendBtn" class="otp-text-link" onclick="handleOtpResend()" disabled>
+            Resend code in 60s
+          </button>
+          <span aria-hidden="true" style="color: var(--line);">|</span>
+          <button type="button" class="otp-text-link" onclick="handleOtpChangeEmail()">
+            Change email address
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=109"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
