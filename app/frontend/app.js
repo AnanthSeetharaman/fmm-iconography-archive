@@ -9,6 +9,14 @@ function formatImageUrl(url) {
   return '/' + url;
 }
 
+function formatThumbUrl(url, width = 480) {
+  const full = formatImageUrl(url);
+  if (full.startsWith('https://storage.googleapis.com/fmm-iconography-media/')) {
+    return `${API_BASE}/api/thumb?url=${encodeURIComponent(full)}&w=${width}`;
+  }
+  return full;
+}
+
 
 // ============================================================================
 // PASSWORDLESS MAGIC LINK AUTHENTICATION (Clean & Secure)
@@ -1778,7 +1786,7 @@ function renderSearchResults(studies) {
           ${hasSlides ? `
             <div class="slide-viewer-box">
               <div class="slide-image-container drm-protected" style="cursor:pointer;" title="Click to explore study notes & plates">
-                <img class="slide-image" id="slide-img-${study.study_id}" src="${formatImageUrl(slides[curSlideIdx].image_url)}" onerror="this.style.display='none';" alt="Carousel Slide Plate">
+                <img class="slide-image" id="slide-img-${study.study_id}" src="${formatThumbUrl(slides[curSlideIdx].image_url, 640)}" onerror="this.style.display='none';" loading="lazy" decoding="async" alt="Carousel Slide Plate">
                 <!-- DRM Invisible Shield to block right click & drag -->
                 <div class="drm-shield" title="Archival Protected Image. Right click disabled."></div>
                 <div class="watermark-badge">Five Metal Masonry · Digital Archive</div>
@@ -1835,7 +1843,7 @@ function renderSearchResults(studies) {
               <div class="thumbnail-filmstrip" id="thumb-strip-${study.study_id}">
                 ${slides.map((sl, sIdx) => `
                   <div class="thumb-item ${sIdx === curSlideIdx ? 'active' : ''}" data-index="${sIdx}" title="${sl.slide_title}">
-                    <img src="${formatImageUrl(sl.image_url)}" onerror="this.onerror=null; this.src='/assets/shilpa_shastra_iconography.jpg';" alt="Thumbnail ${sl.slide_number}">
+                    <img src="${formatThumbUrl(sl.image_url, 180)}" onerror="this.onerror=null; this.src='/assets/shilpa_shastra_iconography.jpg';" loading="lazy" decoding="async" alt="Thumbnail ${sl.slide_number}">
                     ${sl.has_term_hit ? '<div class="thumb-hit-indicator" title="Query hit in this slide"></div>' : ''}
                   </div>
                 `).join("")}
@@ -1892,7 +1900,7 @@ function renderSearchResults(studies) {
       );
       const isSlideLocked = !hasFullView && (Boolean(sl.is_locked) || sl.is_public === false);
       if (imgEl) {
-        imgEl.src = formatImageUrl(sl.image_url || sl.thumbnail_url);
+        imgEl.src = formatThumbUrl(sl.image_url || sl.thumbnail_url, 640);
         imgEl.style.filter = isSlideLocked ? "blur(6px) brightness(0.8)" : "";
       }
       const numLbl = card.querySelector(`#slide-num-lbl-${study.study_id}`);
@@ -4684,7 +4692,8 @@ function renderHomepageRecentAdditions(slides) {
   if (!grid || !Array.isArray(slides) || slides.length === 0) return;
 
   grid.innerHTML = slides.slice(0, 6).map(sl => {
-    const imgSrc = formatImageUrl(sl.img);
+    const fullImgSrc = formatImageUrl(sl.img);
+    const thumbSrc = sl.thumb_url ? formatImageUrl(sl.thumb_url) : fullImgSrc;
     const memberBadge = sl.is_public ? "" : `<span class="home-recent-pill home-pill-member">🔒 Members</span>`;
     const seriesId = sl.series_id || "";
     const studyId = (sl.study_id || "").replace(/'/g, "\\'");
@@ -4697,7 +4706,7 @@ function renderHomepageRecentAdditions(slides) {
     return `
       <article class="home-recent-card" onclick="${clickAction}">
         <div class="home-recent-thumb">
-          <img src="${imgSrc}" alt="${sanitizeHTML(sl.title || 'Archival Plate')}" loading="lazy" />
+          <img src="${thumbSrc}" onerror="this.onerror=null; this.src='${fullImgSrc}';" alt="${sanitizeHTML(sl.title || 'Archival Plate')}" decoding="async" />
           ${memberBadge}
         </div>
         <div class="home-recent-body">
@@ -4737,6 +4746,19 @@ async function loadHomepageShowcase() {
 }
 
 async function loadLatestHeroSlides() {
+  // Instant 0ms render from sessionStorage cache if available
+  try {
+    const cachedRaw = sessionStorage.getItem("fmm_hero_slides_v2");
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (Array.isArray(cached) && cached.length > 0) {
+        HERO_SLIDES.splice(0, HERO_SLIDES.length, ...cached);
+        renderHeroSlide(0);
+        renderHomepageRecentAdditions(cached);
+      }
+    }
+  } catch (_) {}
+
   try {
     const res = await fetch(`${API_BASE}/api/hero-slides?limit=6`);
     if (!res.ok) return;
@@ -4746,6 +4768,9 @@ async function loadLatestHeroSlides() {
     HERO_SLIDES.splice(0, HERO_SLIDES.length, ...latest);
     renderHeroSlide(0);
     renderHomepageRecentAdditions(latest);
+    try {
+      sessionStorage.setItem("fmm_hero_slides_v2", JSON.stringify(latest));
+    } catch (_) {}
   } catch (err) {
     console.warn("Falling back to default hero slides:", err);
   }
@@ -4793,7 +4818,7 @@ function renderHeroSlide(idx) {
   if (subEl) subEl.textContent = slide.sub;
 
   if (imgEl) {
-    const nextSrc = formatImageUrl(slide.img);
+    const nextSrc = formatThumbUrl(slide.img, 720);
     // Smooth cross-fade to eliminate shaky image loading
     imgEl.style.opacity = "0.35";
     const temp = new Image();
@@ -4941,7 +4966,7 @@ function renderCollectionsGrid(filterStatus) {
 
     card.innerHTML = `
       <div class="col-card-img-wrap" style="cursor:pointer;">
-        <img src="${formatImageUrl(item.cover_image_url)}" alt="${sanitizeHTML(item.title || item.name)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+        <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row">
           <span class="col-theme-badge col-status-pill status-${statusKey}">${statusLabel}</span>
           <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
@@ -5124,7 +5149,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
 
       card.innerHTML = `
         <div class="col-card-img-wrap" style="cursor:pointer; overflow:hidden;">
-          <img src="${formatImageUrl(p.image_url || p.thumbnail_url)}" alt="${sanitizeHTML(p.title)}"${!canAccess ? ' style="filter:blur(5px) brightness(0.82); transform:scale(1.04);"' : ''} onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+          <img src="${formatThumbUrl(p.image_url || p.thumbnail_url, 480)}" alt="${sanitizeHTML(p.title)}"${!canAccess ? ' style="filter:blur(5px) brightness(0.82); transform:scale(1.04);"' : ''} loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
           <div class="col-card-badge-row">
             <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${p.plate_badge}</span>
             ${isPublic
@@ -7405,7 +7430,7 @@ async function loadLibraryShelves() {
 
 function buildShelfBookElement(ser) {
   const totalPlates = ser.total_plates || ser.total_slides || 1;
-  const coverSrc = formatImageUrl(ser.cover_image_url);
+  const coverSrc = formatThumbUrl(ser.cover_image_url, 480);
   const title = ser.name || ser.title || "Iconographic Study";
 
   const bookEl = document.createElement("div");
@@ -7755,7 +7780,7 @@ function buildLeafFaceHTML(plateIdx, isNotesPage) {
     `;
   }
 
-  const imgSrc = formatImageUrl(plate.image_url || plate.thumbnail_url);
+  const imgSrc = formatThumbUrl(plate.image_url || plate.thumbnail_url, 960);
   const blurStyle = plate.can_access ? "" : "filter: blur(7px) brightness(0.78);";
   return `
     <div class="leaf-header-mini">
@@ -8088,7 +8113,7 @@ function renderBookSpread() {
   let leftLockGate = leftBorder ? leftBorder.querySelector(".book-plate-locked-gate") : null;
 
   if (leftPlateImg) {
-    leftPlateImg.src = formatImageUrl(plate.image_url || plate.thumbnail_url);
+    leftPlateImg.src = formatThumbUrl(plate.image_url || plate.thumbnail_url, 960);
     leftPlateImg.alt = plate.title;
     if (!canAccessLeft) {
       leftPlateImg.style.filter = "blur(7px) brightness(0.78)";
@@ -8175,7 +8200,7 @@ function renderBookSpread() {
       const canAccessRight = Boolean(facingPlate && facingPlate.can_access);
 
       if (rightPlateImg) {
-        rightPlateImg.src = formatImageUrl(facingPlate.image_url || facingPlate.thumbnail_url);
+        rightPlateImg.src = formatThumbUrl(facingPlate.image_url || facingPlate.thumbnail_url, 960);
         rightPlateImg.alt = facingPlate.title;
         if (!canAccessRight) {
           rightPlateImg.style.filter = "blur(7px) brightness(0.78)";
@@ -8325,6 +8350,27 @@ function renderBookSpread() {
     const chIdx = parseInt(item.dataset.index, 10);
     item.classList.toggle("active", chIdx === activeChapterIdx);
   });
+
+  // Prefetch next 2 spreads in background so page turns feel instantaneous
+  try {
+    const prefetchIndices = [
+      currentBookPageIndex + 2,
+      currentBookPageIndex + 3,
+      currentBookPageIndex + 4,
+      currentBookPageIndex + 5
+    ];
+    prefetchIndices.forEach(pIdx => {
+      const nextP = currentBookData.plates[pIdx];
+      if (nextP) {
+        const src = formatThumbUrl(nextP.image_url || nextP.thumbnail_url, 960);
+        if (src) {
+          const pre = new Image();
+          pre.decoding = "async";
+          pre.src = src;
+        }
+      }
+    });
+  } catch (_) {}
 }
 
 window.populateCuratorialModal = function(plateIndex) {

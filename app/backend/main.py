@@ -3288,14 +3288,91 @@ def format_media_url(url: Optional[str]) -> Optional[str]:
         return u
     return f"/{u}"
 
+from collections import OrderedDict
+
+_HERO_SLIDES_CACHE: dict = {}
+_THUMB_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
+_THUMB_CACHE_MAX = 160
+_ALLOWED_THUMB_PREFIX = "https://storage.googleapis.com/fmm-iconography-media/"
+
+
+@app.get("/api/thumb")
+def api_get_thumbnail(
+    url: str = Query(..., description="GCS archival media URL"),
+    w: int = Query(480, ge=120, le=1080)
+):
+    """
+    Fast, memory-bounded thumbnail resizer for UI cards (e.g. Recently Added carousel).
+    Strictly restricted to FMM GCS media bucket so multi-megabyte 300 DPI PNGs load
+    as ~25-45 KB JPEGs instead of 3+ MB raw plates.
+    """
+    from urllib.parse import unquote
+    from io import BytesIO
+    from PIL import Image as PILImage
+    import urllib.request as _urlreq
+
+    clean_url = url.strip().replace(" ", "%20")
+    if not clean_url.startswith(_ALLOWED_THUMB_PREFIX):
+        raise HTTPException(status_code=400, detail="Unsupported media origin")
+
+    cache_key = f"{w}:{clean_url}"
+    cached = _THUMB_CACHE.get(cache_key)
+    if cached is not None:
+        _THUMB_CACHE.move_to_end(cache_key)
+        return Response(
+            content=cached,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400, immutable"}
+        )
+
+    try:
+        req = _urlreq.Request(clean_url, headers={"User-Agent": "FMM-Thumb/1.0"})
+        with _urlreq.urlopen(req, timeout=10) as resp:
+            raw_bytes = resp.read()
+        with PILImage.open(BytesIO(raw_bytes)) as img:
+            if img.mode in ("RGBA", "LA", "P"):
+                bg = PILImage.new("RGB", img.size, (20, 18, 15))
+                if img.mode == "P":
+                    img = img.convert("RGBA")
+                bg.paste(img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None)
+                img = bg
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            if img.width > w:
+                new_h = max(1, int(img.height * (w / float(img.width))))
+                img = img.resize((w, new_h), PILImage.Resampling.LANCZOS)
+            out = BytesIO()
+            img.save(out, format="JPEG", quality=80, optimize=True, progressive=True)
+            thumb_bytes = out.getvalue()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Thumbnail generation failed: {e}")
+
+    _THUMB_CACHE[cache_key] = thumb_bytes
+    while len(_THUMB_CACHE) > _THUMB_CACHE_MAX:
+        _THUMB_CACHE.popitem(last=False)
+
+    return Response(
+        content=thumb_bytes,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400, immutable"}
+    )
+
+
 @app.get("/api/hero-slides")
-def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
+def api_hero_slides(response: Response, limit: int = Query(6, ge=1, le=12)):
     """
     Returns featured open-access archival plates for the landing-page carousel
-    and 'Recently Added to the Archives' section, prioritizing actual content
-    plates (iconometric drawings, temple/sculptural photography, illustrations)
-    over study covers.
+    and 'Recently Added to the Archives' section, with a 5-minute in-memory TTL
+    cache and lightweight /api/thumb URLs for instant card rendering.
     """
+    from urllib.parse import quote
+
+    now = time.time()
+    cached_entry = _HERO_SLIDES_CACHE.get(limit)
+    if cached_entry and (now - cached_entry["ts"] < 300):
+        response.headers["Cache-Control"] = "public, max-age=300"
+        return cached_entry["payload"]
+
     conn = get_db()
     rows = conn.execute("""
         SELECT
@@ -3361,6 +3438,12 @@ def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
             badge = f"Featured Study \u00b7 Plate {slide_number} of {total_slides}"
         else:
             badge = "Featured Study \u00b7 Featured Plate"
+        full_img = format_media_url(image_url)
+        thumb_url = (
+            f"/api/thumb?url={quote(full_img, safe='')}&w=480"
+            if full_img and full_img.startswith(_ALLOWED_THUMB_PREFIX)
+            else full_img
+        )
         slides.append({
             "badge": badge,
             "plate_label": f"Plate {slide_number} of {total_slides}" if total_slides and total_slides > 1 else f"Plate {slide_number}",
@@ -3369,14 +3452,18 @@ def api_hero_slides(limit: int = Query(6, ge=1, le=12)):
             "total_slides": total_slides,
             "title": slide_title or study_title or f"Plate {slide_number}",
             "sub": study_subtitle or "Traditional Indian Iconography & Shilpa Shastra",
-            "img": format_media_url(image_url),
+            "img": full_img,
+            "thumb_url": thumb_url,
             "study_id": r[4],
             "study_title": study_title or "",
             "series_id": series_id,
             "is_public": is_public
         })
 
-    return {"status": "success", "count": len(slides), "slides": slides}
+    payload = {"status": "success", "count": len(slides), "slides": slides}
+    _HERO_SLIDES_CACHE[limit] = {"ts": now, "payload": payload}
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return payload
 
 # ----------------------------------------------------------------------------
 # 5. FRONTEND SPA SERVING
