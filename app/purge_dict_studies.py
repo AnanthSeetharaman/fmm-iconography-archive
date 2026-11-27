@@ -1,7 +1,8 @@
+import os
 import psycopg2
 import duckdb
 
-DATABASE_URL = "postgresql://postgres.igilbusvqtjrbujrrogb:FmmSecureDb2026%21Pass%2399@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
+DATABASE_URL = os.environ["DATABASE_URL"]  # set in your shell or app/.env
 DUCKDB_PATH = "backend/data/fmm_archive.duckdb"
 
 print("=" * 60)

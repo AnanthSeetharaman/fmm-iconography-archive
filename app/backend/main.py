@@ -15,7 +15,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from config import IMAGES_STORAGE_DIR, FRONTEND_DIR, HOST, PORT, GOOGLE_CLIENT_ID, SESSION_COOKIE_NAME, APP_DIR, LLM_MODEL
+from config import ALLOW_DEMO_LOGIN, IMAGES_STORAGE_DIR, FRONTEND_DIR, HOST, PORT, GOOGLE_CLIENT_ID, SESSION_COOKIE_NAME, APP_DIR, LLM_MODEL
 from database import init_duckdb_schema, get_db, get_param
 from search_service import scholar_search, get_autocomplete
 from ocr_service import (
@@ -39,6 +39,14 @@ from auth_service import (
     get_current_user_from_request
 )
 from razorpay_service import create_subscription_order, verify_payment_signature
+from email_service import (
+    email_enabled,
+    send_magic_link,
+    send_welcome,
+    send_student_application_received,
+    send_student_decision,
+    send_payment_receipt,
+)
 from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
 
 # Initialize FastAPI App
@@ -147,6 +155,8 @@ def ensure_trial_subscription(user_id: str, email: str = "") -> dict:
             VALUES (?, ?, 'trial_member', 'active', 'trial', 0.0, 0.0, CURRENT_TIMESTAMP + INTERVAL {trial_days} DAY, 'google_sso');
         """, (sub_id, str(user_id)))
         conn.commit()
+        if email:
+            send_welcome(email, email.split("@")[0].replace(".", " ").title(), trial_days)
         return {
             "id": sub_id,
             "tier": "trial_member",
@@ -231,6 +241,9 @@ def api_get_config(group: Optional[str] = Query(None)):
         elif vtype == "boolean":
             val = val.lower() in ("true", "1", "yes")
         result[grp][key] = {"value": val, "type": vtype, "description": desc}
+
+    if "enable_demo_login" in result.get("features", {}):
+        result["features"]["enable_demo_login"]["value"] = ALLOW_DEMO_LOGIN
 
     res_obj = {"config": result}
     _config_cache[cache_key] = res_obj
@@ -428,10 +441,25 @@ def api_request_magic_link(payload: MagicLinkRequest):
         "expires_at": time.time() + 900  # 15 minutes
     }
     
+    if email_enabled():
+        # Never return the token to the caller: only the mailbox owner can sign in.
+        sent = send_magic_link(email, name, token)
+        if not sent:
+            magic_link_store.pop(token, None)
+            raise HTTPException(status_code=502, detail="We could not send the sign-in email. Please try again shortly.")
+        return {
+            "status": "success",
+            "message": f"A sign-in link has been emailed to {email}. It is valid for 15 minutes.",
+            "email": email,
+            "email_sent": True
+        }
+
+    # Local development fallback (SMTP not configured): return the token directly.
     return {
         "status": "success",
         "message": f"Secure sign-in link generated for {email}.",
         "email": email,
+        "email_sent": False,
         "token": token,
         "verify_url": f"/api/auth/magic-link/verify?token={token}"
     }
@@ -505,7 +533,10 @@ def api_verify_magic_link_post(payload: MagicLinkVerifyPayload):
 def api_auth_demo_login(payload: DemoAuthPayload):
     """
     Facilitates 1-click Scholar, Curator, or Super Admin sign-in for testing.
+    Disabled unless ALLOW_DEMO_LOGIN=true (never enable in production).
     """
+    if not ALLOW_DEMO_LOGIN:
+        raise HTTPException(status_code=403, detail="Demo login is disabled.")
     if payload.role == "admin" or (payload.email and payload.email.lower() == "ananth.seetharaman@gmail.com"):
         email = "ananth.seetharaman@gmail.com"
         name = payload.name or "Ananth Seetharaman (Admin)"
@@ -752,6 +783,8 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
             """, (sub_id, user_id, tier_key, amount_inr))
 
         tier_label = "Student" if tier_key == "student" else "Scholar"
+        if user.get("email"):
+            send_payment_receipt(user["email"], user.get("name") or "Scholar", tier_label, amount_inr)
         return {
             "status": "success",
             "tier": tier_key,
@@ -1758,6 +1791,8 @@ async def api_student_apply(
 
     conn.close()
 
+    send_student_application_received(user_email, extracted_name or user_name, final_institution)
+
     return {
         "status": "success",
         "message": f"Student ID verified and submitted! Recognized: {extracted_name or user_name} ({final_institution}). Your ₹350/mo Student tier application is now pending curator approval.",
@@ -1867,7 +1902,10 @@ def api_review_student_application(sub_id: str, payload: StudentReviewPayload, r
         """, (reviewer_email, sub_id))
         msg = "Student application rejected."
 
+    applicant = conn.execute("SELECT email, full_name FROM users WHERE id = ?", (sub[1],)).fetchone()
     conn.close()
+    if applicant and applicant[0]:
+        send_student_decision(applicant[0], applicant[1] or "Scholar", action == "approve")
     return {"status": "success", "message": msg, "action": action, "sub_id": sub_id}
 
 # ----------------------------------------------------------------------------

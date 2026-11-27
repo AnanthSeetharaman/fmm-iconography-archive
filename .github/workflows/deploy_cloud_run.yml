@@ -41,5 +41,5 @@ jobs:
             --cpu 1 \
             --min-instances 0 \
             --max-instances 2 \
-            --set-env-vars HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-media,DATABASE_URL="${{ secrets.DATABASE_URL }}",SUPABASE_URL="${{ secrets.SUPABASE_URL }}",SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --set-env-vars HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-media,DATABASE_URL="${{ secrets.DATABASE_URL }}",SUPABASE_URL="${{ secrets.SUPABASE_URL }}",SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}",JWT_SECRET_KEY="${{ secrets.JWT_SECRET_KEY }}",GOOGLE_CLIENT_SECRET="${{ secrets.GOOGLE_CLIENT_SECRET }}",RAZORPAY_KEY_ID="${{ secrets.RAZORPAY_KEY_ID }}",RAZORPAY_KEY_SECRET="${{ secrets.RAZORPAY_KEY_SECRET }}",SMTP_USER="${{ secrets.SMTP_USER }}",SMTP_PASSWORD="${{ secrets.SMTP_PASSWORD }}",MAIL_FROM="archives@fivemetalmasonry.com",MAIL_FROM_NAME="Archives at Five Metal Masonry",APP_BASE_URL="${{ secrets.APP_BASE_URL }}",ALLOW_DEMO_LOGIN=false \
             --quiet

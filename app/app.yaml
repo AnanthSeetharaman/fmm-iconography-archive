@@ -14,7 +14,7 @@ env_variables:
   HOST: "0.0.0.0"
   PORT: "8080"
   GOOGLE_CLIENT_ID: ""
-  JWT_SECRET_KEY: "fmm_sacred_bronzes_secret_2026_gcp"
+  # Set JWT_SECRET_KEY and other secrets via Secret Manager / env, never in this file.
 
 handlers:
 - url: /styles.css

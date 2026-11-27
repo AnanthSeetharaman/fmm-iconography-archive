@@ -1,6 +1,15 @@
 import os
 from pathlib import Path
 
+# Load app/.env (untracked) into the environment for local development.
+_env_file = Path(__file__).resolve().parent.parent / ".env"
+if _env_file.exists():
+    for _line in _env_file.read_text().splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 # Base Paths
 BACKEND_DIR = Path(__file__).resolve().parent
 APP_DIR = BACKEND_DIR.parent
@@ -22,13 +31,23 @@ PORT = int(os.environ.get("PORT", 8000))
 
 # Google OAuth 2.0 Configuration
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "740115620155-q7r0g6cak77kul4u3te9visjlsiqiluj.apps.googleusercontent.com")
-GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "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")
-JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "fmm_archival_sacred_secret_key_2026_gcp")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+
+# Session signing key. MUST be set in production (same value on every instance).
+JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "")
+if not JWT_SECRET_KEY:
+    import secrets as _secrets
+    JWT_SECRET_KEY = _secrets.token_urlsafe(48)
+    print("[config] WARNING: JWT_SECRET_KEY not set; using a random key. "
+          "Sessions will reset on restart and will not work across instances.")
+
+# One-click demo/admin login. Must stay OFF in production.
+ALLOW_DEMO_LOGIN = os.environ.get("ALLOW_DEMO_LOGIN", "false").strip().lower() in ("1", "true", "yes")
 SESSION_COOKIE_NAME = "fmm_auth_token"
 
 # Razorpay Configuration
-RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "rzp_test_TdycTlhey80HVM")
-RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "Wr8gZk9Vft5dDAS1wRwxdAVe")
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 
 # LLM & Vision Model Configuration
 LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-2.5-flash")

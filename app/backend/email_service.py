@@ -1,0 +1,129 @@
+"""
+FMM Archive transactional email service (Google Workspace SMTP).
+
+Sends from the archives@ alias, authenticating as the primary account using
+a Google App Password. All settings come from environment variables:
+
+  SMTP_HOST        default smtp.gmail.com
+  SMTP_PORT        default 587 (STARTTLS)
+  SMTP_USER        primary account, e.g. contact@fivemetalmasonry.com
+  SMTP_PASSWORD    16-char Google App Password
+  MAIL_FROM        default archives@fivemetalmasonry.com
+  MAIL_FROM_NAME   default "Archives at Five Metal Masonry"
+  APP_BASE_URL     public site URL used in links, e.g. https://archive.example.com
+
+If SMTP_USER / SMTP_PASSWORD are missing, sending is disabled and every
+send_* function returns False (callers fall back gracefully).
+"""
+import os
+import smtplib
+import ssl
+import threading
+import config  # noqa: F401  (loads app/.env before reading env vars below)
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.utils import formataddr
+from html import escape
+
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").replace(" ", "")
+MAIL_FROM = os.environ.get("MAIL_FROM", "archives@fivemetalmasonry.com")
+MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Archives at Five Metal Masonry")
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")
+
+
+def email_enabled() -> bool:
+    return bool(SMTP_USER and SMTP_PASSWORD)
+
+
+def _layout(title: str, body_html: str) -> str:
+    return f"""<!doctype html><html><body style="margin:0;background:#f5efe3;font-family:Georgia,'Times New Roman',serif;color:#2b2118;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px;">
+<table width="560" cellpadding="0" cellspacing="0" style="background:#fffaf0;border:1px solid #d9c9a3;border-radius:8px;">
+<tr><td style="padding:24px 32px;border-bottom:1px solid #d9c9a3;"><div style="font-size:12px;letter-spacing:3px;color:#8a6d2f;">FIVE METAL MASONRY</div>
+<div style="font-size:22px;margin-top:4px;">{escape(title)}</div></td></tr>
+<tr><td style="padding:28px 32px;font-size:16px;line-height:1.6;">{body_html}</td></tr>
+<tr><td style="padding:16px 32px;border-top:1px solid #d9c9a3;font-size:12px;color:#7a6a50;">
+Sacred Iconography Archive &middot; archives@fivemetalmasonry.com<br>If you did not expect this email, you can safely ignore it.</td></tr>
+</table></td></tr></table></body></html>"""
+
+
+def _button(url: str, label: str) -> str:
+    return (f'<p style="margin:28px 0;"><a href="{escape(url, quote=True)}" '
+            f'style="background:#8a6d2f;color:#fff;padding:12px 26px;border-radius:4px;text-decoration:none;">{escape(label)}</a></p>'
+            f'<p style="font-size:13px;color:#7a6a50;">Or paste this link into your browser:<br>{escape(url)}</p>')
+
+
+def send_email(to_email: str, subject: str, html: str, text: str = "") -> bool:
+    """Send a single email synchronously. Returns True on success."""
+    if not email_enabled():
+        print("[email] SMTP not configured; skipping send to", to_email)
+        return False
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = formataddr((MAIL_FROM_NAME, MAIL_FROM))
+    msg["To"] = to_email
+    msg["Reply-To"] = MAIL_FROM
+    msg.attach(MIMEText(text or subject, "plain", "utf-8"))
+    msg.attach(MIMEText(html, "html", "utf-8"))
+    try:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
+            server.starttls(context=ssl.create_default_context())
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.sendmail(MAIL_FROM, [to_email], msg.as_string())
+        return True
+    except Exception as e:
+        print(f"[email] send to {to_email} failed: {e}")
+        return False
+
+
+def send_async(to_email: str, subject: str, html: str, text: str = "") -> None:
+    """Fire-and-forget so API requests are not blocked by SMTP latency."""
+    threading.Thread(target=send_email, args=(to_email, subject, html, text), daemon=True).start()
+
+
+# ---------------------------------------------------------------- templates
+
+def send_magic_link(to_email: str, name: str, token: str, minutes: int = 15) -> bool:
+    url = f"{APP_BASE_URL}/api/auth/magic-link/verify?token={token}"
+    body = (f"<p>Dear {escape(name)},</p><p>Use the button below to sign in to the Archives. "
+            f"This link is valid for {minutes} minutes and can be used once.</p>{_button(url, 'Sign in to the Archives')}")
+    return send_email(to_email, "Your sign-in link for the Archives",
+                      _layout("Sign in to the Archives", body),
+                      f"Sign in to the Archives: {url}\nValid for {minutes} minutes.")
+
+
+def send_welcome(to_email: str, name: str, trial_days: int = 30) -> None:
+    body = (f"<p>Dear {escape(name)},</p><p>Welcome to the Five Metal Masonry Sacred Iconography Archive. "
+            f"Your account is ready and your {trial_days}-day trial membership is active.</p>"
+            f"{_button(APP_BASE_URL, 'Enter the Archives')}")
+    send_async(to_email, "Welcome to the Archives", _layout("Welcome to the Archives", body),
+               f"Welcome to the Archives. Your {trial_days}-day trial is active: {APP_BASE_URL}")
+
+
+def send_student_application_received(to_email: str, name: str, institution: str) -> None:
+    body = (f"<p>Dear {escape(name)},</p><p>We have received your Student membership application "
+            f"for <b>{escape(institution)}</b>. A curator will review your ID and you will be notified by email.</p>")
+    send_async(to_email, "Student application received", _layout("Application received", body),
+               "We received your Student membership application. A curator will review it shortly.")
+
+
+def send_student_decision(to_email: str, name: str, approved: bool) -> None:
+    if approved:
+        body = (f"<p>Dear {escape(name)},</p><p>Your Student application has been <b>approved</b>. "
+                f"Sign in and complete payment to activate Student access.</p>{_button(APP_BASE_URL, 'Activate membership')}")
+        subject, title = "Your Student application is approved", "Application approved"
+    else:
+        body = (f"<p>Dear {escape(name)},</p><p>We were unable to approve your Student application. "
+                f"Reply to this email if you believe this is a mistake or wish to resubmit.</p>")
+        subject, title = "Update on your Student application", "Application update"
+    send_async(to_email, subject, _layout(title, body), subject)
+
+
+def send_payment_receipt(to_email: str, name: str, tier_label: str, amount_inr: float) -> None:
+    body = (f"<p>Dear {escape(name)},</p><p>Thank you. Your <b>{escape(tier_label)}</b> membership "
+            f"(&#8377;{int(amount_inr)}/month) is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
+    send_async(to_email, "Membership activated", _layout("Membership activated", body),
+               f"Your {tier_label} membership is active.")

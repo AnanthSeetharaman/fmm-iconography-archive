@@ -35,7 +35,7 @@ from embedding_service import text_to_dense_vector
 BASE_DIR = r"C:\Users\anant\Downloads\Digital Archive-20261024T154816Z-1-001\Digital Archive"
 CACHE_FILE = backend_dir / "data" / "ocr_sor_cache.json"
 GCS_BASE_URL = "https://storage.googleapis.com/fmm-iconography-media/images"
-DATABASE_URL = "postgresql://postgres.igilbusvqtjrbujrrogb:FmmSecureDb2026%21Pass%2399@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
+DATABASE_URL = os.environ["DATABASE_URL"]  # set in your shell or app/.env
 DUCKDB_PATH = str(backend_dir / "data" / "fmm_archive.duckdb")
 
 SERIES_META = {

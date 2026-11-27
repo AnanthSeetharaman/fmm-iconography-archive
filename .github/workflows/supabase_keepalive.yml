@@ -21,8 +21,8 @@ jobs:
 
       - name: 1. Ping Supabase REST API (Edge & Gateway Activity)
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://igilbusvqtjrbujrrogb.supabase.co' }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlnaWxidXN2cXRqcmJ1anJyb2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MzEwMjEsImV4cCI6MjEwNzMwNzAyMX0.MW_7g02clpTeQf0Vte2qGrlTyTvR9HluqxVOuRzFk8Q' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           echo "Pinging Supabase REST API..."
           RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
@@ -39,7 +39,7 @@ jobs:
 
       - name: 2. Execute Direct PostgreSQL Heartbeat (Compute Engine Activity)
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://postgres.igilbusvqtjrbujrrogb:FmmSecureDb2026%21Pass%2399@aws-0-ap-south-1.pooler.supabase.com:6543/postgres' }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           python - << 'EOF'
           import os

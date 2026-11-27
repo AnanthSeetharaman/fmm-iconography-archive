@@ -38,17 +38,26 @@ window.handleEmailPasswordlessLogin = async function () {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Failed to create sign-in link");
 
-    pendingMagicLinkToken = data.token;
+    pendingMagicLinkToken = data.token || "";
 
     // Switch to confirmation view
     const emailSec = document.getElementById("emailAuthSection");
     const sentSec = document.getElementById("magicLinkSentSection");
     const displayEl = document.getElementById("magicLinkEmailDisplay");
 
+    if (data.email_sent) {
+      const t = document.getElementById("magicLinkSentTitle");
+      const p = document.getElementById("magicLinkSentText");
+      const act = document.getElementById("magicLinkActivateBtn");
+      if (t) t.textContent = "Check your email";
+      if (p) p.innerHTML = 'We have sent a sign-in link to <strong id="magicLinkEmailDisplay"></strong>. It is valid for 15 minutes.';
+      if (act) act.style.display = "none";
+    }
+    const displayEl2 = document.getElementById("magicLinkEmailDisplay") || displayEl;
     if (emailSec) emailSec.style.display = "none";
-    if (displayEl) displayEl.textContent = email;
+    if (displayEl2) displayEl2.textContent = email;
     if (sentSec) sentSec.style.display = "block";
-    showToast(`Passwordless link created for ${email}`);
+    showToast(data.email_sent ? `Sign-in link emailed to ${email}` : `Passwordless link created for ${email}`);
   } catch (err) {
     alert("Sign-In Error: " + err.message);
     if (btn) {

@@ -805,7 +805,7 @@ def seed_param_config(conn):
         ("features", "public_front_matter_count", "3", "number", "Number of leading plates (series order) pre-selected as public in the OCR review; explicit per-plate picks override the global preview", False),
         ("features", "enable_drm_protection", "true", "boolean", "Enable right-click and drag protection on archival plates", False),
         ("features", "enable_watermark", "true", "boolean", "Show watermark overlay on plate images", False),
-        ("features", "enable_demo_login", "true", "boolean", "Enable demo login buttons (disable in production)", False),
+        ("features", "enable_demo_login", "false", "boolean", "Enable demo login buttons (disable in production)", False),
         ("features", "enable_google_oauth", "true", "boolean", "Enable Google OAuth sign-in", False),
         ("features", "enable_trial_on_google_sso", "true", "boolean", "Auto-provision free trial on Google SSO sign-in (duration from trial_duration_days)", False),
 
@@ -837,7 +837,7 @@ def seed_param_config(conn):
 
         # Google Cloud
         ("gcp", "google_client_id", "740115620155-q7r0g6cak77kul4u3te9visjlsiqiluj.apps.googleusercontent.com", "string", "Google OAuth 2.0 Web Client ID", False),
-        ("gcp", "google_client_secret", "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", "string", "Google OAuth 2.0 Web Client Secret", True),
+        ("gcp", "google_client_secret", os.environ.get("GOOGLE_CLIENT_SECRET", ""), "string", "Google OAuth 2.0 Web Client Secret", True),
         ("gcp", "cloud_run_region", "asia-south1", "string", "GCP Cloud Run deployment region", False),
         ("gcp", "analytics_tracking_id", "", "string", "Google Analytics 4 Measurement ID", True),
 
