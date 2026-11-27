@@ -7704,7 +7704,7 @@ window.openArchiveRegisterModal = function (defaultType) {
   }
 
   window.selectRegistrationAccessType(defaultType === "student" ? "student" : "scholar");
-  if (modal) modal.classList.add("open");
+  if (modal) modal.classList.add("active");
 };
 
 window.selectRegistrationAccessType = function (type) {
