@@ -4810,6 +4810,62 @@ function renderHomepageRecentAdditions(slides) {
   }).join("");
 }
 
+function renderMobileHomeStudiesCarousel(items) {
+  const track = document.getElementById("mobileStudiesCarouselTrack");
+  const dotsWrap = document.getElementById("mobileStudiesCarouselDots");
+  if (!track || !Array.isArray(items) || items.length === 0) return;
+
+  const published = items.filter(c => Number(c.total_plates || c.total_slides || 0) > 0);
+  if (published.length === 0) return;
+
+  track.innerHTML = published.map(c => {
+    const coverSrc = formatThumbUrl(c.cover_image_url, 480);
+    const title = sanitizeHTML(c.name || c.title || "Study");
+    const plates = Number(c.total_plates || c.total_slides || 0);
+    return `
+      <article class="mobile-study-slide-card" onclick="openStudyFromNav(${c.id})">
+        <div class="mobile-study-slide-img">
+          <img src="${coverSrc}" alt="${title}" decoding="async" />
+        </div>
+        <div class="mobile-study-slide-body">
+          <h3 class="mobile-study-slide-title">${title}</h3>
+          <div class="mobile-study-slide-meta">${plates} Plates</div>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  if (dotsWrap) {
+    dotsWrap.innerHTML = published.map((c, idx) => `
+      <button type="button" class="mobile-carousel-dot ${idx === 0 ? "active" : ""}"
+        aria-label="Go to ${sanitizeHTML(c.name || c.title || `Study ${idx + 1}`)}"
+        onclick="scrollMobileStudiesToIndex(${idx})"></button>
+    `).join("");
+  }
+
+  if (!track.dataset.dotBound) {
+    track.dataset.dotBound = "1";
+    track.addEventListener("scroll", () => {
+      const cards = track.querySelectorAll(".mobile-study-slide-card");
+      if (!cards.length) return;
+      const cardStep = cards[0].offsetWidth + 10;
+      const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
+      const ratio = track.scrollLeft / maxScroll;
+      const activeIdx = Math.min(cards.length - 1, Math.max(0, Math.round(ratio * (cards.length - 1))));
+      const dots = document.querySelectorAll("#mobileStudiesCarouselDots .mobile-carousel-dot");
+      dots.forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+    }, { passive: true });
+  }
+}
+
+window.scrollMobileStudiesToIndex = function(idx) {
+  const track = document.getElementById("mobileStudiesCarouselTrack");
+  if (!track) return;
+  const cards = track.querySelectorAll(".mobile-study-slide-card");
+  if (!cards[idx]) return;
+  track.scrollTo({ left: cards[idx].offsetLeft - 2, behavior: "smooth" });
+};
+
 async function loadHomepageShowcase() {
   try {
     const res = await fetch(`${API_BASE}/api/collections`);
@@ -4831,6 +4887,7 @@ async function loadHomepageShowcase() {
     if (elOpen) elOpen.textContent = String(openAccessPlates);
     loadedCollectionsData = items;
     populateStudiesNavDropdowns(items, (data && data.all_series) || []);
+    renderMobileHomeStudiesCarousel(items);
   } catch (err) {
     console.warn("Homepage showcase load skipped:", err);
   }

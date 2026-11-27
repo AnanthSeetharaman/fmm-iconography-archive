@@ -12412,3 +12412,154 @@ h1, h2, h3, h4, p, li, span, a, button {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ============================================================================
+   MOBILE-ONLY BROWSE ICONOGRAPHIC STUDIES CAROUSEL (REPLACES FROM THE ARCHIVES)
+   ============================================================================ */
+.mobile-home-studies-section {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Hide desktop "From the Archives" block & redundant hero Browse button on mobile */
+  #tab-search .hero-right {
+    display: none !important;
+  }
+
+  #tab-search .hero-buttons {
+    display: none !important;
+  }
+
+  /* Show Browse Iconographic Studies Carousel right after Search */
+  .mobile-home-studies-section {
+    display: flex !important;
+    flex-direction: column;
+    gap: 12px;
+    order: 5;
+    margin-top: 26px;
+  }
+
+  .mobile-home-studies-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mobile-studies-viewall {
+    border: 0;
+    background: transparent;
+    color: #c9a66b;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 4px 2px;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-studies-carousel-track {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 6px;
+  }
+
+  .mobile-studies-carousel-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 2 full cards + peek of 3rd visible at a time */
+  .mobile-study-slide-card {
+    flex: 0 0 43.5%;
+    min-width: 142px;
+    scroll-snap-align: start;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(212, 166, 86, 0.24);
+    background: #14120f;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+  }
+
+  [data-theme="light"] .mobile-study-slide-card {
+    background: var(--paper-card);
+    border-color: var(--line);
+  }
+
+  .mobile-study-slide-img {
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #0d0b09;
+  }
+
+  .mobile-study-slide-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    display: block;
+  }
+
+  .mobile-study-slide-body {
+    padding: 9px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .mobile-study-slide-title {
+    font-family: var(--font-serif);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin: 0;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  [data-theme="dark"] .mobile-study-slide-title {
+    color: #f3ede2;
+  }
+
+  .mobile-study-slide-meta {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #c9a66b;
+  }
+
+  /* Carousel Indicator Dots */
+  .mobile-studies-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding-top: 2px;
+  }
+
+  .mobile-carousel-dot {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(212, 166, 86, 0.3);
+    cursor: pointer;
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+
+  .mobile-carousel-dot.active {
+    width: 22px;
+    background: #d4a656;
+  }
+}

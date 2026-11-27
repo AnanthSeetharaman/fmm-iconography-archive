@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=65">
+  <link rel="stylesheet" href="styles.css?v=66">
 </head>
 
 <body class="drm-protected">
@@ -334,6 +334,23 @@
 
       <!-- Dynamic Study Results Container -->
       <div id="scholarResultsContainer"></div>
+
+      <!-- Mobile-Only Browse Iconographic Studies Carousel (Replaces "From the Archives" on <= 768px) -->
+      <div class="mobile-home-studies-section" id="mobileStudiesCarouselSection">
+        <div class="mobile-home-studies-head">
+          <div>
+            <div class="eyebrow">Thematic Studies</div>
+            <h2 class="home-section-title">Browse Iconographic Studies</h2>
+          </div>
+          <button type="button" class="mobile-studies-viewall" onclick="switchTab('collections')">
+            All Studies &rarr;
+          </button>
+        </div>
+        <div class="mobile-studies-carousel-track" id="mobileStudiesCarouselTrack">
+          <!-- Populated dynamically from /api/collections -->
+        </div>
+        <div class="mobile-studies-dots" id="mobileStudiesCarouselDots" role="tablist" aria-label="Iconographic Studies carousel pagination"></div>
+      </div>
 
       <!-- The Archives in Numbers (Dynamic DB Counts) -->
       <div class="home-section-block home-numbers-section" id="homeArchivesStats">
@@ -2465,7 +2482,7 @@
 
   <script src="assets/gallery_3d.js"></script>
   <script src="assets/hero_3d_iconography.js?v=3"></script>
-  <script src="app.js?v=91"></script>
+  <script src="app.js?v=92"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
