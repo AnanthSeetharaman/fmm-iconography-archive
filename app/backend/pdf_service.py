@@ -5,12 +5,14 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 STORAGE_DIR = Path(__file__).resolve().parent / "storage"
 PDF_CACHE_DIR = STORAGE_DIR / "pdf_cache"
-SERIES_PDF_CACHE_DIR = PDF_CACHE_DIR / "series"
-PLATES_CACHE_DIR = PDF_CACHE_DIR / "plates"
+# Versioned cache dirs: bumping WATERMARK_CACHE_VERSION guarantees older cached PDFs are never served
+WATERMARK_CACHE_VERSION = "wm2"
+SERIES_PDF_CACHE_DIR = PDF_CACHE_DIR / f"series_{WATERMARK_CACHE_VERSION}"
+PLATES_CACHE_DIR = PDF_CACHE_DIR / f"plates_{WATERMARK_CACHE_VERSION}"
 RAW_IMAGES_CACHE_DIR = PDF_CACHE_DIR / "raw_images"
 
 # Ensure cache directories exist
@@ -18,6 +20,81 @@ for _dir in [SERIES_PDF_CACHE_DIR, PLATES_CACHE_DIR, RAW_IMAGES_CACHE_DIR]:
     _dir.mkdir(parents=True, exist_ok=True)
 
 MAX_DIMENSION = 2200  # Cap very large images to keep PDF size reasonable
+
+# Mandatory watermark carried on every page of every downloaded PDF
+PDF_WATERMARK_TEXT = "Indian Iconography Archives | \u00a9 Five Metal Masonry"
+
+_WATERMARK_FONT_CANDIDATES = [
+    "/System/Library/Fonts/Supplemental/Georgia.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+_WATERMARK_BOLD_FONT_CANDIDATES = [
+    "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
+
+
+def _load_watermark_font(size: int, bold: bool = False):
+    candidates = _WATERMARK_BOLD_FONT_CANDIDATES + _WATERMARK_FONT_CANDIDATES if bold else _WATERMARK_FONT_CANDIDATES
+    for fp in candidates:
+        if Path(fp).exists():
+            try:
+                return ImageFont.truetype(fp, size=size)
+            except Exception:
+                pass
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def apply_pdf_watermark(img: Image.Image) -> Image.Image:
+    """
+    Stamps the archival watermark onto a page image: a subtle footer band
+    (bottom-right) plus a faint diagonal centre mark, so the attribution
+    survives cropping without obscuring the plate.
+    """
+    base = img.convert("RGBA")
+    w, h = base.size
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # 1. Footer band watermark (legible attribution)
+    foot_size = max(14, int(min(w, h) * 0.022))
+    f_foot = _load_watermark_font(foot_size)
+    bbox = draw.textbbox((0, 0), PDF_WATERMARK_TEXT, font=f_foot)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    pad = max(8, int(foot_size * 0.6))
+    margin = max(12, int(min(w, h) * 0.02))
+    x1, y1 = w - margin, h - margin
+    x0, y0 = x1 - tw - pad * 2, y1 - th - pad * 2
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=pad, fill=(20, 16, 12, 150))
+    draw.text((x0 + pad - bbox[0], y0 + pad - bbox[1]), PDF_WATERMARK_TEXT, font=f_foot, fill=(245, 235, 215, 235))
+
+    # 2. Diagonal centre watermark (clearly visible & crop-resistant), auto-sized to fit within the page
+    diag_size = max(20, int(min(w, h) * 0.052))
+    while True:
+        f_diag = _load_watermark_font(diag_size, bold=True)
+        dbox = draw.textbbox((0, 0), PDF_WATERMARK_TEXT, font=f_diag)
+        dw, dh = dbox[2] - dbox[0], dbox[3] - dbox[1]
+        stamp = Image.new("RGBA", (dw + 24, dh + 24), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(stamp)
+        # Subtle light offset + rich dark bronze fill so watermark reads cleanly on both parchment and dark plates
+        sd.text((13 - dbox[0], 13 - dbox[1]), PDF_WATERMARK_TEXT, font=f_diag, fill=(255, 248, 234, 65))
+        sd.text((12 - dbox[0], 12 - dbox[1]), PDF_WATERMARK_TEXT, font=f_diag, fill=(56, 38, 18, 118))
+        stamp = stamp.rotate(30, expand=True, resample=Image.BICUBIC)
+        if (stamp.width <= w * 0.88 and stamp.height <= h * 0.88) or diag_size <= 14:
+            break
+        diag_size = int(diag_size * 0.9)
+    sx, sy = (w - stamp.width) // 2, (h - stamp.height) // 2
+    overlay.alpha_composite(stamp, (max(0, sx), max(0, sy)))
+
+    return Image.alpha_composite(base, overlay).convert("RGB")
 
 
 def sanitize_filename_part(text: str, default: str = "item") -> str:
@@ -118,8 +195,8 @@ def _load_image_for_pdf(path: Path) -> Optional[Image.Image]:
 
 def generate_image_only_pdf(image_urls: List[str], target_path: Optional[Path] = None) -> io.BytesIO:
     """
-    Build a PDF containing ONLY the images — one image per page, no text,
-    borders, watermarks, or templates. Each page is sized to its image.
+    Build a PDF containing the plate images — one image per page, each page sized
+    to its image — with the mandatory archival watermark stamped on every page.
     Optionally saves directly to target_path on disk for persistent caching.
     """
     pages: List[Image.Image] = []
@@ -130,12 +207,12 @@ def generate_image_only_pdf(image_urls: List[str], target_path: Optional[Path] =
             continue
         img = _load_image_for_pdf(path)
         if img is not None:
-            pages.append(img)
+            pages.append(apply_pdf_watermark(img))
 
     buffer = io.BytesIO()
     if not pages:
-        # Nothing resolved — emit a single blank page so the response is a valid PDF
-        blank = Image.new("RGB", (1240, 1754), (255, 255, 255))
+        # Nothing resolved — emit a single blank (watermarked) page so the response is a valid PDF
+        blank = apply_pdf_watermark(Image.new("RGB", (1240, 1754), (255, 255, 255)))
         if target_path:
             target_path.parent.mkdir(parents=True, exist_ok=True)
             blank.save(str(target_path), format="PDF")

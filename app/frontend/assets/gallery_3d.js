@@ -252,13 +252,13 @@ class FMMBronzeGallery3D {
 
         // Title Copy
         ctx.fillStyle = '#1c2024';
-        ctx.font = 'bold 32px Georgia, serif';
+        ctx.font = 'bold 24px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText('FIVE METAL MASONRY', 256, 120);
+        ctx.fillText('INDIAN ICONOGRAPHY ARCHIVES', 256, 120);
 
         ctx.fillStyle = '#b75b34';
-        ctx.font = 'italic 22px Inter, sans-serif';
-        ctx.fillText('SACRED BRONZE ARCHIVE', 256, 160);
+        ctx.font = 'italic 16px Inter, sans-serif';
+        ctx.fillText('A Digital Research Corpus by Five Metal Masonry', 256, 156);
 
         ctx.fillStyle = '#4a443b';
         ctx.font = '24px Georgia, serif';

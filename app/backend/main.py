@@ -53,6 +53,13 @@ from email_service import (
     send_trial_reminder,
 )
 from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
+from editorial_service import (
+    ensure_editorial_columns,
+    backfill_editorial_fields,
+    parse_tags_json,
+    extract_faithful_plate_text_and_refs,
+    derive_material_iconographic_tags,
+)
 
 # Initialize FastAPI App
 app = FastAPI(
@@ -510,12 +517,13 @@ def _consume_magic_link_token(token: str) -> Optional[Dict[str, Any]]:
 def _expired_magic_link_html() -> HTMLResponse:
     html = (
         "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>Sign-in link expired — Archives at Five Metal Masonry</title></head>"
+        "<title>Sign-in link expired — Indian Iconography Archives</title></head>"
         "<body style='margin:0;background:#f6f1e7;font-family:Georgia,serif;color:#1f1c18;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px'>"
         "<div style='max-width:460px;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center'>"
-        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;margin-bottom:8px'>Five Metal Masonry</div>"
+        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;font-weight:700;margin-bottom:2px'>Indian Iconography Archives</div>"
+        "<div style='font-size:11.5px;color:#6b645c;margin-bottom:12px'>A Digital Research Corpus by Five Metal Masonry</div>"
         "<h1 style='font-size:22px;font-weight:normal;margin:0 0 12px'>Sign-in link expired or already used</h1>"
-        "<p style='font-size:15px;line-height:1.6;color:#4a4339;margin:0 0 22px'>For security, each sign-in link works once and expires after 15 minutes. Please request a fresh link on the Archives website.</p>"
+        "<p style='font-size:15px;line-height:1.6;color:#4a4339;margin:0 0 22px'>For security, each sign-in link works once and expires after 15 minutes. Please request a fresh verification code on the Archives website.</p>"
         "<a href='/#search' style='display:inline-block;padding:12px 24px;background:#8a6d2f;color:#fffdf8;text-decoration:none;font-size:14px;border-radius:3px'>Return to the Archives</a>"
         "</div></body></html>"
     )
@@ -577,11 +585,12 @@ def api_verify_magic_link_get(token: str):
     html = (
         "<!doctype html><html><head><meta charset='utf-8'><meta name='robots' content='noindex'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>Confirm Sign-In — Archives at Five Metal Masonry</title></head>"
+        "<title>Confirm Sign-In — Indian Iconography Archives</title></head>"
         "<body style='margin:0;background:#f6f1e7;font-family:Georgia,serif;color:#1f1c18;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px'>"
         "<form method='POST' action='/api/auth/magic-link/complete' style='max-width:440px;width:100%;background:#fffdf8;border:1px solid #dfd5c2;padding:32px;text-align:center;box-sizing:border-box'>"
         "<input type='hidden' name='token' value='" + safe_tok + "'>"
-        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;margin-bottom:8px'>Five Metal Masonry</div>"
+        "<div style='font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#8a6d2f;font-weight:700;margin-bottom:2px'>Indian Iconography Archives</div>"
+        "<div style='font-size:11.5px;color:#6b645c;margin-bottom:12px'>A Digital Research Corpus by Five Metal Masonry</div>"
         "<h1 style='font-size:22px;font-weight:normal;margin:0 0 10px'>Confirm your sign-in</h1>"
         "<p style='font-size:14.5px;line-height:1.55;color:#4a4339;margin:0 0 22px'>Tap below to enter the Archives as <strong>" + safe_email + "</strong>.</p>"
         "<button type='submit' style='width:100%;padding:13px 24px;background:#8a6d2f;color:#fffdf8;border:0;font-family:Georgia,serif;font-size:15px;border-radius:4px;cursor:pointer'>Confirm &amp; Enter the Archives</button>"
@@ -1811,7 +1820,7 @@ def api_auth_me(request: Request):
         tier, tier_name = "curator", "Admin Curator"
     elif sub_status == "active" and sub_tier in ("student", "scholar_pro", "scholar"):
         tier = sub_tier
-        tier_name = "Student Scholar (\u20b9350/mo)" if sub_tier == "student" else "Scholar (\u20b9750/mo)"
+        tier_name = "Student Scholar" if sub_tier == "student" else "Scholar Pro"
     elif has_sub:
         tier, tier_name = "trial_member", "Scholar Pro (Trial Member)"
     else:
@@ -2674,11 +2683,14 @@ def api_get_series_plates(series_id: str, request: Request):
     # Active 7-Day Free Trial grants full viewing access across all series (PDF downloads remain limited to 1)
     can_access_volume = can_access_all or is_trial_sub
 
+    ensure_editorial_columns(conn)
     plates_raw = conn.execute("""
         SELECT 
             ROW_NUMBER() OVER (ORDER BY st.id ASC, sl.slide_number ASC, sl.id ASC) as plate_number,
             st.id as study_id,
             st.title as study_title,
+            st.study_number,
+            st.created_at as study_created_at,
             sl.id as slide_id,
             sl.slide_number,
             sl.slide_title,
@@ -2686,27 +2698,46 @@ def api_get_series_plates(series_id: str, request: Request):
             sl.thumbnail_url,
             sl.caption,
             sl.cleaned_text,
-            sl.is_public
+            sl.is_public,
+            sl.overview,
+            sl.plate_text,
+            sl.additional_notes,
+            sl.plate_references,
+            sl.iconographic_tags,
+            sl.review_status,
+            sl.content_version
         FROM studies st
         JOIN study_slides sl ON sl.study_id = st.id
         WHERE st.series_id = ?
         ORDER BY plate_number ASC;
     """, (s_id,)).fetchall()
 
+    is_staff = user_role in ["admin", "curator"]
     plates = []
     for p in plates_raw:
-        plate_num, st_id, st_title, sl_id, sl_num, sl_title, img_url, thumb_url, caption, cleaned_text, is_pub = p
-        
+        (
+            plate_num, st_id, st_title, st_num, st_created,
+            sl_id, sl_num, sl_title, img_url, thumb_url,
+            caption, cleaned_text, is_pub,
+            ed_overview, ed_plate_text, ed_add_notes, ed_refs, ed_tags, ed_status, ed_ver
+        ) = p
+
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_volume or is_plate_public
 
         clean_st_title = clean_archival_title(st_title or "")
         display_title = clean_archival_title(sl_title or st_title or f"Plate {plate_num:02d}")
-        clean_text_val = clean_archival_text(cleaned_text or "")
-        clean_caption_val = clean_archival_text(caption or "")
+        overview_val = (ed_overview or clean_archival_text(caption or "")).strip()
+        plate_text_val = (ed_plate_text or clean_archival_text(cleaned_text or "")).strip()
+        rev_status = (ed_status or "reviewed").strip().lower()
+        # Only publish additional_notes when reviewed & non-empty (or staff preview)
+        add_notes_val = (ed_add_notes or "").strip() if (rev_status == "reviewed" or is_staff) else ""
+        refs_val = (ed_refs or "").strip()
+        tags_list = parse_tags_json(ed_tags)
+        pub_date = st_created.strftime("%d %b %Y") if hasattr(st_created, "strftime") else None
 
-        snippet = (clean_text_val or clean_caption_val or "")[:200].strip()
-        if snippet and len(clean_text_val or clean_caption_val or "") > 200:
+        snippet = (overview_val or plate_text_val or "")[:200].strip()
+        if snippet and len(overview_val or plate_text_val or "") > 200:
             snippet += "..."
 
         plates.append({
@@ -2715,13 +2746,25 @@ def api_get_series_plates(series_id: str, request: Request):
             "plate_badge": f"Plate {plate_num:02d}",
             "study_id": st_id,
             "study_title": clean_st_title,
+            "study_number": st_num or f"Study {plate_num:02d}",
+            "series_id": s_id,
+            "series_name": s_name,
+            "series_slug": s_slug,
+            "published_date": pub_date,
             "slide_id": sl_id,
             "slide_number": sl_num,
             "title": display_title,
             "image_url": img_url if can_access_plate else None,
             "thumbnail_url": thumb_url or img_url,
-            "caption": clean_caption_val if can_access_plate else ((clean_caption_val[:140] + "...") if clean_caption_val else ""),
-            "cleaned_text": clean_text_val if can_access_plate else (snippet or ""),
+            "overview": overview_val if can_access_plate else ((overview_val[:160] + "...") if len(overview_val) > 160 else overview_val),
+            "plate_text": plate_text_val if can_access_plate else "",
+            "additional_notes": add_notes_val if can_access_plate else "",
+            "references": refs_val if can_access_plate else "",
+            "iconographic_tags": tags_list if can_access_plate else tags_list[:3],
+            "review_status": rev_status,
+            "content_version": int(ed_ver or 1),
+            "caption": overview_val if can_access_plate else ((overview_val[:140] + "...") if overview_val else ""),
+            "cleaned_text": plate_text_val if can_access_plate else (snippet or ""),
             "snippet": snippet,
             "is_public": is_plate_public,
             "can_access": can_access_plate
@@ -2758,10 +2801,12 @@ def api_get_study(study_id: str, request: Request):
         user_agent=request.headers.get("user-agent")
     )
     conn = get_db()
+    ensure_editorial_columns(conn)
     study = conn.execute("""
         SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
                ser.name AS series_name, s.access_level, s.summary_markdown,
-               s.cover_image_url, s.total_slides, ser.id AS series_id
+               s.cover_image_url, s.total_slides, ser.id AS series_id,
+               ser.slug AS series_slug, s.created_at
         FROM studies s
         JOIN series ser ON s.series_id = ser.id
         WHERE s.id = ? OR s.slug = ?
@@ -2818,7 +2863,8 @@ def api_get_study(study_id: str, request: Request):
         # 2. Otherwise (standalone multi-slide study), expose the first 3 slides and blur the rest.
         all_slides = conn.execute("""
             SELECT id, slide_number, slide_title, image_url, thumbnail_url,
-                   caption, extracted_ocr_text, cleaned_text, visual_elements_summary, is_public
+                   caption, extracted_ocr_text, cleaned_text, visual_elements_summary, is_public,
+                   overview, plate_text, additional_notes, plate_references, iconographic_tags, review_status, content_version
             FROM study_slides
             WHERE study_id = ?
             ORDER BY slide_number ASC
@@ -2847,15 +2893,28 @@ def api_get_study(study_id: str, request: Request):
                 can_view = bool(sl[9]) or (idx < prev_count)
             if can_view:
                 unlocked_count += 1
+            ov_val = (sl[10] or sl[5] or "").strip()
+            pt_val = (sl[11] or "").strip()
+            rev_st = (sl[15] or "reviewed").strip().lower()
+            add_nt = (sl[12] or "").strip() if rev_st == "reviewed" else ""
+            rf_val = (sl[13] or "").strip()
+            tg_val = parse_tags_json(sl[14])
             preview_slides.append({
                 "id": sl[0],
                 "slide_number": sl[1],
                 "slide_title": sl[2],
                 "image_url": sl[3] if can_view else None,
                 "thumbnail_url": sl[4] or sl[3],
-                "caption": sl[5] if can_view else ((sl[5][:120] + "...") if sl[5] else ""),
-                "raw_ocr": sl[6] if can_view else "",
-                "cleaned_text": sl[7] if can_view else "",
+                "overview": ov_val if can_view else ((ov_val[:140] + "...") if len(ov_val) > 140 else ov_val),
+                "plate_text": pt_val if can_view else "",
+                "additional_notes": add_nt if can_view else "",
+                "references": rf_val if can_view else "",
+                "iconographic_tags": tg_val if can_view else tg_val[:3],
+                "review_status": rev_st,
+                "content_version": int(sl[16] or 1),
+                "caption": ov_val if can_view else ((ov_val[:120] + "...") if ov_val else ""),
+                "raw_ocr": sl[6] if (can_view and is_staff) else "",
+                "cleaned_text": pt_val if can_view else "",
                 "summary": sl[8] if can_view else "",
                 "is_public": bool(sl[9]),
                 "is_locked": not can_view,
@@ -2867,8 +2926,9 @@ def api_get_study(study_id: str, request: Request):
         lock_message = (
             "Free Explorer shows the introductory plates (up to Table of Contents / first 3 slides). "
             "Register for a complimentary 7-day free trial (full viewing access + 1 PDF download), or "
-            "subscribe to Student Scholar (\u20b9149/mo) or Scholar Pro (\u20b9399/mo)."
+            "subscribe to Student Scholar (\u20b9175.82/mo) or Scholar Pro (\u20b9470.82/mo)."
         )
+        pub_dt = study[12].strftime("%d %b %Y") if (len(study) > 12 and hasattr(study[12], "strftime")) else None
         return {
             "id": study[0],
             "slug": study[1],
@@ -2876,6 +2936,8 @@ def api_get_study(study_id: str, request: Request):
             "subtitle": study[3],
             "study_number": study[4],
             "series_name": study[5],
+            "series_slug": study[11] if len(study) > 11 else None,
+            "published_date": pub_dt,
             "access_level": study[6],
             "summary": study[7],
             "cover_image_url": study[8],
@@ -2892,10 +2954,11 @@ def api_get_study(study_id: str, request: Request):
             "taxonomy": []
         }
 
-    # Fetch all slides
+    # Fetch all slides with structured editorial fields
     slides = conn.execute("""
         SELECT id, slide_number, slide_title, image_url, thumbnail_url,
-               caption, extracted_ocr_text, cleaned_text, visual_elements_summary, is_public
+               caption, extracted_ocr_text, cleaned_text, visual_elements_summary, is_public,
+               overview, plate_text, additional_notes, plate_references, iconographic_tags, review_status, content_version
         FROM study_slides
         WHERE study_id = ?
         ORDER BY slide_number ASC
@@ -2913,6 +2976,35 @@ def api_get_study(study_id: str, request: Request):
 
     conn.close()
 
+    pub_dt = study[12].strftime("%d %b %Y") if (len(study) > 12 and hasattr(study[12], "strftime")) else None
+    slide_dicts = []
+    for sl in slides:
+        ov_val = (sl[10] or sl[5] or "").strip()
+        pt_val = (sl[11] or "").strip()
+        rev_st = (sl[15] or "reviewed").strip().lower()
+        add_nt = (sl[12] or "").strip() if (rev_st == "reviewed" or is_staff) else ""
+        rf_val = (sl[13] or "").strip()
+        tg_val = parse_tags_json(sl[14])
+        slide_dicts.append({
+            "id": sl[0],
+            "slide_number": sl[1],
+            "slide_title": sl[2],
+            "image_url": sl[3],
+            "thumbnail_url": sl[4],
+            "overview": ov_val,
+            "plate_text": pt_val,
+            "additional_notes": add_nt,
+            "references": rf_val,
+            "iconographic_tags": tg_val,
+            "review_status": rev_st,
+            "content_version": int(sl[16] or 1),
+            "caption": ov_val,
+            "raw_ocr": sl[6] if is_staff else "",
+            "cleaned_text": pt_val,
+            "summary": sl[8],
+            "is_public": bool(sl[9]),
+        })
+
     return {
         "id": study[0],
         "slug": study[1],
@@ -2920,25 +3012,14 @@ def api_get_study(study_id: str, request: Request):
         "subtitle": study[3],
         "study_number": study[4],
         "series_name": study[5],
+        "series_slug": study[11] if len(study) > 11 else None,
+        "published_date": pub_dt,
         "access_level": study[6],
         "summary": study[7],
         "cover_image_url": study[8],
         "total_slides": study[9],
         "series_id": study[10],
-        "slides": [
-            {
-                "id": sl[0],
-                "slide_number": sl[1],
-                "slide_title": sl[2],
-                "image_url": sl[3],
-                "thumbnail_url": sl[4],
-                "caption": sl[5],
-                "raw_ocr": sl[6],
-                "cleaned_text": sl[7],
-                "summary": sl[8],
-                "is_public": bool(sl[9])
-            } for sl in slides
-        ],
+        "slides": slide_dicts,
         "taxonomy": [
             {
                 "term": m[0],
@@ -3179,6 +3260,154 @@ def api_download_series_pdf(series_id: str, request: Request):
         filename=canonical_filename,
         headers={"Content-Disposition": f'attachment; filename="{canonical_filename}"'}
     )
+
+
+@app.get("/api/plates/{plate_id}")
+def api_get_single_plate(plate_id: str, request: Request):
+    """Returns structured archival plate & editorial metadata with server-side membership gating."""
+    user = get_current_user_from_request(request)
+    user_role = user.get("role") if user else "guest"
+    is_staff = user_role in ["admin", "curator"]
+    user_id = user.get("sub") if user else None
+
+    conn = get_db()
+    try:
+        ensure_editorial_columns(conn)
+        has_active_sub = False
+        if user_id:
+            sub_row = conn.execute("""
+                SELECT tier FROM user_subscriptions
+                WHERE user_id = ? AND status = 'active'
+                  AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP)
+                ORDER BY created_at DESC LIMIT 1;
+            """, (user_id,)).fetchone()
+            if sub_row and sub_row[0]:
+                has_active_sub = True
+
+        row = conn.execute("""
+            SELECT sl.id, sl.study_id, sl.slide_number, sl.slide_title, sl.image_url, sl.thumbnail_url,
+                   sl.caption, sl.extracted_ocr_text, sl.is_public,
+                   sl.overview, sl.plate_text, sl.additional_notes, sl.plate_references,
+                   sl.iconographic_tags, sl.review_status, sl.content_version,
+                   st.title AS study_title, st.study_number, st.access_level, st.created_at,
+                   ser.id AS series_id, ser.name AS series_name, ser.slug AS series_slug
+            FROM study_slides sl
+            JOIN studies st ON st.id = sl.study_id
+            LEFT JOIN series ser ON ser.id = st.series_id
+            WHERE sl.id = ? LIMIT 1;
+        """, (plate_id,)).fetchone()
+
+        if not row:
+            raise HTTPException(status_code=404, detail="Plate not found")
+
+        (
+            pid, st_id, sl_num, sl_title, img_url, thumb_url,
+            caption, raw_ocr, is_pub,
+            ed_overview, ed_plate_text, ed_add_notes, ed_refs,
+            ed_tags, ed_status, ed_ver,
+            st_title, st_num, acc_lvl, st_created,
+            ser_id, ser_name, ser_slug
+        ) = row
+
+        can_access = bool(is_staff or has_active_sub or is_pub or acc_lvl == "public" or st_id == "s_ganesa_001")
+        ov_val = (ed_overview or clean_archival_text(caption or "")).strip()
+        pt_val = (ed_plate_text or "").strip()
+        rev_st = (ed_status or "reviewed").strip().lower()
+        add_nt = (ed_add_notes or "").strip() if (rev_st == "reviewed" or is_staff) else ""
+        rf_val = (ed_refs or "").strip()
+        tags_list = parse_tags_json(ed_tags)
+        pub_date = st_created.strftime("%d %b %Y") if hasattr(st_created, "strftime") else None
+
+        return {
+            "id": pid,
+            "slide_id": pid,
+            "study_id": st_id,
+            "study_title": clean_archival_title(st_title or ""),
+            "study_number": st_num or "Study 01",
+            "series_id": ser_id,
+            "series_name": ser_name or "Indian Iconography Archives",
+            "series_slug": ser_slug or "archive",
+            "plate_number": sl_num or 1,
+            "slide_number": sl_num or 1,
+            "title": clean_archival_title(sl_title or st_title or f"Plate {sl_num or 1:02d}"),
+            "image_url": img_url if can_access else None,
+            "thumbnail_url": thumb_url or img_url,
+            "overview": ov_val if can_access else ((ov_val[:160] + "...") if len(ov_val) > 160 else ov_val),
+            "plate_text": pt_val if can_access else "",
+            "additional_notes": add_nt if can_access else "",
+            "references": rf_val if can_access else "",
+            "iconographic_tags": tags_list if can_access else tags_list[:3],
+            "raw_ocr_text": raw_ocr if is_staff else None,
+            "review_status": rev_st,
+            "content_version": int(ed_ver or 1),
+            "published_date": pub_date,
+            "is_public": bool(is_pub),
+            "can_access": can_access,
+        }
+    finally:
+        conn.close()
+
+
+class EditorialPlateUpdatePayload(BaseModel):
+    overview: Optional[str] = None
+    plate_text: Optional[str] = None
+    additional_notes: Optional[str] = None
+    references: Optional[str] = None
+    iconographic_tags: Optional[List[str]] = None
+    review_status: Optional[str] = None
+
+
+@app.put("/api/admin/plates/{plate_id}/editorial")
+def api_admin_update_plate_editorial(plate_id: str, payload: EditorialPlateUpdatePayload, request: Request):
+    """
+    Admin/Curator editorial workflow endpoint:
+    Updates reviewed overview, faithful plate_text, verified additional_notes, references,
+    and controlled iconographic_tags while preserving raw extracted_ocr_text untouched
+    and incrementing content_version.
+    """
+    from datetime import datetime, timezone
+
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["admin", "curator"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+
+    conn = get_db()
+    try:
+        ensure_editorial_columns(conn)
+        cur = conn.execute(
+            """
+            SELECT overview, plate_text, additional_notes, plate_references, iconographic_tags, review_status, content_version
+            FROM study_slides WHERE id = ? LIMIT 1;
+            """,
+            (plate_id,),
+        ).fetchone()
+        if not cur:
+            raise HTTPException(status_code=404, detail="Plate not found")
+
+        new_ov = payload.overview.strip() if payload.overview is not None else cur[0]
+        new_pt = payload.plate_text.strip() if payload.plate_text is not None else cur[1]
+        new_an = (payload.additional_notes.strip() or None) if payload.additional_notes is not None else cur[2]
+        new_rf = (payload.references.strip() or None) if payload.references is not None else cur[3]
+        new_tg = json.dumps(payload.iconographic_tags, ensure_ascii=False) if payload.iconographic_tags is not None else cur[4]
+        new_st = (payload.review_status or cur[5] or "reviewed").strip().lower()
+        if new_st not in {"draft", "pending_review", "reviewed"}:
+            raise HTTPException(status_code=400, detail="review_status must be 'draft', 'pending_review', or 'reviewed'.")
+        new_ver = int(cur[6] or 1) + 1
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        conn.execute(
+            """
+            UPDATE study_slides
+            SET overview = ?, plate_text = ?, additional_notes = ?, plate_references = ?,
+                iconographic_tags = ?, review_status = ?, last_reviewed_at = ?, content_version = ?
+            WHERE id = ?;
+            """,
+            (new_ov, new_pt, new_an, new_rf, new_tg, new_st, now_utc, new_ver, plate_id),
+        )
+        conn.commit()
+        return {"status": "success", "plate_id": plate_id, "review_status": new_st, "content_version": new_ver}
+    finally:
+        conn.close()
 
 
 @app.get("/api/plates/{plate_id}/download")
@@ -4526,6 +4755,14 @@ def _prewarm_homepage_caches():
 
 @app.on_event("startup")
 def _on_startup_prewarm():
+    try:
+        conn = get_db()
+        try:
+            backfill_editorial_fields(conn)
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"[startup] Editorial backfill note: {e}")
     _prewarm_homepage_caches()
 
 # ----------------------------------------------------------------------------

@@ -93,7 +93,7 @@ window.confirmMagicLinkLogin = async function () {
     if (!res.ok) throw new Error(data.detail || "Verification failed");
 
     state.currentUser = data.user;
-    sessionStorage.setItem("fmm_pending_toast", `Welcome to FMM Archive, ${data.user.full_name}! (7-Day Trial Active)`);
+    sessionStorage.setItem("fmm_pending_toast", `Welcome to Indian Iconography Archives, ${data.user.full_name}!`);
     closeModal("authModal");
     window.location.reload();
   } catch (err) {
@@ -820,7 +820,7 @@ function switchTab(tabId, opts = {}) {
   }
   state.activeTab = tabId;
   if (tabId !== "policy") {
-    document.title = "Indian Iconography Archives — Five Metal Masonry";
+    document.title = "Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry";
   }
   try {
     if (!opts.fromPopstate && tabId !== "policy") {
@@ -1283,7 +1283,7 @@ window.executeSignOut = async function () {
   state.currentUser = null;
   const dropdown = document.getElementById("userDropdownMenu");
   if (dropdown) dropdown.classList.remove("show");
-  sessionStorage.setItem("fmm_pending_toast", "Logged out of FMM Archive.");
+  sessionStorage.setItem("fmm_pending_toast", "Signed out of Indian Iconography Archives.");
   // Full page reload back to base url
   window.location.href = window.location.pathname;
 };
@@ -1956,7 +1956,7 @@ function renderSearchResults(studies) {
                 <img class="slide-image" id="slide-img-${study.study_id}" src="${formatThumbUrl(slides[curSlideIdx].image_url, 640)}" onerror="this.style.display='none';" loading="lazy" decoding="async" alt="Carousel Slide Plate">
                 <!-- DRM Invisible Shield to block right click & drag -->
                 <div class="drm-shield" title="Archival Protected Image. Right click disabled."></div>
-                <div class="watermark-badge">Five Metal Masonry · Digital Archive</div>
+                <div class="watermark-badge">Indian Iconography Archives · Five Metal Masonry</div>
               </div>
 
             </div>
@@ -2024,7 +2024,7 @@ function renderSearchResults(studies) {
 
             <div class="card-actions-row" style="display:flex; gap:8px; align-items:center; margin-top:4px;">
               <button class="btn-primary view-study-details-btn" style="flex:1; justify-content:center; padding:7px 14px; font-size:12px;">
-                <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Study Notes &amp; Corpus
+                <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span> Text &amp; Notes
               </button>
               <button class="btn-primary btn-gold download-study-pdf-btn" style="padding:7px 16px; font-size:12px; font-weight:700;" title="Download Research PDF for this study">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> PDF
@@ -4511,6 +4511,26 @@ async function loadTaxonomyData() {
 
 function openLightbox(imageUrl, title, plateId = null) {
   window._activeLightboxPlateId = plateId;
+  if (plateId && typeof window.openArchivalViewerByPlateId === "function") {
+    window.openArchivalViewerByPlateId(plateId, "plate");
+    return;
+  }
+  if (imageUrl && typeof window.openArchivalViewer === "function") {
+    window.openArchivalViewer({
+      plates: [{
+        id: plateId || "",
+        title: title || "Archival Plate",
+        image_url: imageUrl,
+        overview: "",
+        plate_text: "",
+        can_access: true,
+        is_public: true,
+      }],
+      index: 0,
+      initialMode: "plate",
+    });
+    return;
+  }
   const modal = document.getElementById("lightboxModal");
   document.getElementById("lightboxImg").src = imageUrl;
   document.getElementById("lightboxTitle").innerText = title;
@@ -5138,7 +5158,7 @@ async function loadCollectionsView() {
   grid.innerHTML = `
     <div class="loading-state-box" style="grid-column: 1 / -1; text-align:center; padding:50px;">
       <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px; height:32px;" alt="" />
-      <div style="margin-top:12px; color:var(--muted); font-size:14px;">Loading Sacred Bronze Collections...</div>
+      <div style="margin-top:12px; color:var(--muted); font-size:14px;">Loading Iconographic Studies...</div>
     </div>
   `;
 
@@ -5378,9 +5398,9 @@ window.loadSeriesDrilldown = async function (seriesId) {
 
     const breadcrumbCur = document.getElementById("seriesBreadcrumbCurrent");
     if (breadcrumbCur) breadcrumbCur.textContent = ser.name || "Study";
-    if (eyebrowEl) eyebrowEl.textContent = `Five Metal Masonry Archival Canon · Series ${ser.id}`;
+    if (eyebrowEl) eyebrowEl.textContent = `Indian Iconography Archives · A Digital Research Corpus by Five Metal Masonry`;
     if (titleEl) titleEl.textContent = ser.name;
-    if (scopeEl) scopeEl.textContent = ser.scope || "Curated sacred bronze canon arranged in sequential order.";
+    if (scopeEl) scopeEl.textContent = ser.scope || "Curated iconographic documentation arranged in sequential order.";
     if (statsEl) {
       statsEl.innerHTML = `
         <span><strong>${ser.total_plates}</strong> Total Plates</span>
@@ -5393,14 +5413,14 @@ window.loadSeriesDrilldown = async function (seriesId) {
     if (actionsEl) {
       actionsEl.innerHTML = `
         <button class="btn-primary btn-gold" onclick="downloadSeriesPdf(${ser.id}, '${ser.name.replace(/'/g, "\'")}')" style="padding:9px 18px; font-size:13px; font-weight:700;">
-          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Full Series PDF
+          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
         </button>
       `;
     }
 
     grid.innerHTML = "";
 
-    plates.forEach(p => {
+    plates.forEach((p, plateIdx) => {
       const card = document.createElement("div");
       card.className = "collection-card";
       card.style.display = "flex";
@@ -5424,15 +5444,15 @@ window.loadSeriesDrilldown = async function (seriesId) {
           <div class="col-card-meta">${p.plate_badge} · ${isPublic ? 'Open Access' : 'Scholar Tier'}</div>
           <h4 class="col-card-title" style="font-size:16px; margin:0 0 6px 0;">${sanitizeHTML(p.title)}</h4>
           <p class="col-card-desc" style="font-size:12px; line-height:1.5; color:var(--muted); flex:1; margin-bottom:12px;">
-            ${sanitizeHTML(p.snippet || p.caption || 'Archival plate with inscribed iconometric canon.')}
+            ${sanitizeHTML(p.overview || p.caption || p.snippet || 'Archival plate with inscribed iconometric canon.')}
           </p>
           
           <div class="col-card-actions" style="margin-top:auto;">
             <button class="btn-primary col-card-btn view-plate-btn" style="flex:1; padding:8px 12px; font-size:12.5px;">
               <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span>
-              ${canAccess ? 'View Full Plate' : 'Preview &amp; Unlock'}
+              ${canAccess ? 'View Plate' : 'Preview &amp; Unlock'}
             </button>
-            <button class="btn-secondary zoom-plate-btn" title="${canAccess ? 'Study Notes &amp; Corpus' : 'Unlock Plate'}" style="padding:8px 10px;">
+            <button class="btn-secondary zoom-plate-btn" title="${canAccess ? 'Text &amp; Notes' : 'Unlock Plate'}" aria-label="${canAccess ? 'Open Text and Notes' : 'Unlock Plate'}" style="padding:8px 10px;">
               <span><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
             </button>
           </div>
@@ -5441,7 +5461,12 @@ window.loadSeriesDrilldown = async function (seriesId) {
 
       const openPlateAction = () => {
         if (canAccess) {
-          openLightbox(formatImageUrl(p.image_url), `${p.plate_badge}: ${p.title}`, p.id);
+          openArchivalViewer({
+            plates,
+            index: plateIdx,
+            series: ser,
+            initialMode: "auto",
+          });
         } else {
           openSubscriptionGate({
             study_id: p.study_id,
@@ -5462,7 +5487,12 @@ window.loadSeriesDrilldown = async function (seriesId) {
         notesBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           if (canAccess) {
-            openStudyNotesModal(p.study_id);
+            openArchivalViewer({
+              plates,
+              index: plateIdx,
+              series: ser,
+              initialMode: window.innerWidth <= 900 ? "notes" : "split",
+            });
           } else {
             openSubscriptionGate({
               study_id: p.study_id,
@@ -5495,100 +5525,54 @@ let activeStudyNotesId = null;
 let activeStudySeriesId = null;
 let activeStudySeriesName = "";
 
-window.openStudyNotesModal = async function (studyId) {
+window.openStudyNotesModal = async function (studyId, preferredMode = "auto") {
   activeStudyNotesId = studyId;
-  const modal = document.getElementById("studyNotesModal");
-  if (!modal) return;
-
-  const titleEl = document.getElementById("studyNotesModalTitle");
-  const abstractEl = document.getElementById("studyNotesAbstract");
-  const ocrCorpusEl = document.getElementById("studyNotesOcrCorpus");
-  const taxonomyGrid = document.getElementById("studyNotesTaxonomyGrid");
-
-  if (titleEl) titleEl.textContent = "Loading Study Notes...";
-  if (abstractEl) abstractEl.textContent = "Fetching curatorial abstract...";
-  if (ocrCorpusEl) ocrCorpusEl.textContent = "Extracting Sanskrit IAST epigraphy & corpus...";
-  if (taxonomyGrid) taxonomyGrid.innerHTML = "";
-
-  modal.classList.add("active");
-
   try {
-    let study = (state.searchResults && state.searchResults.find(s => (s.study_id === studyId || s.id === studyId))) || (window.FMM_STUDY_CATALOG && window.FMM_STUDY_CATALOG[studyId]);
+    const res = await fetch(`${API_BASE}/api/studies/${encodeURIComponent(studyId)}`, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const study = await res.json();
+    const slides = (study.slides || []).map((sl, i) => ({
+      id: sl.id,
+      slide_id: sl.id,
+      study_id: study.id,
+      study_title: study.title,
+      study_number: study.study_number || `Study ${i + 1}`,
+      series_id: study.series_id,
+      series_name: study.series_name,
+      series_slug: study.series_slug,
+      published_date: study.published_date,
+      plate_number: sl.slide_number || (i + 1),
+      slide_number: sl.slide_number || (i + 1),
+      title: sl.slide_title || study.title,
+      image_url: sl.image_url,
+      thumbnail_url: sl.thumbnail_url,
+      overview: sl.overview || sl.caption || study.summary || "",
+      plate_text: sl.plate_text || sl.cleaned_text || "",
+      additional_notes: sl.additional_notes || "",
+      references: sl.references || "",
+      iconographic_tags: sl.iconographic_tags || [],
+      is_public: Boolean(sl.is_public),
+      can_access: !sl.is_locked && Boolean(sl.image_url || !study.is_premium_locked),
+    }));
 
-    // Always fetch freshest curated study detail from backend
-    try {
-      const res = await fetch(`${API_BASE}/api/studies/${studyId}`);
-      if (res.ok) {
-        const fresh = await res.json();
-        if (fresh && (fresh.id || fresh.study_id)) {
-          study = fresh;
-          if (!study.study_id) study.study_id = fresh.id;
-        }
-      }
-    } catch (e) {
-      console.warn("Could not fetch fresh study detail:", e);
-    }
-
-    if (!study) {
-      if (titleEl) titleEl.textContent = "Study Not Found";
-      if (abstractEl) abstractEl.textContent = "The requested study could not be loaded.";
+    const firstUnlockedIdx = slides.findIndex((s) => s.can_access);
+    if (slides.length === 0 || firstUnlockedIdx === -1) {
+      openSubscriptionGate({
+        study_id: study.id,
+        title: study.title,
+        total_slides: study.total_slides || 1,
+      });
       return;
     }
 
-    if (titleEl) titleEl.textContent = `${study.title} · Notes & Corpus`;
-    if (abstractEl) abstractEl.textContent = study.summary_markdown || study.summary || study.subtitle || "Canonical study on South Indian Panchaloha sacred bronze iconography.";
-
-    // Enable "Full Series PDF" when this study belongs to a series
-    activeStudySeriesId = study.series_id || null;
-    activeStudySeriesName = study.series_name || "";
-    const seriesBtn = document.getElementById("studyNotesSeriesBtn");
-    if (seriesBtn) seriesBtn.style.display = activeStudySeriesId ? "inline-flex" : "none";
-
-    // Assemble full curated approved Corpus from all slides
-    let corpusText = "";
-    if (study.slides && study.slides.length > 0) {
-      corpusText = study.slides.map(sl => {
-        const slideHead = `=== PLATE ${sl.slide_number}: ${(sl.slide_title || 'Sacred Plate').toUpperCase()} ===`;
-        const slideOcr = sl.cleaned_text || sl.raw_ocr || sl.caption || "No inscribed text detected.";
-        return `${slideHead}\n${slideOcr}\n`;
-      }).join("\n");
-    } else {
-      corpusText = study.summary_markdown || study.summary || "Sanskrit Epigraphy & IAST Corpus: Ingestion in progress.";
-    }
-
-    if (ocrCorpusEl) ocrCorpusEl.textContent = corpusText;
-
-    // Preview / upgrade banner when the backend returned a limited preview subset.
-    if (study.is_premium_locked) {
-      const shown = study.preview_count || (study.slides ? study.slides.length : 0);
-      const total = study.total_slides || shown;
-      const note = study.lock_message ||
-        `Free Explorer preview: showing ${shown} of ${total} plates. Register for a 7-day free trial or subscribe to Student Scholar (\u20b9149/mo) or Scholar Pro (\u20b9399/mo) to view all plates and OCR.`;
-      if (abstractEl) abstractEl.textContent = note;
-      if (ocrCorpusEl) ocrCorpusEl.textContent = "*** " + note + " ***\n\n" + corpusText;
-    }
-
-    // Controlled Taxonomy tags
-    if (taxonomyGrid) {
-      taxonomyGrid.innerHTML = "";
-      let tags = [];
-      if (study.taxonomy && study.taxonomy.length > 0) {
-        tags = study.taxonomy.map(t => `${t.category || 'Theme'}: ${t.term}${t.iast ? ` (${t.iast})` : ''}`);
-      } else if (study.match_cues && study.match_cues.length > 0) {
-        tags = study.match_cues;
-      } else {
-        tags = ["Panchaloha", "Navatala Proportion", "Shilpa Shastra", "Asina Posture", "Agamic Canon"];
-      }
-      tags.forEach(tag => {
-        const span = document.createElement("span");
-        span.className = "cue-pill";
-        span.innerHTML = `<span class="fmm-cue-marker"></span> ${sanitizeHTML(tag)}`;
-        taxonomyGrid.appendChild(span);
-      });
-    }
-
+    openArchivalViewer({
+      plates: slides,
+      index: firstUnlockedIdx >= 0 ? firstUnlockedIdx : 0,
+      series: study.series_id ? { id: study.series_id, name: study.series_name, slug: study.series_slug } : null,
+      initialMode: preferredMode === "auto" ? (window.innerWidth <= 900 ? "notes" : "split") : preferredMode,
+    });
   } catch (err) {
-    console.error("Error opening study notes:", err);
+    console.error("Error opening unified archival viewer:", err);
   }
 };
 
@@ -8702,7 +8686,7 @@ function renderBookSpread() {
   const leftNumArabic = document.getElementById("pageLeftNumArabic");
   const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
 
-  if (leftCanonHeader) leftCanonHeader.textContent = `FIVE METAL MASONRY · ${(ser.name || 'Archival Study').toUpperCase()}`;
+  if (leftCanonHeader) leftCanonHeader.textContent = `INDIAN ICONOGRAPHY ARCHIVES · ${(ser.name || 'Archival Study').toUpperCase()}`;
   if (leftChapterHeader) leftChapterHeader.textContent = `PLATE ${padPlate}`;
   const canAccessLeft = Boolean(plate && plate.can_access);
   const leftBorder = leftPlateImg ? leftPlateImg.closest(".plate-ornate-border") : null;
@@ -9051,7 +9035,12 @@ window.openCurrentPlateLightbox = function(e) {
     openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
     return;
   }
-  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
+  openArchivalViewer({
+    plates: currentBookData.plates,
+    index: currentBookPageIndex,
+    series: currentBookData.series,
+    initialMode: "plate",
+  });
 };
 
 window.openRightPlateLightbox = function(e) {
@@ -9064,7 +9053,12 @@ window.openRightPlateLightbox = function(e) {
     openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
     return;
   }
-  openLightbox(plate.image_url, `${plate.plate_badge || 'Plate'}: ${plate.title || ''}`, plate.slide_id || plate.id);
+  openArchivalViewer({
+    plates: currentBookData.plates,
+    index: facingIdx,
+    series: currentBookData.series,
+    initialMode: "plate",
+  });
 };
 
 window.openCurrentCuratorialModal = function(e) {
@@ -9075,9 +9069,12 @@ window.openCurrentCuratorialModal = function(e) {
     openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
     return;
   }
-  populateCuratorialModal(currentBookPageIndex);
-  const modal = document.getElementById("curatorialTextModal");
-  if (modal) modal.classList.add("active");
+  openArchivalViewer({
+    plates: currentBookData.plates,
+    index: currentBookPageIndex,
+    series: currentBookData.series,
+    initialMode: window.innerWidth <= 900 ? "notes" : "split",
+  });
 };
 
 window.openRightCuratorialModal = function(e) {
@@ -9090,9 +9087,12 @@ window.openRightCuratorialModal = function(e) {
     openSubscriptionGate({ study_id: plate.study_id, title: plate.title, total_slides: 1 });
     return;
   }
-  populateCuratorialModal(facingIdx);
-  const modal = document.getElementById("curatorialTextModal");
-  if (modal) modal.classList.add("active");
+  openArchivalViewer({
+    plates: currentBookData.plates,
+    index: facingIdx,
+    series: currentBookData.series,
+    initialMode: window.innerWidth <= 900 ? "notes" : "split",
+  });
 };
 
 
@@ -9780,8 +9780,8 @@ const POLICIES_CONTENT = {
         id: "attribution",
         heading: "Attribution",
         paragraphs: [
-          "When citing material, identify the author or credited creator, study title, plate or page number, Indian Iconography Archives (an initiative by Five Metal Masonry), URL and access date. Include original museum, temple or textual source credits when stated.",
-          "Example: [Creator], [Study title], plate [number], Indian Iconography Archives, [URL], accessed [date]. Attribution alone does not authorize reproduction."
+          "When citing material, identify the author or credited creator, study title, plate or page number, Indian Iconography Archives (A Digital Research Corpus by Five Metal Masonry), URL and access date. Include original museum, temple or textual source credits when stated.",
+          "Example: [Creator], [Study title], plate [number], Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry, [URL], accessed [date]. Attribution alone does not authorize reproduction."
         ]
       },
       {
@@ -9820,7 +9820,7 @@ const POLICIES_CONTENT = {
         id: "effective-date-and-philosophy",
         heading: "Effective date and philosophy",
         paragraphs: [
-          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible. Membership contributions help sustain the research, documentation and digital infrastructure required to keep this knowledge available. Paid membership is a purchase of defined digital access benefits, not a charitable donation.`
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — exists to document, preserve and make traditional Indian iconography accessible. Membership contributions help sustain the research, documentation and digital infrastructure required to keep this knowledge available. Paid membership is a purchase of defined digital access benefits, not a charitable donation.`
         ]
       },
       {
@@ -10588,5 +10588,563 @@ window.handleOtpChangeEmail = function () {
 };
 
 window.checkAuthQueryParams = function () {
-  // Retained as a safe no-op hook on DOMContentLoaded
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const entryId = (params.get("entry") || "").trim();
+    if (entryId) {
+      setTimeout(() => {
+        if (typeof window.openArchivalViewerByPlateId === "function") {
+          window.openArchivalViewerByPlateId(entryId, "auto");
+        }
+      }, 250);
+    }
+  } catch (_) {}
 };
+
+// ============================================================================
+// UNIFIED ARCHIVAL VIEWER CONTROLLER (PLATE | TEXT & NOTES | SPLIT VIEW)
+// ============================================================================
+const _uavState = {
+  plates: [],
+  index: 0,
+  series: null,
+  mode: "split",
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  isDragging: false,
+  dragStartX: 0,
+  dragStartY: 0,
+  pinchStartDist: 0,
+  pinchStartZoom: 1,
+  touchStartX: 0,
+  touchStartY: 0,
+  currentPlateTextPlain: "",
+  currentCitationPlain: "",
+};
+
+function _resolveDefaultUavMode(requested) {
+  if (requested && requested !== "auto") {
+    // On narrow portrait phones (<640px), Split View cramps both panes; default to Plate or Notes
+    if (requested === "split" && window.innerWidth < 640 && window.innerHeight > window.innerWidth) {
+      return "plate";
+    }
+    return requested;
+  }
+  const w = window.innerWidth;
+  const isLandscape = w > window.innerHeight;
+  if (w >= 960) return "split";
+  if (w >= 640 && isLandscape) return "split";
+  return "plate";
+}
+
+function _renderCleanScholarlyHtml(rawText) {
+  const src = String(rawText || "").trim();
+  if (!src) return "";
+  // Strip any stray raw Markdown syntax safely while preserving Unicode & IAST diacritics
+  const blocks = src.replace(/\r\n/g, "\n").split(/\n{2,}/);
+  const htmlParts = [];
+
+  for (const blk of blocks) {
+    const lines = blk.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+
+    // Check if block is a numbered or bulleted list
+    const isList = lines.length > 1 && lines.every((l) => /^(?:[-*•·▪]\s+|\d{1,2}[A-Z]?\s*[-–—.)]\s*|\d{1,2}[A-Z]?\s+[A-Z])/.test(l));
+    if (isList) {
+      const items = lines.map((l) => {
+        const cleaned = l.replace(/^(?:[-*•·▪]\s+)/, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1");
+        return `<li>${_escHtml(cleaned)}</li>`;
+      }).join("");
+      htmlParts.push(`<ul class="uav-clean-list">${items}</ul>`);
+      continue;
+    }
+
+    // Single short heading line
+    if (lines.length === 1 && (/^#{1,6}\s+/.test(lines[0]) || (lines[0].length <= 56 && lines[0] === lines[0].toUpperCase() && /[A-Z]/.test(lines[0])))) {
+      const headTxt = lines[0].replace(/^#{1,6}\s+/, "").replace(/\*\*(.+?)\*\*/g, "$1");
+      htmlParts.push(`<div class="uav-subhead">${_escHtml(headTxt)}</div>`);
+      continue;
+    }
+
+    const paraTxt = lines
+      .map((l) => l.replace(/^#{1,6}\s+/, ""))
+      .join(" ")
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/\*(.+?)\*/g, "$1")
+      .replace(/`(.+?)`/g, "$1");
+    htmlParts.push(`<p>${_escHtml(paraTxt)}</p>`);
+  }
+  return htmlParts.join("");
+}
+
+function _buildEntryCitation(plate, seriesObj) {
+  const rawTitle = (plate.title || plate.study_title || "Archival Entry").replace(/\s+/g, " ").trim();
+  const seriesName = (plate.series_name || seriesObj?.name || "Indian Iconography Archives").trim();
+  const studyNum = (plate.study_number || "").trim();
+  const plateNum = Number(plate.plate_number || plate.slide_number || 1);
+  const pubDate = (plate.published_date || "").trim();
+  const entryId = plate.id || plate.slide_id || "";
+  const origin = window.location.origin || "https://archive.fivemetalmasonry.com";
+  const permUrl = entryId ? `${origin}/?entry=${encodeURIComponent(entryId)}` : origin;
+  const accessed = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+
+  const locatorParts = [seriesName];
+  if (studyNum) locatorParts.push(studyNum.replace(/•/g, "·"));
+  locatorParts.push(`Plate ${String(plateNum).padStart(2, "0")}`);
+
+  let cit = `Five Metal Masonry. “${rawTitle}.” ${locatorParts.join(", ")}. Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry.`;
+  if (pubDate) cit += ` ${pubDate}.`;
+  cit += ` ${permUrl} (accessed ${accessed}).`;
+  return cit;
+}
+
+function _applyUavTransform() {
+  const img = document.getElementById("uavPlateImg");
+  const pct = document.getElementById("uavZoomPct");
+  if (img) {
+    img.style.transform = `translate(${_uavState.panX}px, ${_uavState.panY}px) scale(${_uavState.zoom})`;
+    img.style.cursor = _uavState.zoom > 1 ? (_uavState.isDragging ? "grabbing" : "grab") : "default";
+  }
+  if (pct) pct.textContent = `${Math.round(_uavState.zoom * 100)}%`;
+}
+
+window.uavResetZoom = function () {
+  _uavState.zoom = 1;
+  _uavState.panX = 0;
+  _uavState.panY = 0;
+  _applyUavTransform();
+};
+
+window.uavAdjustZoom = function (delta) {
+  const next = Math.min(3.5, Math.max(1, Math.round((_uavState.zoom + delta) * 100) / 100));
+  _uavState.zoom = next;
+  if (next === 1) {
+    _uavState.panX = 0;
+    _uavState.panY = 0;
+  }
+  _applyUavTransform();
+};
+
+window.setArchivalViewerMode = function (mode) {
+  const valid = ["plate", "notes", "split"].includes(mode) ? mode : "split";
+  _uavState.mode = valid;
+  const body = document.getElementById("uavBody");
+  if (body) body.setAttribute("data-view-mode", valid);
+
+  document.querySelectorAll(".uav-mode-btn").forEach((btn) => {
+    const active = btn.dataset.mode === valid;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+};
+
+window.toggleUavFullscreen = function () {
+  const dlg = document.getElementById("uavDialog");
+  if (!dlg) return;
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+    dlg.classList.remove("uav-is-fullscreen");
+  } else if (dlg.requestFullscreen) {
+    dlg.requestFullscreen().then(() => {
+      dlg.classList.add("uav-is-fullscreen");
+    }).catch(() => {
+      dlg.classList.toggle("uav-is-fullscreen");
+    });
+  } else {
+    dlg.classList.toggle("uav-is-fullscreen");
+  }
+};
+
+window.closeArchivalViewer = function () {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  const dlg = document.getElementById("uavDialog");
+  if (dlg) dlg.classList.remove("uav-is-fullscreen");
+  closeModal("unifiedArchivalViewer");
+};
+
+async function _ensurePlateEditorialHydrated(plate) {
+  const pid = plate.id || plate.slide_id;
+  if (!pid || (plate.plate_text && plate.iconographic_tags && plate.iconographic_tags.length)) {
+    return plate;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/plates/${encodeURIComponent(pid)}`, { credentials: "same-origin" });
+    if (res.ok) {
+      const fresh = await res.json();
+      Object.assign(plate, fresh);
+    }
+  } catch (_) {}
+  return plate;
+}
+
+async function _renderCurrentUavPlate() {
+  const total = _uavState.plates.length;
+  if (!total) return;
+  const rawPlate = _uavState.plates[_uavState.index];
+  if (!rawPlate) return;
+
+  if (rawPlate.can_access === false) {
+    closeArchivalViewer();
+    openSubscriptionGate({
+      study_id: rawPlate.study_id,
+      title: rawPlate.title || rawPlate.study_title || "Scholar Tier Plate",
+      total_slides: 1,
+    });
+    return;
+  }
+
+  uavResetZoom();
+  const plate = await _ensurePlateEditorialHydrated(rawPlate);
+
+  const serName = (plate.series_name || _uavState.series?.name || "ICONOGRAPHIC DOCUMENTATION").toUpperCase();
+  const stNum = (plate.study_number || `PLATE ${String(plate.plate_number || (_uavState.index + 1)).padStart(2, "0")}`).toUpperCase();
+  const kickerEl = document.getElementById("uavKicker");
+  const titleEl = document.getElementById("uavTitle");
+  if (kickerEl) kickerEl.textContent = `${serName} · ${stNum}`;
+  if (titleEl) titleEl.textContent = plate.title || plate.study_title || `Plate ${_uavState.index + 1}`;
+
+  const imgEl = document.getElementById("uavPlateImg");
+  if (imgEl) {
+    imgEl.src = formatImageUrl(plate.image_url || plate.thumbnail_url || "");
+    imgEl.alt = plate.title || "Original archival plate";
+  }
+
+  // 1. Overview
+  const ovSec = document.getElementById("uavOverviewSec");
+  const ovBody = document.getElementById("uavOverviewBody");
+  const ovTxt = (plate.overview || plate.caption || "").trim();
+  if (ovSec && ovBody) {
+    if (ovTxt) {
+      ovBody.innerHTML = _renderCleanScholarlyHtml(ovTxt);
+      ovSec.style.display = "block";
+    } else {
+      ovSec.style.display = "none";
+    }
+  }
+
+  // 2. Plate Text (Copy Text copies ONLY this transcription)
+  const ptSec = document.getElementById("uavPlateTextSec");
+  const ptBody = document.getElementById("uavPlateTextBody");
+  const ptTxt = (plate.plate_text || plate.cleaned_text || "").trim();
+  _uavState.currentPlateTextPlain = ptTxt;
+  if (ptSec && ptBody) {
+    if (ptTxt) {
+      ptBody.innerHTML = _renderCleanScholarlyHtml(ptTxt);
+      ptSec.style.display = "block";
+    } else {
+      ptBody.innerHTML = "<p class='uav-muted-note'>No transcribed text recorded on this plate.</p>";
+      ptSec.style.display = "block";
+    }
+  }
+
+  // 3. Additional Notes (Reviewed material ONLY; hide completely when empty)
+  const anSec = document.getElementById("uavAdditionalNotesSec");
+  const anBody = document.getElementById("uavAdditionalNotesBody");
+  const anTxt = (plate.additional_notes || "").trim();
+  if (anSec && anBody) {
+    if (anTxt) {
+      anBody.innerHTML = _renderCleanScholarlyHtml(anTxt);
+      anSec.style.display = "block";
+    } else {
+      anBody.innerHTML = "";
+      anSec.style.display = "none";
+    }
+  }
+
+  // 4. References
+  const rfSec = document.getElementById("uavReferencesSec");
+  const rfBody = document.getElementById("uavReferencesBody");
+  const rfTxt = (plate.references || "").trim();
+  if (rfSec && rfBody) {
+    if (rfTxt) {
+      rfBody.innerHTML = _renderCleanScholarlyHtml(rfTxt);
+      rfSec.style.display = "block";
+    } else {
+      rfBody.innerHTML = "";
+      rfSec.style.display = "none";
+    }
+  }
+
+  // 5. Iconographic Tags (Clickable -> Archive Search)
+  const tgSec = document.getElementById("uavTagsSec");
+  const tgGrid = document.getElementById("uavTagsGrid");
+  const tags = Array.isArray(plate.iconographic_tags) ? plate.iconographic_tags.filter(Boolean) : [];
+  if (tgSec && tgGrid) {
+    if (tags.length > 0) {
+      tgGrid.innerHTML = tags.map((tag) =>
+        `<button type="button" class="uav-tag-chip" onclick="handleUavTagClick('${_escHtml(tag).replace(/'/g, "\\'")}')">${_escHtml(tag)}</button>`
+      ).join("");
+      tgSec.style.display = "block";
+    } else {
+      tgGrid.innerHTML = "";
+      tgSec.style.display = "none";
+    }
+  }
+
+  // 6. Citation
+  const citBody = document.getElementById("uavCitationBody");
+  const citationStr = _buildEntryCitation(plate, _uavState.series);
+  _uavState.currentCitationPlain = citationStr;
+  if (citBody) citBody.textContent = citationStr;
+
+  // Footer navigation & Series PDF visibility
+  const prevBtn = document.getElementById("uavPrevBtn");
+  const nextBtn = document.getElementById("uavNextBtn");
+  const indEl = document.getElementById("uavPlateIndicator");
+  const serBtn = document.getElementById("uavDownloadSeriesPdfBtn");
+  const pNum = plate.plate_number || (_uavState.index + 1);
+  if (indEl) {
+    indEl.textContent = total > 1
+      ? `Plate ${String(pNum).padStart(2, "0")} of ${String(total).padStart(2, "0")}`
+      : `Plate ${String(pNum).padStart(2, "0")}`;
+  }
+  if (prevBtn) prevBtn.disabled = _uavState.index <= 0;
+  if (nextBtn) nextBtn.disabled = _uavState.index >= total - 1;
+
+  const seriesId = plate.series_id || _uavState.series?.id || null;
+  if (serBtn) serBtn.style.display = seriesId ? "inline-flex" : "none";
+}
+
+window.openArchivalViewer = function ({ plates = [], index = 0, series = null, initialMode = "auto" }) {
+  if (!plates || !plates.length) return;
+  _uavState.plates = plates;
+  _uavState.index = Math.max(0, Math.min(plates.length - 1, Number(index) || 0));
+  _uavState.series = series || null;
+
+  setArchivalViewerMode(_resolveDefaultUavMode(initialMode));
+  openModal("unifiedArchivalViewer");
+  _renderCurrentUavPlate();
+};
+
+window.openArchivalViewerByPlateId = async function (plateId, initialMode = "auto") {
+  if (!plateId) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/plates/${encodeURIComponent(plateId)}`, { credentials: "same-origin" });
+    if (!res.ok) throw new Error("Entry not found");
+    const plate = await res.json();
+    if (!plate.can_access) {
+      openSubscriptionGate({
+        study_id: plate.study_id,
+        title: plate.title || plate.study_title || "Scholar Tier Plate",
+        total_slides: 1,
+      });
+      return;
+    }
+    openArchivalViewer({
+      plates: [plate],
+      index: 0,
+      series: plate.series_id ? { id: plate.series_id, name: plate.series_name, slug: plate.series_slug } : null,
+      initialMode,
+    });
+  } catch (err) {
+    console.warn("Unable to open archival entry:", err);
+  }
+};
+
+window.navigateArchivalViewer = function (delta) {
+  const nextIdx = _uavState.index + delta;
+  if (nextIdx < 0 || nextIdx >= _uavState.plates.length) return;
+  const candidate = _uavState.plates[nextIdx];
+  if (candidate && candidate.can_access === false) {
+    openSubscriptionGate({
+      study_id: candidate.study_id,
+      title: candidate.title || candidate.study_title || "Scholar Tier Plate",
+      total_slides: 1,
+    });
+    return;
+  }
+  _uavState.index = nextIdx;
+  _renderCurrentUavPlate();
+};
+
+window.copyUavPlateText = function () {
+  const txt = (_uavState.currentPlateTextPlain || "").trim();
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => {
+    if (typeof showToast === "function") showToast("Plate Text copied to clipboard.");
+  }).catch(() => {});
+};
+
+window.copyUavCitation = function () {
+  const cit = (_uavState.currentCitationPlain || "").trim();
+  if (!cit) return;
+  navigator.clipboard.writeText(cit).then(() => {
+    if (typeof showToast === "function") showToast("Citation copied to clipboard.");
+  }).catch(() => {});
+};
+
+window.handleUavTagClick = function (tagTerm) {
+  if (!tagTerm) return;
+  closeArchivalViewer();
+  switchTab("search");
+  const input = document.getElementById("scholarSearchInput");
+  const dropdown = document.getElementById("autocompleteDropdown");
+  if (dropdown) dropdown.style.display = "none";
+  if (input) {
+    input.value = tagTerm;
+  }
+  if (typeof runScholarSearch === "function") {
+    runScholarSearch({ isExplicit: true });
+  } else {
+    document.getElementById("scholarSearchBtn")?.click();
+  }
+};
+
+async function _triggerAuthenticatedPdfDownload(url, fallbackFilename, startMsg) {
+  if (typeof showToast === "function" && startMsg) showToast(startMsg);
+  try {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (res.status === 401) {
+      const err = await res.json().catch(() => ({}));
+      if (typeof showToast === "function") showToast(err.detail || "Please sign in to download archival PDFs.");
+      closeArchivalViewer();
+      openAuthModal();
+      return;
+    }
+    if (res.status === 403) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.detail || "Upgrade your membership for unlimited archival PDF downloads.");
+      closeArchivalViewer();
+      switchTab("member");
+      return;
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Download failed (${res.status})`);
+    }
+    const disp = res.headers.get("Content-Disposition") || "";
+    const m = disp.match(/filename="?([^"]+)"?/i);
+    const fname = (m && m[1]) || fallbackFilename;
+    const blob = await res.blob();
+    const objUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(objUrl);
+    if (typeof showToast === "function") showToast(`Downloaded ${fname}`);
+  } catch (err) {
+    alert(err.message || "Unable to complete PDF download.");
+  }
+}
+
+window.downloadUavPlatePdf = function () {
+  const plate = _uavState.plates[_uavState.index];
+  const pid = plate && (plate.id || plate.slide_id);
+  if (!pid) return;
+  _triggerAuthenticatedPdfDownload(
+    `${API_BASE}/api/plates/${encodeURIComponent(pid)}/download?format=pdf`,
+    `plate_${pid}.pdf`,
+    "Preparing Plate PDF..."
+  );
+};
+
+window.downloadUavSeriesPdf = function () {
+  const plate = _uavState.plates[_uavState.index];
+  const seriesId = (plate && plate.series_id) || _uavState.series?.id;
+  const seriesName = (plate && plate.series_name) || _uavState.series?.name || "series";
+  if (seriesId && typeof downloadSeriesPdf === "function") {
+    downloadSeriesPdf(seriesId, seriesName);
+  }
+};
+
+// Interactive pan, pinch-to-zoom, touch swipe, and keyboard arrows inside Unified Archival Viewer
+(function _initUavInteractions() {
+  document.addEventListener("DOMContentLoaded", () => {
+    const stage = document.getElementById("uavStage");
+    if (!stage) return;
+
+    stage.addEventListener("wheel", (e) => {
+      if (!document.getElementById("unifiedArchivalViewer")?.classList.contains("active")) return;
+      e.preventDefault();
+      uavAdjustZoom(e.deltaY < 0 ? 0.2 : -0.2);
+    }, { passive: false });
+
+    stage.addEventListener("mousedown", (e) => {
+      if (_uavState.zoom <= 1) return;
+      _uavState.isDragging = true;
+      _uavState.dragStartX = e.clientX - _uavState.panX;
+      _uavState.dragStartY = e.clientY - _uavState.panY;
+      _applyUavTransform();
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!_uavState.isDragging) return;
+      _uavState.panX = e.clientX - _uavState.dragStartX;
+      _uavState.panY = e.clientY - _uavState.dragStartY;
+      _applyUavTransform();
+    });
+    window.addEventListener("mouseup", () => {
+      if (_uavState.isDragging) {
+        _uavState.isDragging = false;
+        _applyUavTransform();
+      }
+    });
+
+    stage.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        _uavState.pinchStartDist = Math.hypot(dx, dy);
+        _uavState.pinchStartZoom = _uavState.zoom;
+      } else if (e.touches.length === 1) {
+        _uavState.touchStartX = e.touches[0].clientX;
+        _uavState.touchStartY = e.touches[0].clientY;
+        if (_uavState.zoom > 1) {
+          _uavState.isDragging = true;
+          _uavState.dragStartX = e.touches[0].clientX - _uavState.panX;
+          _uavState.dragStartY = e.touches[0].clientY - _uavState.panY;
+        }
+      }
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && _uavState.pinchStartDist > 0) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const ratio = dist / _uavState.pinchStartDist;
+        _uavState.zoom = Math.min(3.5, Math.max(1, Math.round(_uavState.pinchStartZoom * ratio * 100) / 100));
+        if (_uavState.zoom === 1) {
+          _uavState.panX = 0;
+          _uavState.panY = 0;
+        }
+        _applyUavTransform();
+      } else if (e.touches.length === 1 && _uavState.isDragging && _uavState.zoom > 1) {
+        e.preventDefault();
+        _uavState.panX = e.touches[0].clientX - _uavState.dragStartX;
+        _uavState.panY = e.touches[0].clientY - _uavState.dragStartY;
+        _applyUavTransform();
+      }
+    }, { passive: false });
+
+    stage.addEventListener("touchend", (e) => {
+      _uavState.isDragging = false;
+      _uavState.pinchStartDist = 0;
+      if (_uavState.zoom === 1 && e.changedTouches && e.changedTouches.length === 1) {
+        const dx = e.changedTouches[0].clientX - _uavState.touchStartX;
+        const dy = e.changedTouches[0].clientY - _uavState.touchStartY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          navigateArchivalViewer(dx < 0 ? 1 : -1);
+        }
+      }
+    }, { passive: true });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const modal = document.getElementById("unifiedArchivalViewer");
+    if (!modal || !modal.classList.contains("active")) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      navigateArchivalViewer(-1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      navigateArchivalViewer(1);
+    }
+  });
+})();

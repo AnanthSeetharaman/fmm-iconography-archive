@@ -574,7 +574,7 @@ def create_new_study(title: str, subtitle: Optional[str] = None, series_id: int 
         count_studies = conn.execute("SELECT COUNT(*) FROM studies").fetchone()[0]
         study_num = f"Study {count_studies + 1:03d}"
         sub = subtitle or f"Iconographical research iconograph on {title}"
-        summary = f"# {title}\n\n{sub}\n\nCurated research iconograph in the Five Metal Masonry Sacred Iconography Archive."
+        summary = f"{title} — {sub}. Curated iconographic documentation in Indian Iconography Archives (A Digital Research Corpus by Five Metal Masonry)."
         study_vec = text_to_dense_vector(f"{title} {sub} {ser_row[1]}")
 
         car_tier = "free" if access_level == "public" else "scholar_pro"
@@ -672,24 +672,31 @@ def commit_curator_approval(
     cur_count = conn.execute("SELECT COUNT(*) FROM study_slides WHERE study_id = ?", (study_id,)).fetchone()[0]
     effective_slide_number = cur_count + 1
 
-    # 1. Insert the plate (study_slides) — self-contained: OCR + embeddings + tags + visibility.
-    slide_vec = text_to_dense_vector(f"{slide_title} {cleaned_ocr}")
+    # 1. Insert the plate (study_slides) — keep raw_ocr separate from faithful plate_text; unreviewed AI notes stay unpublished
+    from editorial_service import ensure_editorial_columns, extract_faithful_plate_text_and_refs, derive_material_iconographic_tags
+    ensure_editorial_columns(conn)
+    faithful_pt, extracted_refs = extract_faithful_plate_text_and_refs(raw_ocr or "", slide_title=slide_title or "")
+    slide_vec = text_to_dense_vector(f"{slide_title} {faithful_pt or cleaned_ocr}")
     plate_tags = []
     for _p in (approved_proposals or []):
         _nm = (_p.get("canonical_name") or "").strip()
         if _nm:
             plate_tags.append(_nm)
+    if not plate_tags:
+        plate_tags = derive_material_iconographic_tags(slide_title or "", "", faithful_pt)
     tags_vec = text_to_dense_vector(" ".join(plate_tags) if plate_tags else slide_title)
     conn.execute("""
         INSERT INTO study_slides (
             id, study_id, slide_number, slide_title, image_url, thumbnail_url,
             caption, extracted_ocr_text, cleaned_text, visual_elements_summary, sort_order,
-            embedding, is_public, tags, tags_embedding, ocr_engine, language_tag, word_count, confidence_avg, tokens_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en-US', ?, 0.98, '{}')
+            embedding, is_public, tags, tags_embedding, ocr_engine, language_tag, word_count, confidence_avg, tokens_json,
+            plate_text, overview, plate_references, iconographic_tags, ai_draft_notes, review_status, content_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en-US', ?, 0.98, '{}', ?, ?, ?, ?, ?, 'pending_review', 1)
     """, (
         slide_id, study_id, effective_slide_number, slide_title, image_rel_url, image_rel_url,
-        f"Curated plate {effective_slide_number}", raw_ocr, cleaned_ocr, "High-resolution iconography plate",
-        effective_slide_number, slide_vec, bool(is_public), plate_tags, tags_vec, ocr_engine, len((cleaned_ocr or "").split())
+        f"Curated plate {effective_slide_number}", raw_ocr, faithful_pt or cleaned_ocr, "High-resolution iconography plate",
+        effective_slide_number, slide_vec, bool(is_public), plate_tags, tags_vec, ocr_engine, len((faithful_pt or cleaned_ocr or "").split()),
+        faithful_pt, f"Archival study plate: {slide_title}", extracted_refs or None, json.dumps(plate_tags, ensure_ascii=False), cleaned_ocr or None
     ))
 
     # 3. Update studies.total_slides and cover_image_url

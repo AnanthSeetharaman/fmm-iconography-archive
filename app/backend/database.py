@@ -826,9 +826,9 @@ def seed_param_config(conn):
         ("ocr", "gemini_api_key", os.environ.get("GEMINI_API_KEY", ""), "string", "Google Gemini Vision API Key for scholar-grade epigraphy OCR", True),
 
         # Branding & Content
-        ("branding", "site_title", "Five Metal Masonry", "string", "Site title displayed in header and SEO", False),
-        ("branding", "site_subtitle", "Iconography Archive - Scholar Edition", "string", "Site subtitle", False),
-        ("branding", "watermark_text", "Five Metal Masonry - Digital Archive", "string", "Watermark text on plates", False),
+        ("branding", "site_title", "Indian Iconography Archives", "string", "Site title displayed in header and SEO", False),
+        ("branding", "site_subtitle", "A Digital Research Corpus by Five Metal Masonry", "string", "Site subtitle", False),
+        ("branding", "watermark_text", "Indian Iconography Archives | Five Metal Masonry", "string", "Watermark text on plates", False),
         ("branding", "admin_email", "ananth.seetharaman@gmail.com", "string", "Primary administrator email", False),
 
         # Security

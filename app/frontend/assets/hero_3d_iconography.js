@@ -168,13 +168,13 @@ class FMMHeroIconography3D {
     ctx.strokeRect(26, 26, 972, 524);
 
     ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 26px Georgia, serif';
+    ctx.font = 'bold 24px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('FIVE METAL MASONRY', 512, 85);
+    ctx.fillText('INDIAN ICONOGRAPHY ARCHIVES', 512, 85);
 
     ctx.fillStyle = '#d4af37';
     ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('SHILPA SASTRA · STHAPATI ICONOMETRIC ARCHIVE', 512, 115);
+    ctx.fillText('A DIGITAL RESEARCH CORPUS BY FIVE METAL MASONRY', 512, 115);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.generateMipmaps = true;

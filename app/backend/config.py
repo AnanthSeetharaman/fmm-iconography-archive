@@ -62,7 +62,7 @@ PROMPT_OCR = (
 )
 
 PROMPT_ICONOGRAPHY_VALIDATION = (
-    "You are a strict domain verifier and epigraphist for the Five Metal Masonry (FMM) Sacred Iconography Archive. "
+    "You are a strict domain verifier and epigraphist for Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry. "
     "Analyze the provided image and determine whether it belongs to the domain of South Asian sacred iconography, "
     "Shilpa Shastra, Hindu/Buddhist/Jain sculptures, sacred bronzes (Panchaloha), temple art, stone reliefs, "
     "iconographic diagrams, mudras, asanas, temple architecture, manuscript illustrations, or epigraphic study plates. "

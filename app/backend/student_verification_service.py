@@ -15,7 +15,7 @@ import io
 from config import LLM_MODEL
 from ocr_service import get_gemini_api_key
 
-PROMPT_STUDENT_ID_VERIFICATION = """You are an academic registrar and identity verification expert for the Five Metal Masonry Sacred Iconography Archive.
+PROMPT_STUDENT_ID_VERIFICATION = """You are an academic registrar and identity verification expert for Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry.
 Analyze this submitted document/image to verify if it is a legitimate Student ID card, Gurukula enrollment certificate, or University ID proof.
 
 Tasks:

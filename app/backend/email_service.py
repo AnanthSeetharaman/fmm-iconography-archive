@@ -9,7 +9,7 @@ a Google App Password. All settings come from environment variables:
   SMTP_USER        primary account, e.g. contact@fivemetalmasonry.com
   SMTP_PASSWORD    16-char Google App Password
   MAIL_FROM        default archives@fivemetalmasonry.com
-  MAIL_FROM_NAME   default "Archives at Five Metal Masonry"
+  MAIL_FROM_NAME   default "Indian Iconography Archives"
   APP_BASE_URL     public site URL used in links, e.g. https://archive.example.com
 
 If SMTP_USER / SMTP_PASSWORD are missing, sending is disabled and every
@@ -31,7 +31,7 @@ SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").replace(" ", "")
 MAIL_FROM = os.environ.get("MAIL_FROM", "archives@fivemetalmasonry.com")
-MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Archives at Five Metal Masonry")
+MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Indian Iconography Archives")
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")
 
 
@@ -43,11 +43,12 @@ def _layout(title: str, body_html: str) -> str:
     return f"""<!doctype html><html><body style="margin:0;background:#f5efe3;font-family:Georgia,'Times New Roman',serif;color:#2b2118;">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px;">
 <table width="560" cellpadding="0" cellspacing="0" style="background:#fffaf0;border:1px solid #d9c9a3;border-radius:8px;">
-<tr><td style="padding:24px 32px;border-bottom:1px solid #d9c9a3;"><div style="font-size:12px;letter-spacing:3px;color:#8a6d2f;">FIVE METAL MASONRY</div>
-<div style="font-size:22px;margin-top:4px;">{escape(title)}</div></td></tr>
+<tr><td style="padding:24px 32px;border-bottom:1px solid #d9c9a3;"><div style="font-size:12px;letter-spacing:2.4px;color:#8a6d2f;font-weight:700;">INDIAN ICONOGRAPHY ARCHIVES</div>
+<div style="font-size:12px;color:#6b645c;margin-top:3px;">A Digital Research Corpus by Five Metal Masonry</div>
+<div style="font-size:22px;margin-top:10px;">{escape(title)}</div></td></tr>
 <tr><td style="padding:28px 32px;font-size:16px;line-height:1.6;">{body_html}</td></tr>
-<tr><td style="padding:16px 32px;border-top:1px solid #d9c9a3;font-size:12px;color:#7a6a50;">
-Sacred Iconography Archive &middot; archives@fivemetalmasonry.com<br>If you did not expect this email, you can safely ignore it.</td></tr>
+<tr><td style="padding:16px 32px;border-top:1px solid #d9c9a3;font-size:12px;color:#7a6a50;line-height:1.5;">
+Indian Iconography Archives | A Digital Research Corpus | Five Metal Masonry<br>archives@fivemetalmasonry.com &middot; If you did not expect this email, you can safely ignore it.</td></tr>
 </table></td></tr></table></body></html>"""
 
 
@@ -89,20 +90,18 @@ def send_async(to_email: str, subject: str, html: str, text: str = "") -> None:
 
 def send_magic_link(to_email: str, name: str, token: str, minutes: int = 15) -> bool:
     url = f"{APP_BASE_URL}/api/auth/magic-link/verify?token={token}"
-    body = (f"<p>Dear {escape(name)},</p><p>Use the button below to sign in to the Archives. "
+    body = (f"<p>Dear {escape(name)},</p><p>Use the button below to sign in to Indian Iconography Archives "
+            f"(A Digital Research Corpus by Five Metal Masonry). "
             f"This link is valid for {minutes} minutes and can be used once.</p>{_button(url, 'Sign in to the Archives')}")
-    return send_email(to_email, "Your sign-in link for the Archives",
+    return send_email(to_email, "Indian Iconography Archives | Your Sign-In Link",
                       _layout("Sign in to the Archives", body),
-                      f"Sign in to the Archives: {url}\nValid for {minutes} minutes.")
+                      f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\nSign in to the Archives: {url}\nValid for {minutes} minutes.")
 
 
 def send_otp_code(to_email: str, code: str, minutes: int = 10) -> bool:
     """Sends a 6-digit one-time verification code using the exact approved specification template."""
     safe_code = escape(str(code).strip())
     body = (
-        "<div style='font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#8c6a2f;font-weight:700;'>"
-        "INDIAN ICONOGRAPHY ARCHIVES</div>"
-        "<div style='font-size:12px;color:#6b645c;margin:2px 0 18px 0;'>An initiative by Five Metal Masonry</div>"
         "<p style='margin:0 0 12px 0;font-size:14px;'>Your one-time verification code is:</p>"
         f"<div style='font-family:monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;"
         f"padding:14px 18px;margin:0 0 18px 0;background:#faf7f1;border:1px solid #d9cbb0;border-radius:8px;"
@@ -114,11 +113,12 @@ def send_otp_code(to_email: str, code: str, minutes: int = 10) -> bool:
     )
     plain = (
         "INDIAN ICONOGRAPHY ARCHIVES\n"
-        "An initiative by Five Metal Masonry\n\n"
+        "A Digital Research Corpus by Five Metal Masonry\n\n"
         f"Your one-time verification code is: {code}\n\n"
         f"This code is valid for {minutes} minutes and can be used only once. "
         "Do not share it with anyone. If you did not request this code, you may disregard this email.\n\n"
-        "Need assistance? archives@fivemetalmasonry.com"
+        "Need assistance? archives@fivemetalmasonry.com\n\n"
+        "Indian Iconography Archives | A Digital Research Corpus | Five Metal Masonry"
     )
     return send_email(
         to_email,
@@ -129,11 +129,18 @@ def send_otp_code(to_email: str, code: str, minutes: int = 10) -> bool:
 
 
 def send_welcome(to_email: str, name: str, trial_days: int = 7) -> None:
-    body = (f"<p>Dear {escape(name)},</p><p>Welcome to the Five Metal Masonry Sacred Iconography Archive. "
+    body = (f"<p>Dear {escape(name)},</p><p>Welcome to <strong>Indian Iconography Archives</strong> &mdash; "
+            f"A Digital Research Corpus by Five Metal Masonry. "
             f"Your account is ready and your {trial_days}-day trial membership (including 1 archival PDF download) is active.</p>"
             f"{_button(APP_BASE_URL, 'Enter the Archives')}")
-    send_async(to_email, "Welcome to the Archives", _layout("Welcome to the Archives", body),
-               f"Welcome to the Archives. Your {trial_days}-day trial is active: {APP_BASE_URL}")
+    send_async(
+        to_email,
+        "Indian Iconography Archives | Welcome to the Archives",
+        _layout("Welcome to the Archives", body),
+        f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+        f"Dear {name},\n\nWelcome to Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry. "
+        f"Your {trial_days}-day trial is active: {APP_BASE_URL}",
+    )
 
 
 def send_admin_registration_alert(
@@ -169,12 +176,17 @@ def send_admin_registration_alert(
         for k, v in rows
     )
     body = (
-        f"<p>A new <strong>{kind}</strong> registration has been submitted on the Archives website:</p>"
+        f"<p>A new <strong>{kind}</strong> registration has been submitted on Indian Iconography Archives "
+        f"(A Digital Research Corpus by Five Metal Masonry):</p>"
         f"<table style='width:100%;border-collapse:collapse;margin:14px 0;font-size:14px'>{table_rows}</table>"
         + ("<p>Their College ID proof is ready for review in the Admin tab.</p>" if is_student else "")
         + _button(f"{APP_BASE_URL}/#admin_studio", "Open Admin Registrations")
     )
-    plain = "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\nAdmin panel: {APP_BASE_URL}/#admin_studio"
+    plain = (
+        "INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in rows)
+        + f"\n\nAdmin panel: {APP_BASE_URL}/#admin_studio"
+    )
     send_async(admin_email, subject, _layout(f"New {kind} Registration", body), plain)
 
 
@@ -183,33 +195,37 @@ def send_trial_reminder(to_email: str, name: str, days_left: int) -> bool:
     plans_url = f"{APP_BASE_URL}/#member"
     if days_left > 0:
         day_word = "day" if days_left == 1 else "days"
-        subject = f"{days_left} {day_word} left in your Archives free trial"
+        subject = f"Indian Iconography Archives | {days_left} {day_word} left in your free trial"
         title = f"{days_left} {day_word} left in your free trial"
         body = (
             f"<p>Dear {escape(name)},</p>"
             f"<p>You have <strong>{days_left} {day_word} remaining</strong> in your 7-day complimentary trial "
-            f"of the Five Metal Masonry Sacred Iconography Archive.</p>"
-            f"<p>To keep uninterrupted full access to all 160+ iconographic studies, Sanskrit canons, and unlimited "
-            f"300 DPI archival PDF downloads, please select a <strong>Student Scholar (&#8377;149/month or &#8377;1,499/year)</strong> or "
-            f"<strong>Scholar Pro (&#8377;399/month or &#8377;3,999/year)</strong> plan before your trial concludes.</p>"
-            f"{_button(plans_url, 'Choose a Subscription Plan')}"
+            f"of <strong>Indian Iconography Archives</strong> &mdash; A Digital Research Corpus by Five Metal Masonry.</p>"
+            f"<p>To keep uninterrupted full access to iconographic studies, textual references, and archival PDF "
+            f"downloads, please select a <strong>Student</strong> or <strong>Scholar</strong> membership plan before your trial concludes.</p>"
+            f"{_button(plans_url, 'Choose a Membership Plan')}"
         )
         plain = (
-            f"Dear {name},\n\nYou have {days_left} {day_word} remaining in your 7-day free trial of the "
-            f"Archives at Five Metal Masonry.\n\nChoose a plan to continue: {plans_url}"
+            f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+            f"Dear {name},\n\nYou have {days_left} {day_word} remaining in your 7-day free trial of "
+            f"Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry.\n\n"
+            f"Choose a plan to continue: {plans_url}"
         )
     else:
-        subject = "Your 7-day Archives free trial has ended"
+        subject = "Indian Iconography Archives | Your 7-day free trial has ended"
         title = "Your 7-day free trial has ended"
         body = (
             f"<p>Dear {escape(name)},</p>"
-            f"<p>Your 7-day complimentary trial of the Five Metal Masonry Sacred Iconography Archive has ended.</p>"
-            f"<p>Select a <strong>Student Scholar (&#8377;149/month or &#8377;1,499/year)</strong> or <strong>Scholar Pro (&#8377;399/month or &#8377;3,999/year)</strong> "
-            f"subscription plan to restore full viewing access and unlimited 300 DPI archival PDF downloads.</p>"
-            f"{_button(plans_url, 'Select a Subscription Plan')}"
+            f"<p>Your 7-day complimentary trial of <strong>Indian Iconography Archives</strong> &mdash; "
+            f"A Digital Research Corpus by Five Metal Masonry &mdash; has ended.</p>"
+            f"<p>Select a <strong>Student</strong> or <strong>Scholar</strong> membership plan "
+            f"to restore full viewing access and archival PDF downloads.</p>"
+            f"{_button(plans_url, 'Select a Membership Plan')}"
         )
         plain = (
-            f"Dear {name},\n\nYour 7-day free trial of the Archives at Five Metal Masonry has ended.\n\n"
+            f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+            f"Dear {name},\n\nYour 7-day free trial of Indian Iconography Archives — "
+            f"A Digital Research Corpus by Five Metal Masonry — has ended.\n\n"
             f"Select a plan to continue: {plans_url}"
         )
     return send_email(to_email, subject, _layout(title, body), plain)
@@ -217,21 +233,33 @@ def send_trial_reminder(to_email: str, name: str, days_left: int) -> bool:
 
 def send_student_application_received(to_email: str, name: str, institution: str) -> None:
     body = (f"<p>Dear {escape(name)},</p><p>We have received your Student membership application "
-            f"for <b>{escape(institution)}</b>. A curator will review your ID and you will be notified by email.</p>")
-    send_async(to_email, "Student application received", _layout("Application received", body),
-               "We received your Student membership application. A curator will review it shortly.")
+            f"for <b>{escape(institution)}</b> on Indian Iconography Archives (A Digital Research Corpus by Five Metal Masonry). "
+            f"A curator will review your ID and you will be notified by email.</p>")
+    send_async(
+        to_email,
+        "Indian Iconography Archives | Student Application Received",
+        _layout("Application received", body),
+        "INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+        "We received your Student membership application. A curator will review it shortly.",
+    )
 
 
 def send_student_decision(to_email: str, name: str, approved: bool) -> None:
     if approved:
-        body = (f"<p>Dear {escape(name)},</p><p>Your Student application has been <b>approved</b>. "
+        body = (f"<p>Dear {escape(name)},</p><p>Your Student membership application for Indian Iconography Archives "
+                f"(A Digital Research Corpus by Five Metal Masonry) has been <b>approved</b>. "
                 f"Sign in and complete payment to activate Student access.</p>{_button(APP_BASE_URL, 'Activate membership')}")
-        subject, title = "Your Student application is approved", "Application approved"
+        subject, title = "Indian Iconography Archives | Your Student Application is Approved", "Application approved"
     else:
-        body = (f"<p>Dear {escape(name)},</p><p>We were unable to approve your Student application. "
+        body = (f"<p>Dear {escape(name)},</p><p>We were unable to approve your Student membership application. "
                 f"Reply to this email if you believe this is a mistake or wish to resubmit.</p>")
-        subject, title = "Update on your Student application", "Application update"
-    send_async(to_email, subject, _layout(title, body), subject)
+        subject, title = "Indian Iconography Archives | Update on Your Student Application", "Application update"
+    send_async(
+        to_email,
+        subject,
+        _layout(title, body),
+        f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n{title}",
+    )
 
 
 def send_payment_receipt(
@@ -296,11 +324,21 @@ def send_payment_receipt(
             f"<p style='font-size:12px;color:#666;'>Manual renewal; no automatic debit. For support or invoice queries, email archives@fivemetalmasonry.com.</p>"
             f"{_button(APP_BASE_URL, 'Open the Archives')}"
         )
-        send_async(to_email, f"GST Tax Invoice {inv_no} — Membership Activated", _layout("GST Tax Invoice & Membership Confirmation", body),
-                   f"Your {tier_label} membership is active. Invoice {inv_no}.")
+        send_async(
+            to_email,
+            f"Indian Iconography Archives | GST Tax Invoice {inv_no} — Membership Activated",
+            _layout("GST Tax Invoice & Membership Confirmation", body),
+            f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+            f"Your {tier_label} membership is active. Invoice {inv_no}.",
+        )
         return
 
     body = (f"<p>Dear {escape(name)},</p><p>Thank you. Your <b>{escape(tier_label)}</b> membership "
-            f"(&#8377;{amount_inr:.2f}) is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
-    send_async(to_email, "Membership activated", _layout("Membership activated", body),
-               f"Your {tier_label} membership is active.")
+            f"(&#8377;{amount_inr:.2f}) on Indian Iconography Archives &mdash; A Digital Research Corpus by Five Metal Masonry &mdash; "
+            f"is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
+    send_async(
+        to_email,
+        "Indian Iconography Archives | Membership Activated",
+        _layout("Membership activated", body),
+        f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\nYour {tier_label} membership is active.",
+    )

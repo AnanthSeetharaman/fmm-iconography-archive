@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Indian Iconography Archives">
   <meta name="theme-color" content="#121418">
-  <title>Indian Iconography Archives — An Initiative by Five Metal Masonry</title>
+  <title>Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry</title>
 
   <!-- Inline Theme Detection & Persistence Engine (Zero-Flicker) -->
   <script>
@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=76">
+  <link rel="stylesheet" href="styles.css?v=79">
 </head>
 
 <body class="drm-protected">
@@ -78,6 +78,7 @@
   <div id="screenshotPrivacyShield" class="screenshot-privacy-shield" aria-hidden="true">
     <div class="privacy-shield-card">
       <div class="privacy-shield-title">INDIAN ICONOGRAPHY ARCHIVES</div>
+      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #c9a66b; margin: -4px 0 10px 0;">A Digital Research Corpus by Five Metal Masonry</div>
       <p class="privacy-shield-msg">Screenshots and screen capture are restricted to protect archival plates and documentation.</p>
     </div>
   </div>
@@ -93,7 +94,7 @@
         </div>
         <div class="brand-titles">
           <h1>INDIAN ICONOGRAPHY ARCHIVES</h1>
-          <p>An Initiative by Five Metal Masonry</p>
+          <p>A Digital Research Corpus by Five Metal Masonry</p>
         </div>
       </a>
 
@@ -421,7 +422,7 @@
         <div class="eyebrow">Sustaining the Archives</div>
         <h2 class="home-section-title">Sustaining the Archives</h2>
         <p class="home-sustaining-text">
-          Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+          Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — exists to document, preserve and make traditional Indian iconography accessible.
           Membership contributions help sustain the research, documentation and digital infrastructure required to keep
           this knowledge available.
         </p>
@@ -613,7 +614,7 @@
             <div class="book-page left-page" id="bookLeftPage" onclick="handlePageClick('left')">
               <div class="page-inner-sheet">
                 <div class="page-running-header">
-                  <span class="running-left-title" id="pageLeftCanonHeader">Five Metal Masonry Archival Canon</span>
+                  <span class="running-left-title" id="pageLeftCanonHeader">Indian Iconography Archives</span>
                   <span class="running-left-chapter" id="pageLeftChapterHeader">Plate 01</span>
                 </div>
 
@@ -1284,12 +1285,12 @@
             <div class="eyebrow">About the Archives</div>
             <h1 class="about-headline">Documenting &amp; Preserving Indian Iconography</h1>
             <p class="lead">
-              Five Metal Masonry Archives is a digital knowledge repository dedicated to the study, documentation and
-              preservation of traditional Indian iconography.
+              Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — is dedicated to the study,
+              documentation and preservation of traditional Indian iconography.
             </p>
             <p class="about-body-para">
               Born out of a deep interest in South Indian bronze sculpture and the traditions of śilpa-śāstra, the
-              initiative has evolved into a broader exploration of Indian iconography, iconometry, sculptural traditions,
+              corpus has evolved into a broader exploration of Indian iconography, iconometry, sculptural traditions,
               terminology and textual references.
             </p>
             <p class="about-body-para">
@@ -1302,7 +1303,7 @@
           <div class="archive-mission-callout archive-mission-about">
             <div class="archive-mission-label">Sustaining the Archives</div>
             <p>
-              Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+              Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — exists to document, preserve and make traditional Indian iconography accessible.
               Membership contributions help sustain the research, documentation and digital infrastructure required to
               keep this knowledge available.
             </p>
@@ -1343,12 +1344,12 @@
           <h2 class="about-section-title">Behind the Archives</h2>
           <div class="about-founder-prose">
             <p>
-              Founded by <strong>Sundar Vinayakam</strong>, Five Metal Masonry Archives is an independent initiative that
+              Founded by <strong>Sundar Vinayakam</strong>, Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry —
               brings together a passion for Indian iconography, traditional sculpture and technology.
             </p>
             <p>
               Drawing upon textual studies, temple visits, photographic documentation and engagement with practising
-              sthapatis and artisans, the initiative seeks to bridge traditional knowledge and modern digital accessibility.
+              sthapatis and artisans, the corpus seeks to bridge traditional knowledge and modern digital accessibility.
             </p>
             <p>
               The Archives remains an ongoing endeavour of learning, research and documentation.
@@ -1575,7 +1576,7 @@
       <div class="archive-mission-callout archive-mission-member">
         <div class="archive-mission-label">Why Membership Matters</div>
         <p>
-          Five Metal Masonry Archives exists to document, preserve and make traditional Indian iconography accessible.
+          Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — exists to document, preserve and make traditional Indian iconography accessible.
           Membership contributions help sustain the research, documentation and digital infrastructure required to keep
           this knowledge available.
         </p>
@@ -1716,7 +1717,7 @@
         <img src="assets/icons/5mm_website_logo.avif" alt="Five Metal Masonry" class="site-footer-logo" />
         <div>
           <div class="site-footer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
-          <div class="site-footer-sub">An Initiative by Five Metal Masonry</div>
+          <div class="site-footer-sub">A Digital Research Corpus by Five Metal Masonry</div>
         </div>
       </div>
 
@@ -1768,7 +1769,7 @@
         </div>
       </div>
 
-      <div class="site-footer-copy">&copy; Five Metal Masonry &middot; Traditional Indian Iconography Documentation</div>
+      <div class="site-footer-copy">&copy; Indian Iconography Archives | A Digital Research Corpus | Five Metal Masonry</div>
     </div>
   </footer>
   </div> <!-- /.app-shell -->
@@ -1829,7 +1830,133 @@
   </div>
 
   <!-- ==================================================================== -->
-  <!-- MODAL: STUDY NOTES & FULL CORPUS VIEWER                          -->
+  <!-- UNIFIED ARCHIVAL VIEWER (PLATE | TEXT & NOTES | SPLIT VIEW)          -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop uav-backdrop" id="unifiedArchivalViewer" role="dialog" aria-modal="true" aria-labelledby="uavTitle"
+    onclick="if (event.target === this) closeArchivalViewer();">
+    <div class="modal-dialog uav-dialog" id="uavDialog">
+      <!-- Top Header & Mode Switcher -->
+      <header class="uav-header">
+        <div class="uav-title-block">
+          <div class="uav-kicker" id="uavKicker">ICONOGRAPHIC DOCUMENTATION</div>
+          <h3 class="uav-title" id="uavTitle">Archival Study</h3>
+        </div>
+
+        <div class="uav-header-controls">
+          <div class="uav-mode-tabs" role="tablist" aria-label="Viewer display mode">
+            <button type="button" role="tab" class="uav-mode-btn" id="uavModePlateBtn" data-mode="plate"
+              aria-selected="false" onclick="setArchivalViewerMode('plate')">Plate</button>
+            <button type="button" role="tab" class="uav-mode-btn" id="uavModeNotesBtn" data-mode="notes"
+              aria-selected="false" onclick="setArchivalViewerMode('notes')">Text &amp; Notes</button>
+            <button type="button" role="tab" class="uav-mode-btn active" id="uavModeSplitBtn" data-mode="split"
+              aria-selected="true" onclick="setArchivalViewerMode('split')">Split View</button>
+          </div>
+
+          <div class="uav-window-btns">
+            <button type="button" class="uav-icon-btn" id="uavFullscreenBtn" onclick="toggleUavFullscreen()"
+              title="Toggle Full Screen" aria-label="Toggle Full Screen">&#x26F6;</button>
+            <button type="button" class="uav-icon-btn uav-close-btn" onclick="closeArchivalViewer()"
+              title="Close (Esc)" aria-label="Close viewer">&times;</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace: Left Plate + Right Text & Notes -->
+      <div class="uav-body" id="uavBody" data-view-mode="split">
+        <!-- Left Pane: Original Archival Plate -->
+        <div class="uav-plate-pane" id="uavPlatePane">
+          <div class="uav-pane-eyebrow">ORIGINAL ARCHIVAL PLATE</div>
+          <div class="uav-stage" id="uavStage">
+            <div class="uav-img-canvas" id="uavImgCanvas">
+              <img id="uavPlateImg" src="" alt="Original archival plate" draggable="false" />
+            </div>
+            <div class="uav-discreet-watermark" aria-hidden="true">Protected Archival Content</div>
+          </div>
+
+          <div class="uav-zoom-bar" role="toolbar" aria-label="Plate zoom controls">
+            <button type="button" class="uav-zoom-btn" onclick="uavResetZoom()">Fit</button>
+            <span class="uav-zoom-sep" aria-hidden="true">&bull;</span>
+            <button type="button" class="uav-zoom-btn" onclick="uavAdjustZoom(-0.25)" aria-label="Zoom out">&minus;</button>
+            <span class="uav-zoom-pct" id="uavZoomPct">100%</span>
+            <button type="button" class="uav-zoom-btn" onclick="uavAdjustZoom(0.25)" aria-label="Zoom in">+</button>
+            <span class="uav-zoom-sep" aria-hidden="true">&bull;</span>
+            <button type="button" class="uav-zoom-btn" onclick="toggleUavFullscreen()">Full screen</button>
+          </div>
+        </div>
+
+        <!-- Right Pane: Scholarly Text, Notes, References, Tags & Citation -->
+        <div class="uav-notes-pane" id="uavNotesPane">
+          <!-- 1. Overview -->
+          <section class="uav-section" id="uavOverviewSec">
+            <h4 class="uav-sec-heading">OVERVIEW</h4>
+            <div class="uav-prose" id="uavOverviewBody"></div>
+          </section>
+
+          <!-- 2. Plate Text (with Copy Text copying ONLY this section) -->
+          <section class="uav-section" id="uavPlateTextSec">
+            <div class="uav-sec-head-row">
+              <h4 class="uav-sec-heading">PLATE TEXT</h4>
+              <button type="button" class="uav-inline-action-btn" onclick="copyUavPlateText()">Copy Text</button>
+            </div>
+            <div class="uav-prose uav-plate-transcription" id="uavPlateTextBody"></div>
+          </section>
+
+          <!-- 3. Additional Notes (Reviewed material only; hidden when empty) -->
+          <section class="uav-section" id="uavAdditionalNotesSec" style="display: none;">
+            <h4 class="uav-sec-heading">ADDITIONAL NOTES</h4>
+            <div class="uav-prose uav-additional-notes" id="uavAdditionalNotesBody"></div>
+          </section>
+
+          <!-- 4. References -->
+          <section class="uav-section" id="uavReferencesSec" style="display: none;">
+            <h4 class="uav-sec-heading">REFERENCES</h4>
+            <div class="uav-prose uav-references" id="uavReferencesBody"></div>
+          </section>
+
+          <!-- 5. Iconographic Tags -->
+          <section class="uav-section" id="uavTagsSec" style="display: none;">
+            <h4 class="uav-sec-heading">ICONOGRAPHIC TAGS</h4>
+            <div class="uav-tags-wrap" id="uavTagsGrid"></div>
+          </section>
+
+          <!-- 6. Citation -->
+          <section class="uav-section uav-citation-section" id="uavCitationSec">
+            <div class="uav-sec-head-row">
+              <h4 class="uav-sec-heading">CITATION</h4>
+              <button type="button" class="uav-inline-action-btn" onclick="copyUavCitation()">Copy Citation</button>
+            </div>
+            <div class="uav-citation-box" id="uavCitationBody"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Unified Footer: Previous/Next + Accurate PDF & Citation Actions -->
+      <footer class="uav-footer" id="uavFooterBar">
+        <div class="uav-nav-group">
+          <button type="button" class="uav-nav-btn" id="uavPrevBtn" onclick="navigateArchivalViewer(-1)">
+            &lsaquo; Previous
+          </button>
+          <span class="uav-plate-indicator" id="uavPlateIndicator">Plate 01</span>
+          <button type="button" class="uav-nav-btn" id="uavNextBtn" onclick="navigateArchivalViewer(1)">
+            Next &rsaquo;
+          </button>
+        </div>
+
+        <div class="uav-download-group">
+          <button type="button" class="uav-dl-btn" onclick="copyUavCitation()">Copy Citation</button>
+          <button type="button" class="uav-dl-btn uav-dl-primary" id="uavDownloadPlatePdfBtn" onclick="downloadUavPlatePdf()">
+            Download Plate PDF
+          </button>
+          <button type="button" class="uav-dl-btn" id="uavDownloadSeriesPdfBtn" style="display: none;" onclick="downloadUavSeriesPdf()">
+            Download Series PDF
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: STUDY TEXT & NOTES (LEGACY FALLBACK SHELL)                    -->
   <!-- ==================================================================== -->
   <div class="modal-backdrop" id="studyNotesModal">
     <div class="modal-dialog" style="max-width:760px; max-height:90vh; display:flex; flex-direction:column;">
@@ -1838,44 +1965,44 @@
           <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:24px; height:24px;" alt="" />
           <div>
             <span
-              style="font-size:11px; text-transform:uppercase; letter-spacing:0.12em; color:var(--accent); font-weight:700;">Iconographical
+              style="font-size:11px; text-transform:uppercase; letter-spacing:0.12em; color:var(--accent); font-weight:700;">Iconographic
               Documentation</span>
-            <h3 style="font-family:var(--font-serif); font-size:19px; margin:2px 0 0 0;" id="studyNotesModalTitle">Study
-              Notes &amp; Corpus</h3>
+            <h3 style="font-family:var(--font-serif); font-size:19px; margin:2px 0 0 0;" id="studyNotesModalTitle">Text
+              &amp; Notes</h3>
           </div>
         </div>
         <button class="modal-close-btn" onclick="closeModal('studyNotesModal')">&times;</button>
       </div>
       <div style="padding:22px; overflow-y:auto; flex:1;">
-        <!-- Curatorial Abstract -->
+        <!-- Overview -->
         <div style="margin-bottom:20px;">
           <div
             style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); margin-bottom:6px;">
-            Curatorial Abstract &amp; Scope:</div>
+            Overview</div>
           <div id="studyNotesAbstract"
-            style="font-size:14px; line-height:1.65; color:var(--ink); background:var(--paper-sunken); padding:14px 18px; border-radius:var(--radius-md); border:1px solid var(--line);">
+            style="font-size:15px; line-height:1.65; color:var(--ink); background:var(--paper-sunken); padding:14px 18px; border-radius:var(--radius-md); border:1px solid var(--line);">
           </div>
         </div>
 
-        <!-- Default Extracted OCR Epigraphy Corpus -->
+        <!-- Plate Text -->
         <div style="margin-bottom:20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <div
               style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent);">
-              Extracted Inscription &amp; Shilpa Shastra Corpus:</div>
+              Plate Text</div>
             <button class="sample-btn" onclick="copyOcrCorpusText()" style="padding:3px 8px; font-size:11px;">Copy
               Text</button>
           </div>
           <div id="studyNotesOcrCorpus"
-            style="font-family:'Courier New', monospace; font-size:13px; line-height:1.7; color:var(--ink); background:rgba(181, 139, 75, 0.08); padding:16px; border-radius:var(--radius-md); border:1px solid var(--gold); max-height:220px; overflow-y:auto; white-space:pre-wrap;">
+            style="font-size:15px; line-height:1.65; color:var(--ink); background:rgba(181, 139, 75, 0.06); padding:16px; border-radius:var(--radius-md); border:1px solid var(--line);">
           </div>
         </div>
 
-        <!-- Controlled Taxonomy Terms -->
+        <!-- Iconographic Tags -->
         <div>
           <div
             style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); margin-bottom:8px;">
-            Controlled Iconographic Taxonomy:</div>
+            Iconographic Tags</div>
           <div id="studyNotesTaxonomyGrid" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
         </div>
       </div>
@@ -1885,10 +2012,10 @@
         <div style="display:flex; gap:8px; align-items:center;">
           <button class="btn-secondary" id="studyNotesSeriesBtn" style="display:none;"
             onclick="handleStudyNotesSeriesDownload()">
-            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Full Series PDF
+            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
           </button>
           <button class="btn-primary" id="studyNotesPdfBtn" onclick="handleStudyNotesPdfDownload()">
-            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download as PDF
+            <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Plate PDF
           </button>
         </div>
       </div>
@@ -2048,7 +2175,7 @@
           <div class="study-modal-img-wrap drm-protected">
             <img id="studyModalImg" src="" alt="Panchaloha Bronze Plate" />
             <div class="drm-shield"></div>
-            <div class="watermark-badge">Five Metal Masonry · Digital Archive</div>
+            <div class="watermark-badge">Indian Iconography Archives · Five Metal Masonry</div>
           </div>
           <div class="study-modal-scores" id="studyModalScores">
             <!-- Injected via JS -->
@@ -2194,13 +2321,11 @@
           <img id="lightboxImg" src="" alt="High Res Plate"
             style="max-height:75vh; width:100%; object-fit:contain; pointer-events:none;">
           <div class="drm-shield" title="Digital Rights Protected"></div>
-          <div class="watermark-badge">Five Metal Masonry · Certified Archival Plate</div>
+          <div class="watermark-badge">Indian Iconography Archives · Five Metal Masonry</div>
         </div>
         <div
           style="margin-top:14px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; align-items:center;">
-          <span><img src="assets/icons/kavacha-lock.svg" class="fmm-icon"
-              style="vertical-align:middle; margin-right:4px;" alt="" /> Licensed Viewing Mode (Copy Protection
-            Active)</span>
+          <span style="opacity:0.75;">Protected Archival Content</span>
           <div style="display:flex; gap:8px;">
             <button class="btn-primary" onclick="downloadCurrentPlate('pdf')" style="padding:6px 14px; font-size:12px; display:inline-flex; align-items:center; gap:6px;">
               <img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /> Download Plate PDF
@@ -2263,10 +2388,10 @@
         style="border-bottom: none; padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
         <div>
           <span
-            style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--bronze); font-weight: 700;">Scholar
-            Access</span>
-          <h3 style="margin: 4px 0 0 0; font-size: 24px; font-weight: 700; color: var(--ink); letter-spacing: -0.02em;">
-            Sign In to FMM Archive</h3>
+            style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--bronze); font-weight: 700;">Indian Iconography Archives</span>
+          <div style="font-size: 11.5px; color: var(--muted); margin-top: 2px;">A Digital Research Corpus by Five Metal Masonry</div>
+          <h3 style="margin: 6px 0 0 0; font-size: 24px; font-weight: 700; color: var(--ink); letter-spacing: -0.02em;">
+            Sign In to the Archives</h3>
         </div>
         <button class="modal-close-btn" onclick="closeModal('authModal')"><img src="assets/icons/ornament-cross.svg"
             class="fmm-icon" alt="Close" /></button>
@@ -2350,9 +2475,10 @@
       <div class="modal-header" style="border-bottom: 1px solid var(--line); padding: 0 0 14px 0; display: flex; justify-content: space-between; align-items: flex-start;">
         <div>
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
-            Archives at Five Metal Masonry
+            Indian Iconography Archives
           </span>
-          <h3 style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+          <div style="font-size: 11.5px; color: var(--muted); margin-top: 2px;">A Digital Research Corpus by Five Metal Masonry</div>
+          <h3 style="margin: 6px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
             Register for Archive Access
           </h3>
         </div>
@@ -2537,7 +2663,7 @@
     <div class="mobile-drawer-header">
       <div class="mobile-drawer-brand">
         <div class="mobile-drawer-title">INDIAN ICONOGRAPHY ARCHIVES</div>
-        <div class="mobile-drawer-sub">An Initiative by Five Metal Masonry</div>
+        <div class="mobile-drawer-sub">A Digital Research Corpus by Five Metal Masonry</div>
       </div>
       <button type="button" class="mobile-drawer-close" onclick="closeMobileNavDrawer()" aria-label="Close navigation">&times;</button>
     </div>
@@ -2647,8 +2773,8 @@
   <!-- Toast Notice -->
   <div class="toast-notice" id="toastNotice"></div>
 
-  <script src="assets/gallery_3d.js"></script>
-  <script src="assets/hero_3d_iconography.js?v=3"></script>
+  <script src="assets/gallery_3d.js?v=2"></script>
+  <script src="assets/hero_3d_iconography.js?v=4"></script>
   <!-- ==================================================================== -->
   <!-- MODAL: MEMBERSHIP CHECKOUT (GST 18% + BILLING DETAILS + SUMMARY)     -->
   <!-- ==================================================================== -->
@@ -2659,7 +2785,8 @@
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
             Indian Iconography Archives
           </span>
-          <h3 id="chkModalHeading" style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 24px; font-weight: 700; color: var(--ink);">
+          <div style="font-size: 11.5px; color: var(--muted); margin-top: 2px;">A Digital Research Corpus by Five Metal Masonry</div>
+          <h3 id="chkModalHeading" style="margin: 6px 0 0 0; font-family: var(--font-serif); font-size: 24px; font-weight: 700; color: var(--ink);">
             Membership Checkout
           </h3>
         </div>
@@ -2903,7 +3030,8 @@
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze); font-weight: 700;">
             Indian Iconography Archives
           </span>
-          <h3 id="otpVerifyTitle" style="margin: 4px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
+          <div style="font-size: 11.5px; color: var(--muted); margin-top: 2px;">A Digital Research Corpus by Five Metal Masonry</div>
+          <h3 id="otpVerifyTitle" style="margin: 6px 0 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 700; color: var(--ink);">
             Verify your email
           </h3>
         </div>
@@ -2954,7 +3082,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=109"></script>
+  <script src="app.js?v=114"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
