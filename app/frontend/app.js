@@ -808,6 +808,7 @@ function switchTab(tabId, opts = {}) {
   if (tabId === "admin_studio") {
     loadStudentApplications();
     if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
+    if (typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") loadAdminSettings();
@@ -1757,9 +1758,11 @@ async function runScholarSearch(options = {}) {
   const query = searchInputEl ? searchInputEl.value.trim() : "";
   const seriesId = document.getElementById("seriesFilterSelect")?.value || "";
   const accessLevel = document.getElementById("accessFilterSelect")?.value || "all";
+  const activeTax = state.activeTaxonomy || null;
+  const hasActiveTax = Boolean(activeTax && Array.isArray(activeTax.taxonomyIds) && activeTax.taxonomyIds.length > 0);
 
-  // Intercept empty search when Search Archive button is clicked or Enter is pressed
-  if (options.isExplicit && !query) {
+  // Intercept empty search only when NO taxonomy category is active
+  if (options.isExplicit && !query && !hasActiveTax) {
     handleEmptySearchPhrase();
     return;
   }
@@ -1768,6 +1771,18 @@ async function runScholarSearch(options = {}) {
 
   const headerEl = document.getElementById("featuredStudiesHeader");
   if (headerEl) headerEl.style.display = "flex";
+  const leadTitleEl = document.getElementById("resultsLeadTitle");
+  if (leadTitleEl) {
+    if (hasActiveTax && query) {
+      leadTitleEl.textContent = `${activeTax.title} · “${query}”`;
+    } else if (hasActiveTax) {
+      leadTitleEl.textContent = activeTax.title;
+    } else if (query) {
+      leadTitleEl.textContent = `Search Results for “${query}”`;
+    } else {
+      leadTitleEl.textContent = "Search Results";
+    }
+  }
 
   const resultsContainer = document.getElementById("scholarResultsContainer");
   const countLabel = document.getElementById("resultsCountLabel");
@@ -1778,34 +1793,52 @@ async function runScholarSearch(options = {}) {
         <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" alt="Rotating Dharmachakra" />
       </div>
       <h3 style="font-family:var(--font-serif); font-size:18px; color:var(--ink); margin-bottom:6px;">Querying Iconography Corpus</h3>
-      <p style="color:var(--muted); font-size:13.5px; margin:0;">Calculating Shastra theme affinity, confidence ranking, and lexical cross-references...</p>
+      <p style="color:var(--muted); font-size:13.5px; margin:0;">Retrieving cross-series iconographic plates and taxonomy matches...</p>
     </div>
   `;
 
   const params = new URLSearchParams();
   if (query) params.append("q", query);
   if (seriesId) params.append("series_id", seriesId);
+  if (hasActiveTax) params.append("taxonomy_ids", activeTax.taxonomyIds.join(","));
   if (accessLevel && accessLevel !== "all") params.append("access_level", accessLevel);
+  if (hasActiveTax && !query) params.append("limit", "40");
 
   try {
     const res = await fetch(`${API_BASE}/api/search?${params.toString()}`);
     const data = await res.json();
     state.searchResults = data.results || [];
 
-    if (countLabel) countLabel.innerText = `Found ${data.total_results} ${data.total_results === 1 ? 'study' : 'studies'} matching query`;
+    const distinctSeries = new Set((state.searchResults || []).map(r => r.series_name).filter(Boolean)).size;
+    if (countLabel) {
+      const studyWord = data.total_results === 1 ? "study" : "studies";
+      countLabel.innerText = hasActiveTax
+        ? `Found ${data.total_results} ${studyWord} across ${distinctSeries || 1} ${distinctSeries === 1 ? "series" : "series"}`
+        : `Found ${data.total_results} ${studyWord} matching query`;
+    }
 
     if (state.searchResults.length === 0) {
       resultsContainer.innerHTML = `
         <div style="background:var(--paper-card); border:1px solid var(--line); border-radius:var(--radius-lg); padding:48px 24px; text-align:center;">
           <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:48px; height:48px; opacity:0.6; margin-bottom:12px;" alt="" />
           <h3 style="font-family:var(--font-serif); font-size:20px; margin-bottom:8px;">No Studies Matched Your Search</h3>
-          <p style="color:var(--muted); font-size:14px; max-width:480px; margin:0 auto;">Try searching canonical divinity names like <em>Ganesha</em>, postural attributes like <em>Asina</em> or <em>Lalitasana</em>, or mount variations like <em>Mooshika</em>.</p>
+          <p style="color:var(--muted); font-size:14px; max-width:480px; margin:0 auto;">${
+            hasActiveTax
+              ? `No published plates matched your refinement within <strong>${sanitizeHTML(activeTax.title)}</strong>. Try clearing the search term or category filter.`
+              : `Try searching canonical terms like <em>Nataraja</em>, <em>Makara-kundala</em>, <em>Lalitasana</em>, <em>Abhaya Hasta</em>, <em>Navatala</em>, or <em>Dakshinamurti</em>.`
+          }</p>
+          ${hasActiveTax ? `<button type="button" class="btn-secondary" onclick="clearGatewayCategory()" style="margin-top:16px;">Clear Category Filter</button>` : ""}
         </div>
       `;
       return;
     }
 
     renderSearchResults(state.searchResults);
+    // Preserve accurate cross-series count after renderSearchResults
+    if (countLabel && hasActiveTax) {
+      const studyWord = data.total_results === 1 ? "study" : "studies";
+      countLabel.textContent = `Showing ${state.searchResults.length} of ${data.total_results} ${studyWord} across ${distinctSeries || 1} series`;
+    }
   } catch (err) {
     console.error("Search failed:", err);
     resultsContainer.innerHTML = `<div style="color:var(--danger); padding:20px;">Search request failed: ${err.message}</div>`;
@@ -4838,6 +4871,15 @@ const HERO_SLIDES = [
 ];
 
 window.runTopicSearch = function(topic) {
+  // Suggested Searches execute a clean normal search (clearing any active Visual Gateway category filter)
+  if (state.activeTaxonomy) {
+    state.activeTaxonomy = null;
+    renderActiveTaxonomyBar();
+    document.querySelectorAll(".vg-tile.active").forEach(el => {
+      el.classList.remove("active");
+      el.setAttribute("aria-pressed", "false");
+    });
+  }
   const inputEl = document.getElementById("scholarSearchInput");
   if (inputEl) {
     inputEl.value = topic;
@@ -4851,6 +4893,317 @@ window.runTopicSearch = function(topic) {
     setTimeout(() => {
       resultsAnchor.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
+  }
+};
+
+function renderActiveTaxonomyBar() {
+  const bar = document.getElementById("activeTaxonomyBar");
+  if (!bar) return;
+  const active = state.activeTaxonomy;
+  if (!active || !active.taxonomyIds || active.taxonomyIds.length === 0) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+  bar.style.display = "flex";
+  bar.innerHTML = `
+    <span class="active-tax-chip">
+      <span class="active-tax-kicker">Category</span>
+      <strong>${sanitizeHTML(active.title)}</strong>
+      <button type="button" class="active-tax-clear-x" onclick="clearGatewayCategory()" aria-label="Clear ${sanitizeHTML(active.title)} category filter">&times;</button>
+    </span>
+    <span class="active-tax-hint">Type above to refine within this category, or</span>
+    <button type="button" class="active-tax-clear-link" onclick="clearGatewayCategory()">Clear filter</button>
+  `;
+}
+
+window.selectGatewayCategory = function(tileId, title, taxonomyIds) {
+  const cleanIds = Array.isArray(taxonomyIds) ? taxonomyIds.filter(Boolean) : [];
+  if (!cleanIds.length) return;
+
+  state.activeTaxonomy = { tileId, title, taxonomyIds: cleanIds };
+  renderActiveTaxonomyBar();
+
+  document.querySelectorAll(".vg-tile").forEach(el => {
+    const isMatch = el.dataset.tileId === tileId;
+    el.classList.toggle("active", isMatch);
+    el.setAttribute("aria-pressed", isMatch ? "true" : "false");
+  });
+
+  // Clear previous free-text query when switching to a new Visual Gateway category
+  const inputEl = document.getElementById("scholarSearchInput");
+  if (inputEl) inputEl.value = "";
+  const seriesSel = document.getElementById("seriesFilterSelect");
+  if (seriesSel) seriesSel.value = "";
+
+  runScholarSearch({ isExplicit: false });
+
+  const searchSection = document.querySelector(".home-search-section") || document.getElementById("featuredStudiesHeader");
+  if (searchSection) {
+    setTimeout(() => {
+      searchSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  }
+};
+
+window.clearGatewayCategory = function() {
+  state.activeTaxonomy = null;
+  renderActiveTaxonomyBar();
+  document.querySelectorAll(".vg-tile.active").forEach(el => {
+    el.classList.remove("active");
+    el.setAttribute("aria-pressed", "false");
+  });
+  const inputEl = document.getElementById("scholarSearchInput");
+  const hasQuery = Boolean(inputEl && inputEl.value.trim());
+  if (hasQuery) {
+    runScholarSearch({ isExplicit: false });
+  } else {
+    const headerEl = document.getElementById("featuredStudiesHeader");
+    const container = document.getElementById("scholarResultsContainer");
+    if (headerEl) headerEl.style.display = "none";
+    if (container) container.innerHTML = "";
+  }
+};
+
+async function loadHomepageGatewayTiles() {
+  const grid = document.getElementById("visualGatewayGrid");
+  if (!grid) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/gateway-tiles`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const tiles = Array.isArray(data.tiles) ? data.tiles : [];
+    if (tiles.length === 0) return;
+
+    grid.innerHTML = tiles.map((t, idx) => {
+      const safeId = sanitizeHTML(t.id || `gw_${idx}`);
+      const safeTitle = sanitizeHTML(t.title || "");
+      const safeSub = sanitizeHTML(t.subtitle || "");
+      const safeAlt = sanitizeHTML(t.alt_text || `${t.title || "Iconography"} — ${t.subtitle || ""}`);
+      const safeImg = sanitizeHTML(t.image_url || "assets/gateway/01_divine_forms.jpg");
+      const safeCredit = sanitizeHTML(t.credit_text || "");
+      const taxIdsAttr = sanitizeHTML((t.taxonomy_ids || []).join(","));
+      const isSelected = state.activeTaxonomy && state.activeTaxonomy.tileId === t.id;
+      const loadingAttr = idx < 3 ? "eager" : "lazy";
+      return `
+        <button type="button" class="vg-tile${isSelected ? " active" : ""}" role="listitem"
+          data-tile-id="${safeId}" data-taxonomy-ids="${taxIdsAttr}"
+          aria-pressed="${isSelected ? "true" : "false"}"
+          title="${safeTitle} — ${safeSub}${safeCredit ? ` (${safeCredit})` : ""}">
+          <div class="vg-tile-media">
+            <img src="${safeImg}" alt="${safeAlt}" width="640" height="480" loading="${loadingAttr}" decoding="async" />
+          </div>
+          <div class="vg-tile-copy">
+            <span class="vg-tile-title">${safeTitle}</span>
+            <span class="vg-tile-sub">${safeSub}</span>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    grid.querySelectorAll(".vg-tile").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tid = btn.dataset.tileId;
+        const tileObj = tiles.find(x => x.id === tid);
+        if (tileObj) {
+          selectGatewayCategory(tileObj.id, tileObj.title, tileObj.taxonomy_ids || []);
+        }
+      });
+    });
+  } catch (err) {
+    console.warn("[Gateway] Using static fallback gateway tiles:", err);
+  }
+}
+
+let _adminGatewayTaxonomyOptions = [];
+
+window.loadAdminGatewayTiles = async function () {
+  const grid = document.getElementById("adminGatewayTilesGrid");
+  if (!grid) return;
+  grid.innerHTML = `<div style="grid-column:1 / -1; text-align:center; padding:24px; color:var(--muted); font-size:13px;">Loading Visual Gateway tiles...</div>`;
+
+  try {
+    const [tilesRes, taxRes] = await Promise.all([
+      fetch(`${API_BASE}/api/gateway-tiles?include_inactive=true`),
+      fetch(`${API_BASE}/api/admin/gateway-taxonomy-options`).catch(() => null),
+    ]);
+    if (!tilesRes.ok) throw new Error(`HTTP ${tilesRes.status}`);
+    const tilesData = await tilesRes.json();
+    const tiles = Array.isArray(tilesData.tiles) ? tilesData.tiles : [];
+
+    if (taxRes && taxRes.ok) {
+      const td = await taxRes.json();
+      _adminGatewayTaxonomyOptions = Array.isArray(td.terms) ? td.terms : [];
+    }
+
+    const rootTermsHint = _adminGatewayTaxonomyOptions
+      .filter(t => !t.parent_id)
+      .map(t => `<code>${sanitizeHTML(t.id)}</code> (${sanitizeHTML(t.canonical_name)})`)
+      .join(" · ");
+
+    grid.innerHTML = tiles.map(t => {
+      const tid = sanitizeHTML(t.id);
+      const taxCsv = sanitizeHTML((t.taxonomy_ids || []).join(", "));
+      return `
+        <div class="admin-gw-card" data-admin-gw-id="${tid}">
+          <div class="admin-gw-card-top">
+            <div class="admin-gw-preview-wrap">
+              <img id="adminGwImg_${tid}" src="${sanitizeHTML(t.image_url)}" alt="${sanitizeHTML(t.alt_text || t.title)}" />
+              <label class="admin-gw-upload-btn" title="Upload replacement image (auto-cropped 4:3)">
+                <span>Upload 4:3 Image</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="uploadAdminGatewayImage('${tid}', this)" />
+              </label>
+            </div>
+            <div class="admin-gw-head-meta">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="admin-gw-id-pill">${tid}</span>
+                <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; color:var(--ink-soft); cursor:pointer;">
+                  <input type="checkbox" id="adminGwActive_${tid}" ${t.is_active ? "checked" : ""} /> Active
+                </label>
+              </div>
+              <div class="admin-gw-field">
+                <label for="adminGwTitle_${tid}">Category Title</label>
+                <input type="text" id="adminGwTitle_${tid}" value="${sanitizeHTML(t.title)}" />
+              </div>
+              <div class="admin-gw-field">
+                <label for="adminGwSub_${tid}">Subtitle</label>
+                <input type="text" id="adminGwSub_${tid}" value="${sanitizeHTML(t.subtitle)}" />
+              </div>
+              <div class="admin-gw-field-row">
+                <div class="admin-gw-field" style="flex:0 0 84px;">
+                  <label for="adminGwOrder_${tid}">Order</label>
+                  <input type="number" min="1" max="12" id="adminGwOrder_${tid}" value="${Number(t.display_order || 1)}" />
+                </div>
+                <div class="admin-gw-field" style="flex:1;">
+                  <label for="adminGwTax_${tid}">Approved Taxonomy ID(s)</label>
+                  <input type="text" id="adminGwTax_${tid}" value="${taxCsv}" placeholder="e.g. t_vahana_group" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-gw-fields-lower">
+            <div class="admin-gw-field">
+              <label for="adminGwUrl_${tid}">Image URL (auto-filled on upload)</label>
+              <input type="text" id="adminGwUrl_${tid}" value="${sanitizeHTML(t.image_url)}" />
+            </div>
+            <div class="admin-gw-field">
+              <label for="adminGwAlt_${tid}">Alt Text (Accessibility &amp; Iconographic Description)</label>
+              <input type="text" id="adminGwAlt_${tid}" value="${sanitizeHTML(t.alt_text || "")}" />
+            </div>
+            <div class="admin-gw-field-row">
+              <div class="admin-gw-field" style="flex:1;">
+                <label for="adminGwCredit_${tid}">Photographer / Collection Credit</label>
+                <input type="text" id="adminGwCredit_${tid}" value="${sanitizeHTML(t.credit_text || "")}" />
+              </div>
+              <div class="admin-gw-field" style="flex:1;">
+                <label for="adminGwLic_${tid}">Licence &amp; Crop Note</label>
+                <input type="text" id="adminGwLic_${tid}" value="${sanitizeHTML(t.license_info || "")}" />
+              </div>
+            </div>
+            <div class="admin-gw-field">
+              <label for="adminGwSrc_${tid}">Source URL</label>
+              <input type="text" id="adminGwSrc_${tid}" value="${sanitizeHTML(t.source_url || "")}" />
+            </div>
+          </div>
+
+          <div class="admin-gw-card-foot">
+            <span id="adminGwStatus_${tid}" class="admin-gw-status"></span>
+            <button type="button" class="btn-primary btn-gold" onclick="saveAdminGatewayTile('${tid}')" style="padding:7px 16px; font-size:12.5px;">
+              Save Tile
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("") + (rootTermsHint ? `
+      <div class="admin-gw-tax-legend">
+        <strong>Approved Root Taxonomy IDs (descendants included automatically):</strong> ${rootTermsHint}
+      </div>
+    ` : "");
+  } catch (err) {
+    grid.innerHTML = `<div style="grid-column:1 / -1; color:var(--danger); padding:16px; font-size:13px;">Could not load Visual Gateway tiles: ${sanitizeHTML(err.message)}</div>`;
+  }
+};
+
+window.uploadAdminGatewayImage = async function (tileId, inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById(`adminGwStatus_${tileId}`);
+  const museumGrade = Boolean(document.getElementById("adminGwMuseumGradeToggle")?.checked);
+  if (statusEl) {
+    statusEl.style.color = "var(--bronze)";
+    statusEl.textContent = "Uploading & cropping to 4:3...";
+  }
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("apply_museum_grade", museumGrade ? "true" : "false");
+    const res = await fetch(`${API_BASE}/api/admin/gateway-tiles/${encodeURIComponent(tileId)}/image`, {
+      method: "POST",
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    const newUrl = data.image_url;
+    const imgEl = document.getElementById(`adminGwImg_${tileId}`);
+    const urlInput = document.getElementById(`adminGwUrl_${tileId}`);
+    if (imgEl) imgEl.src = newUrl;
+    if (urlInput) urlInput.value = newUrl;
+    if (statusEl) {
+      statusEl.style.color = "#5b9a72";
+      statusEl.textContent = "Image uploaded & applied to homepage.";
+    }
+    if (typeof loadHomepageGatewayTiles === "function") loadHomepageGatewayTiles();
+    if (typeof showToast === "function") showToast("Visual Gateway image updated!");
+  } catch (err) {
+    if (statusEl) {
+      statusEl.style.color = "var(--danger)";
+      statusEl.textContent = `Upload failed: ${err.message}`;
+    }
+  } finally {
+    inputEl.value = "";
+  }
+};
+
+window.saveAdminGatewayTile = async function (tileId) {
+  const statusEl = document.getElementById(`adminGwStatus_${tileId}`);
+  if (statusEl) {
+    statusEl.style.color = "var(--bronze)";
+    statusEl.textContent = "Saving...";
+  }
+  const taxRaw = (document.getElementById(`adminGwTax_${tileId}`)?.value || "");
+  const taxonomyIds = taxRaw.split(",").map(s => s.trim()).filter(Boolean);
+  const payload = {
+    title: (document.getElementById(`adminGwTitle_${tileId}`)?.value || "").trim(),
+    subtitle: (document.getElementById(`adminGwSub_${tileId}`)?.value || "").trim(),
+    image_url: (document.getElementById(`adminGwUrl_${tileId}`)?.value || "").trim(),
+    alt_text: (document.getElementById(`adminGwAlt_${tileId}`)?.value || "").trim(),
+    credit_text: (document.getElementById(`adminGwCredit_${tileId}`)?.value || "").trim(),
+    license_info: (document.getElementById(`adminGwLic_${tileId}`)?.value || "").trim(),
+    source_url: (document.getElementById(`adminGwSrc_${tileId}`)?.value || "").trim(),
+    display_order: parseInt(document.getElementById(`adminGwOrder_${tileId}`)?.value || "1", 10) || 1,
+    is_active: Boolean(document.getElementById(`adminGwActive_${tileId}`)?.checked),
+    taxonomy_ids: taxonomyIds,
+  };
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/gateway-tiles/${encodeURIComponent(tileId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (statusEl) {
+      statusEl.style.color = "#5b9a72";
+      statusEl.textContent = "Saved & synced to homepage.";
+    }
+    if (typeof loadHomepageGatewayTiles === "function") loadHomepageGatewayTiles();
+    if (typeof showToast === "function") showToast(`Saved "${payload.title}" gateway tile!`);
+  } catch (err) {
+    if (statusEl) {
+      statusEl.style.color = "var(--danger)";
+      statusEl.textContent = `Save failed: ${err.message}`;
+    }
   }
 };
 
@@ -5059,29 +5412,15 @@ async function loadLatestHeroSlides() {
 }
 
 function initHeroCarousel() {
-  const container = document.getElementById("heroCarouselContainer");
-  if (!container) return;
-
-  renderHeroSlide(0);
-
-  // Fetch featured slides & dynamic homepage sections (stats + studies + recent)
+  // Static taxonomy-driven Visual Gateway replaces the rotating hero carousel (no automatic rotation)
+  if (heroCarouselTimer) {
+    clearInterval(heroCarouselTimer);
+    heroCarouselTimer = null;
+  }
+  loadHomepageGatewayTiles();
+  // Retain Recently Added & dynamic homepage showcase sections further down the page
   loadLatestHeroSlides();
   loadHomepageShowcase();
-
-  // Auto rotate every 6 seconds
-  if (heroCarouselTimer) clearInterval(heroCarouselTimer);
-  heroCarouselTimer = setInterval(() => {
-    nextHeroSlide();
-  }, 6000);
-
-  // Pause on hover
-  container.addEventListener("mouseenter", () => {
-    if (heroCarouselTimer) clearInterval(heroCarouselTimer);
-  });
-  container.addEventListener("mouseleave", () => {
-    if (heroCarouselTimer) clearInterval(heroCarouselTimer);
-    heroCarouselTimer = setInterval(nextHeroSlide, 6000);
-  });
 }
 
 function renderHeroSlide(idx) {
@@ -5090,12 +5429,9 @@ function renderHeroSlide(idx) {
   currentHeroSlideIndex = idx;
 
   const slide = HERO_SLIDES[currentHeroSlideIndex];
-  const badgeEl = document.getElementById("heroSlideBadge");
   const imgEl = document.getElementById("heroSlideImg");
   const titleEl = document.getElementById("heroSlideTitle");
   const subEl = document.getElementById("heroSlideSub");
-
-  if (badgeEl) badgeEl.textContent = slide.badge;
   if (titleEl) titleEl.textContent = slide.title;
   if (subEl) subEl.textContent = slide.sub;
 
@@ -5249,13 +5585,15 @@ function renderCollectionsGrid(filterStatus) {
     card.innerHTML = `
       <div class="col-card-img-wrap" style="cursor:pointer;">
         <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
-        <div class="col-card-badge-row">
-          <span class="col-theme-badge col-status-pill status-${statusKey}">${statusLabel}</span>
+        <div class="col-card-badge-row col-card-badge-row-end">
           <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
         </div>
       </div>
       <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
-        <div class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Study')}</div>
+        <div class="col-card-meta-row">
+          <span class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Study')}</span>
+          <span class="col-status-inline status-${statusKey}" title="Study status: ${statusLabel}"><span class="col-status-dot" aria-hidden="true"></span>${statusLabel}</span>
+        </div>
         <h3 class="col-card-title">${sanitizeHTML(item.title || item.name)}</h3>
         <p class="col-card-desc" style="line-height:1.5; color:var(--ink-soft); flex:1;">${sanitizeHTML(item.scope || item.summary || '')}</p>
         
@@ -5323,7 +5661,7 @@ function renderCollectionsGrid(filterStatus) {
       card.innerHTML = `
         <div class="col-card-body" style="display:flex; flex-direction:column; flex:1; padding:20px 22px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-            <span class="col-status-pill status-${statusKey}">${statusLabel}</span>
+            <span class="col-status-inline status-${statusKey}" title="Study status: ${statusLabel}"><span class="col-status-dot" aria-hidden="true"></span>${statusLabel}</span>
             <span class="nav-coming-soon-badge">Coming Soon</span>
           </div>
           <h3 class="col-card-title" style="margin-bottom:8px;">${sanitizeHTML(item.name)}</h3>

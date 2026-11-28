@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=79">
+  <link rel="stylesheet" href="styles.css?v=83">
 </head>
 
 <body class="drm-protected">
@@ -243,8 +243,8 @@
     <!-- SCREEN 1: SCHOLAR SEARCH & SACRED ICONOGRAPH ARCHIVE                 -->
     <!-- ==================================================================== -->
     <section class="screen-pane active" id="tab-search">
-      <!-- Hero Section with Featured Archival Plates Carousel -->
-      <div class="fmm-hero">
+      <!-- Hero & Visual Gateway + Primary Search (Responsive order: desktop side-by-side; mobile Search above Gateway) -->
+      <div class="home-above-fold-layout">
         <div class="hero-left">
           <div class="hero-eyebrow">DOCUMENTATION &middot; PRESERVATION &middot; ACCESSIBILITY</div>
           <h1 class="hero-headline">Exploring the World of Indian Iconography</h1>
@@ -263,69 +263,109 @@
           </div>
         </div>
 
-        <!-- Featured Archival Plates Carousel -->
-        <div class="hero-right">
-          <div class="hero-carousel-kicker">From the Archives</div>
-          <div id="heroCarouselContainer" class="hero-carousel-box">
-            <div class="hero-carousel-slide">
-              <div class="hero-slide-badge" id="heroSlideBadge">Featured Study &middot; Plate 1 of 71</div>
-              <div class="hero-slide-img-wrap" onclick="handleHeroSlideClick()">
-                <img id="heroSlideImg" src="https://storage.googleapis.com/fmm-iconography-media/images/dictionary-of-iconography/DICTIONARY%20OF%20ICONOGRAPHY%20%20Archive%20-%201.png"
-                  alt="Dictionary of Iconography #01: Master Iconometric Sūtras &amp; Plumbline Systems" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
-                <div class="hero-slide-overlay">
-                  <span class="hero-slide-inspect-hint">Click to Inspect Archival Plate</span>
-                </div>
+        <!-- Static Taxonomy-Driven Visual Gateway: The Language of Iconography -->
+        <aside class="visual-gateway-panel" id="visualGatewayPanel" aria-labelledby="visualGatewayHeading">
+          <div class="visual-gateway-kicker" id="visualGatewayHeading">THE LANGUAGE OF ICONOGRAPHY</div>
+          <div class="visual-gateway-grid" id="visualGatewayGrid" role="list">
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_divine_forms" data-taxonomy-ids="t_divine_forms_group" onclick="selectGatewayCategory('gw_divine_forms', 'Divine Forms', ['t_divine_forms_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/01_divine_forms.jpg?v=2" alt="Close-up of a Chola-style Panchaloha bronze Siva sculpture showing the face, third eye, ear ornaments, and jatamakuta crown" width="640" height="480" loading="eager" decoding="async" />
               </div>
-              <div class="hero-carousel-controls">
-                <button class="hero-carousel-btn prev-btn" onclick="prevHeroSlide()"
-                  title="Previous Plate">&larr;</button>
-                <div class="hero-carousel-meta">
-                  <div class="hero-slide-title" id="heroSlideTitle">Dictionary of Iconography #01: Master Iconometric Sūtras &amp; Plumbline Systems</div>
-                  <div class="hero-slide-sub" id="heroSlideSub">Alphabetical Shilpa Shastra Lexicon, Weapons, Ornaments &amp; Timelines &middot; 71 Plates</div>
-                </div>
-                <button class="hero-carousel-btn next-btn" onclick="nextHeroSlide()" title="Next Plate">&rarr;</button>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Divine Forms</span>
+                <span class="vg-tile-sub">Divinities &amp; manifestations</span>
               </div>
+            </button>
+
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_asana_sthana" data-taxonomy-ids="t_asana_group" onclick="selectGatewayCategory('gw_asana_sthana', 'Asana &amp; Sthana', ['t_asana_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/02_asana_sthana.jpg?v=2" alt="Full-figure South Indian Panchaloha bronze Apsara sculpture standing in a graceful tribhanga three-bend stance" width="640" height="480" loading="eager" decoding="async" />
+              </div>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Asana &amp; Sthana</span>
+                <span class="vg-tile-sub">Postures &amp; stances</span>
+              </div>
+            </button>
+
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_mudra_hasta" data-taxonomy-ids="t_mudra_group" onclick="selectGatewayCategory('gw_mudra_hasta', 'Mudra &amp; Hasta', ['t_mudra_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/03_mudra_hasta.jpg?v=2" alt="Detail of a Panchaloha bronze Nataraja sculpture displaying the raised abhaya hasta palm, dola hasta, and ritual hand gestures" width="640" height="480" loading="eager" decoding="async" />
+              </div>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Mudra &amp; Hasta</span>
+                <span class="vg-tile-sub">Hand gestures</span>
+              </div>
+            </button>
+
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_ayudha_attributes" data-taxonomy-ids="t_ayudha_group" onclick="selectGatewayCategory('gw_ayudha_attributes', 'Ayudha &amp; Attributes', ['t_ayudha_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/04_ayudha_attributes.jpg?v=2" alt="Close-up of handcrafted Panchaloha bronze Chakra (discus) and Sankha (conch) sacred attributes" width="640" height="480" loading="lazy" decoding="async" />
+              </div>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Ayudha &amp; Attributes</span>
+                <span class="vg-tile-sub">Weapons &amp; objects</span>
+              </div>
+            </button>
+
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_abharana" data-taxonomy-ids="t_abharana_group" onclick="selectGatewayCategory('gw_abharana', 'Abharana', ['t_abharana_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/05_abharana.jpg?v=2" alt="Close-up of traditional angada armlet and bahu valaya ornamentation on a handcrafted Panchaloha bronze sculpture" width="640" height="480" loading="lazy" decoding="async" />
+              </div>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Abharana</span>
+                <span class="vg-tile-sub">Ornamentation</span>
+              </div>
+            </button>
+
+            <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_vahana" data-taxonomy-ids="t_vahana_group" onclick="selectGatewayCategory('gw_vahana', 'Vahana', ['t_vahana_group'])">
+              <div class="vg-tile-media">
+                <img src="assets/gateway/06_vahana.jpg?v=2" alt="Detailed studio photograph of a South Indian Panchaloha bronze Vrsabha (Nandi) bull mount sculpture" width="640" height="480" loading="lazy" decoding="async" />
+              </div>
+              <div class="vg-tile-copy">
+                <span class="vg-tile-title">Vahana</span>
+                <span class="vg-tile-sub">Mounts of divinities</span>
+              </div>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Search the Archives -->
+        <div class="search-box-card home-search-section">
+          <div class="home-search-head">
+            <h2 class="home-search-title">Search the Archives</h2>
+            <p class="home-search-sub">Discover iconographic details across studies, illustrations and archival records.</p>
+          </div>
+
+          <div class="search-input-group">
+            <div class="search-input-wrapper">
+              <span class="search-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="Search" /></span>
+              <input type="text" id="scholarSearchInput" class="search-input"
+                placeholder="Search deities, postures, gestures, attributes, ornaments and more..."
+                autocomplete="off">
+              <div id="autocompleteDropdown" class="autocomplete-dropdown"></div>
             </div>
+            <button id="scholarSearchBtn" class="search-btn">Search</button>
           </div>
-          <div class="hero-3d-caption">
-            Selected Studies &amp; Recent Additions
-          </div>
-        </div>
-      </div>
 
-      <!-- Search the Archives -->
-      <div class="search-box-card home-search-section">
-        <div class="home-search-head">
-          <h2 class="home-search-title">Search the Archives</h2>
-          <p class="home-search-sub">Discover iconographic details across studies, illustrations and archival records.</p>
-        </div>
+          <!-- Active Taxonomy Category Chip (shown when a Visual Gateway category is selected) -->
+          <div id="activeTaxonomyBar" class="active-taxonomy-bar" style="display:none;" role="status" aria-live="polite"></div>
 
-        <div class="search-input-group">
-          <div class="search-input-wrapper">
-            <span class="search-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="Search" /></span>
-            <input type="text" id="scholarSearchInput" class="search-input"
-              placeholder="Search deities, postures, gestures, attributes, ornaments and more..."
-              autocomplete="off">
-            <div id="autocompleteDropdown" class="autocomplete-dropdown"></div>
-          </div>
-          <button id="scholarSearchBtn" class="search-btn">Search</button>
-        </div>
-
-        <!-- Filters & Suggested Search Topics -->
-        <div class="home-search-meta-row">
-          <div class="filter-bar">
-            <select id="seriesFilterSelect" class="filter-select">
-              <option value="">All Iconographic Studies</option>
-            </select>
-          </div>
-          <div class="popular-topics-bar" aria-label="Explore Popular Topics">
-            <span class="popular-topics-label">Explore Popular Topics:</span>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Ganesha')">Ganesha</button>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Nataraja')">Nataraja</button>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Talamana')">Talamana</button>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Hasta')">Hasta</button>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Abharana')">Abharana</button>
-            <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Ayudha')">Ayudha</button>
+          <!-- Filters & Suggested Searches -->
+          <div class="home-search-meta-row">
+            <div class="filter-bar">
+              <select id="seriesFilterSelect" class="filter-select">
+                <option value="">All Iconographic Studies</option>
+              </select>
+            </div>
+            <div class="popular-topics-bar" aria-label="Suggested Searches">
+              <span class="popular-topics-label">Suggested Searches:</span>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Nataraja')">Nataraja</button>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Makara-kundala')">Makara-kundala</button>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Lalitasana')">Lalitasana</button>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Abhaya Hasta')">Abhaya Hasta</button>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Navatala')">Navatala</button>
+              <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Dakshinamurti')">Dakshinamurti</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1220,6 +1260,38 @@
       <div id="registrationsTableContainer" style="overflow-x:auto;">
         <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">
           Loading registrations...
+        </div>
+      </div>
+    </div>
+
+    <!-- Homepage Visual Gateway Manager (The Language of Iconography) -->
+    <div id="adminGatewaySection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+        <div>
+          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+            Homepage Configuration
+          </div>
+          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+            Visual Gateway Manager &mdash; The Language of Iconography
+          </h3>
+          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+            Upload replacement 4:3 images (automatically cropped &amp; stored in Cloud Storage) or update titles, subtitles, alt text, credits, licence notes, display order, and taxonomy IDs without code changes.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-soft); cursor:pointer;">
+            <input type="checkbox" id="adminGwMuseumGradeToggle" checked />
+            Apply museum-grade tone on upload
+          </label>
+          <button type="button" class="btn-secondary" onclick="loadAdminGatewayTiles()" style="padding:7px 14px; font-size:12.5px;">
+            Refresh Tiles
+          </button>
+        </div>
+      </div>
+
+      <div id="adminGatewayTilesGrid" class="admin-gw-grid">
+        <div style="grid-column:1 / -1; text-align:center; padding:28px; color:var(--muted); font-size:13px;">
+          Loading Visual Gateway tiles...
         </div>
       </div>
     </div>
@@ -3082,7 +3154,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=114"></script>
+  <script src="app.js?v=117"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

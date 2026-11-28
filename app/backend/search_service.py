@@ -95,12 +95,46 @@ def extract_context_snippet(text: str, query: str, window_before: int = 35, wind
     return snippet
 
 
+def _redact_restricted_results(results: List[Dict[str, Any]], can_access_all: bool) -> List[Dict[str, Any]]:
+    """
+    Enforces server-side membership & publication restrictions on search previews:
+    non-public plates never leak transcription text or snippets to unauthenticated/non-member callers.
+    """
+    if can_access_all:
+        for item in results:
+            for sl in item.get("slides", []):
+                sl["can_access"] = True
+        return results
+
+    for item in results:
+        any_public_hit = False
+        for sl in item.get("slides", []):
+            is_pub = bool(sl.get("is_public"))
+            sl["can_access"] = is_pub
+            if is_pub:
+                if sl.get("has_term_hit"):
+                    any_public_hit = True
+            else:
+                sl["cleaned_text"] = ""
+                sl["snippet"] = "Member-only archival plate. Sign in or upgrade for full transcription."
+                sl["matched_snippet"] = None
+                sl["locked"] = True
+        if item.get("requires_subscription") and not any_public_hit:
+            # Avoid leaking text from locked plates in top-level snippet
+            has_any_public = any(sl.get("is_public") for sl in item.get("slides", []))
+            if not has_any_public:
+                item["matched_corpus_snippet"] = None
+    return results
+
+
 def scholar_search(
     query: Optional[str] = None,
     series_id: Optional[int] = None,
     divinity: Optional[str] = None,
     element: Optional[str] = None,
     access_level: Optional[str] = None,
+    taxonomy_ids: Optional[List[str]] = None,
+    can_access_all: bool = False,
     limit: int = 20,
     offset: int = 0
 ) -> Dict[str, Any]:
@@ -133,10 +167,43 @@ def scholar_search(
             "message": f"'{query}' is a non-iconographic stop word. Search for divinities (e.g., Ganesha, Shiva), postures (e.g., Lalitasana), or gestures (e.g., Abhaya Mudra)."
         }
 
+    # Resolve approved taxonomy_ids (including descendants) when gateway/category filtering is active
+    taxonomy_ctx = None
+    taxonomy_allowed_studies: Optional[Dict[str, Dict[str, Any]]] = None
+    if taxonomy_ids:
+        from gateway_service import expand_taxonomy_ids_with_descendants
+        taxonomy_ctx = expand_taxonomy_ids_with_descendants(conn, taxonomy_ids)
+        exp_term_ids = taxonomy_ctx.get("term_ids") or []
+        taxonomy_allowed_studies = {}
+        if exp_term_ids:
+            ph = ",".join(["?"] * len(exp_term_ids))
+            tax_map_rows = conn.execute(f"""
+                SELECT m.study_id, m.term_id, m.relevance_level, m.confidence_score, m.slide_numbers,
+                       t.canonical_name
+                FROM study_taxonomy_mappings m
+                JOIN taxonomy_terms t ON t.id = m.term_id
+                WHERE m.term_id IN ({ph})
+            """, exp_term_ids).fetchall()
+            for st_id, tid, rel, conf, sl_nums, cname in tax_map_rows:
+                entry = taxonomy_allowed_studies.setdefault(st_id, {
+                    "term_names": [],
+                    "slide_nums": set(),
+                    "best_conf": 0.0,
+                    "primary_hits": 0,
+                })
+                if cname and cname not in entry["term_names"]:
+                    entry["term_names"].append(cname)
+                for p in str(sl_nums or "").split(","):
+                    if p.strip().isdigit():
+                        entry["slide_nums"].add(int(p.strip()))
+                entry["best_conf"] = max(entry["best_conf"], float(conf or 0.85))
+                if rel == "primary":
+                    entry["primary_hits"] += 1
+
     # =========================================================================
     # OPTIMIZED FAST PATH: BROWSE WITHOUT QUERY (Default on initial page load)
     # =========================================================================
-    if not q_clean:
+    if not q_clean and taxonomy_allowed_studies is None:
         count_sql = "SELECT COUNT(*) FROM studies s WHERE s.status = 'published'"
         count_params = []
         if series_id:
@@ -246,6 +313,7 @@ def scholar_search(
                 "slides": slides_list
             })
 
+        _redact_restricted_results(results, can_access_all)
         conn.close()
         return {
             "query": query,
@@ -417,10 +485,26 @@ def scholar_search(
 
     for row in studies_rows:
         sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary, study_emb = row
+
+        # Enforce approved taxonomy filter (with descendants) when active
+        tax_match_info = None
+        if taxonomy_allowed_studies is not None:
+            if sid not in taxonomy_allowed_studies:
+                continue
+            tax_match_info = taxonomy_allowed_studies[sid]
+
         match_cues = []
         affinity_pts = 0.0
         confidence_pts = 0.0
         text_pts = 0.0
+
+        # When taxonomy-only browse (no refinement query), seed affinity/confidence from taxonomy mapping.
+        # When BOTH taxonomy_ids and q are provided, q must genuinely match within the taxonomy subset!
+        if tax_match_info and not q_clean:
+            matched_labels = ", ".join(tax_match_info["term_names"][:3])
+            match_cues.append(f"Taxonomy: {matched_labels}" if matched_labels else "Taxonomy Match")
+            affinity_pts = max(affinity_pts, 0.85 + min(0.15, tax_match_info["primary_hits"] * 0.05))
+            confidence_pts = max(confidence_pts, tax_match_info["best_conf"])
 
         title_norm = normalize_indic_phonetics(title)
         subtitle_norm = normalize_indic_phonetics(subtitle or "")
@@ -631,11 +715,21 @@ def scholar_search(
         # Determine subscription requirement from access_level
         needs_sub = acc_lvl in ('scholar_tier', 'premium', 'member_only')
 
+        # If taxonomy-only browse (no text query), use taxonomy-mapped slide numbers to surface matching plates
+        if tax_match_info and not q_clean and tax_match_info.get("slide_nums"):
+            mapped_nums = sorted(tax_match_info["slide_nums"])
+            for sl_obj in slides_list:
+                if sl_obj["slide_number"] in tax_match_info["slide_nums"]:
+                    sl_obj["has_term_hit"] = True
+                    sl_obj["hit_kind"] = "taxonomy"
+                    sl_obj["hit_detail"] = ", ".join(tax_match_info["term_names"][:2])
+            slide_hits = mapped_nums
+
         # Option C: For the monolithic 71-plate Dictionary of Iconography,
-        # when a search query is provided, filter the rendered slides list to ONLY the specific
-        # plate(s) that matched the query, preventing the 71-thumbnail carousel clutter.
+        # when a search query or taxonomy category is active, filter the rendered slides list to ONLY the specific
+        # plate(s) that matched, preventing the 71-thumbnail carousel clutter.
         is_lexicon_filtered = False
-        if (sid == 's_dict_archival_index' or ser_id == 2) and q_clean and slide_hits:
+        if (sid == 's_dict_archival_index' or ser_id == 2) and (q_clean or tax_match_info) and slide_hits:
             hit_slides = [s for s in slides_list if s.get('has_term_hit')]
             if hit_slides:
                 slides_list = hit_slides
@@ -651,6 +745,7 @@ def scholar_search(
             "title": title,
             "subtitle": subtitle,
             "study_number": study_num,
+            "series_id": ser_id,
             "series_name": ser_name,
             "access_level": acc_lvl,
             "cover_image_url": cover_img,
@@ -673,15 +768,22 @@ def scholar_search(
     conn.close()
 
     total_count = len(results)
-    paginated_results = results[offset:offset + limit]
+    paginated_results = _redact_restricted_results(results[offset:offset + limit], can_access_all)
 
-    return {
+    resp_payload = {
         "query": query,
         "total_results": total_count,
         "limit": limit,
         "offset": offset,
         "results": paginated_results
     }
+    if taxonomy_ctx:
+        resp_payload["active_taxonomy"] = {
+            "root_ids": taxonomy_ctx.get("root_ids", []),
+            "root_labels": taxonomy_ctx.get("root_labels", []),
+            "expanded_term_count": len(taxonomy_ctx.get("term_ids", [])),
+        }
+    return resp_payload
 def get_autocomplete(prefix: str, limit: int = 8) -> List[Dict[str, Any]]:
     """Provides autocomplete suggestions across canonical terms, aliases, and phonetic variants."""
     if not prefix or len(prefix.strip()) < 1:

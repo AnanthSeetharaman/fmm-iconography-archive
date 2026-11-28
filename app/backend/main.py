@@ -60,6 +60,10 @@ from editorial_service import (
     extract_faithful_plate_text_and_refs,
     derive_material_iconographic_tags,
 )
+from gateway_service import (
+    ensure_gateway_tables_and_seed,
+    list_gateway_tiles,
+)
 
 # Initialize FastAPI App
 app = FastAPI(
@@ -2434,6 +2438,7 @@ def api_search(
     series_id: Optional[int] = Query(None, description="Series ID filter"),
     divinity: Optional[str] = Query(None, description="Divinity filter"),
     element: Optional[str] = Query(None, description="Iconographic element filter"),
+    taxonomy_ids: Optional[str] = Query(None, description="Comma-separated approved taxonomy IDs"),
     access_level: Optional[str] = Query(None, description="Access level: public, member_only, all"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0)
@@ -2441,10 +2446,14 @@ def api_search(
     from database import log_behavior
     _check_rate_limit(request, "search", max_requests=120, window_seconds=60)
     user = get_current_user_from_request(request)
+    user_role = (user.get("role") if user else "guest") or "guest"
+    user_id = user.get("sub") if user else None
+    can_access_all = (user_role in ["admin", "curator"]) or bool(user_id and check_active_subscription(user_id))
+    parsed_tax_ids = [t.strip() for t in (taxonomy_ids or "").split(",") if t.strip()] or None
     log_behavior(
-        user_id=user["sub"] if user else None,
+        user_id=user_id,
         event_type="search_query",
-        payload=f"q={q}&series={series_id}&divinity={divinity}",
+        payload=f"q={q}&series={series_id}&divinity={divinity}&taxonomy_ids={taxonomy_ids}",
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent")
     )
@@ -2454,9 +2463,186 @@ def api_search(
         divinity=divinity,
         element=element,
         access_level=access_level,
+        taxonomy_ids=parsed_tax_ids,
+        can_access_all=can_access_all,
         limit=limit,
         offset=offset
     )
+
+
+class GatewayTileUpdatePayload(BaseModel):
+    title: Optional[str] = None
+    subtitle: Optional[str] = None
+    image_url: Optional[str] = None
+    alt_text: Optional[str] = None
+    credit_text: Optional[str] = None
+    source_url: Optional[str] = None
+    license_info: Optional[str] = None
+    taxonomy_ids: Optional[List[str]] = None
+    display_order: Optional[int] = None
+    is_active: Optional[bool] = None
+
+
+@app.get("/api/gateway-tiles")
+def api_get_gateway_tiles(response: Response, include_inactive: bool = False):
+    """Returns database-backed Visual Gateway tiles ('The Language of Iconography') ordered by display_order."""
+    conn = get_db()
+    try:
+        tiles = list_gateway_tiles(conn, include_inactive=include_inactive)
+        response.headers["Cache-Control"] = "public, max-age=120"
+        return {"tiles": tiles}
+    finally:
+        conn.close()
+
+
+@app.put("/api/admin/gateway-tiles/{tile_id}")
+def api_admin_update_gateway_tile(tile_id: str, payload: GatewayTileUpdatePayload, request: Request):
+    """Allows administrators/curators to update gateway tile images, alt text, credits, order, and taxonomy mappings without code changes."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+    conn = get_db()
+    try:
+        ensure_gateway_tables_and_seed(conn)
+        exists = conn.execute("SELECT id FROM homepage_gateway_tiles WHERE id = ?;", (tile_id,)).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Gateway tile not found.")
+        updates = []
+        params = []
+        if payload.title is not None:
+            updates.append("title = ?"); params.append(payload.title.strip())
+        if payload.subtitle is not None:
+            updates.append("subtitle = ?"); params.append(payload.subtitle.strip())
+        if payload.image_url is not None:
+            updates.append("image_url = ?"); params.append(payload.image_url.strip())
+        if payload.alt_text is not None:
+            updates.append("alt_text = ?"); params.append(payload.alt_text.strip())
+        if payload.credit_text is not None:
+            updates.append("credit_text = ?"); params.append(payload.credit_text.strip())
+        if payload.source_url is not None:
+            updates.append("source_url = ?"); params.append(payload.source_url.strip())
+        if payload.license_info is not None:
+            updates.append("license_info = ?"); params.append(payload.license_info.strip())
+        if payload.taxonomy_ids is not None:
+            updates.append("taxonomy_ids_json = ?"); params.append(json.dumps([str(x).strip() for x in payload.taxonomy_ids if str(x).strip()]))
+        if payload.display_order is not None:
+            updates.append("display_order = ?"); params.append(int(payload.display_order))
+        if payload.is_active is not None:
+            updates.append("is_active = ?"); params.append(bool(payload.is_active))
+        if updates:
+            updates.append("updated_at = CURRENT_TIMESTAMP")
+            params.append(tile_id)
+            conn.execute(f"UPDATE homepage_gateway_tiles SET {', '.join(updates)} WHERE id = ?;", params)
+            conn.commit()
+        return {"status": "success", "tile_id": tile_id, "tiles": list_gateway_tiles(conn, include_inactive=True)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/gateway-taxonomy-options")
+def api_admin_gateway_taxonomy_options(request: Request):
+    """Returns approved taxonomy terms (roots first, then descendants) for Visual Gateway configuration."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+    conn = get_db()
+    try:
+        ensure_gateway_tables_and_seed(conn)
+        rows = conn.execute("""
+            SELECT t.id, t.canonical_name, t.iast_name, t.parent_id, tt.name AS type_name
+            FROM taxonomy_terms t
+            JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+            WHERE COALESCE(t.is_active, TRUE) = TRUE
+            ORDER BY CASE WHEN t.parent_id IS NULL THEN 0 ELSE 1 END, t.taxonomy_type_id, t.canonical_name ASC;
+        """).fetchall()
+        return {
+            "terms": [
+                {
+                    "id": r[0],
+                    "canonical_name": r[1],
+                    "iast_name": r[2] or "",
+                    "parent_id": r[3],
+                    "type_name": r[4],
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/gateway-tiles/{tile_id}/image")
+async def api_admin_upload_gateway_tile_image(
+    tile_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    apply_museum_grade: bool = Form(True),
+):
+    """
+    Uploads a new image for a Visual Gateway tile, automatically crops to 4:3 (640x480),
+    optionally applies subtle museum-grade tonal polish, stores in GCS/local storage,
+    and updates homepage_gateway_tiles.image_url immediately.
+    """
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+    from storage_service import upload_image
+    import io as _io, math as _math
+
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+
+    raw_bytes = await file.read()
+    if not raw_bytes or len(raw_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Please upload an image file up to 10 MB.")
+
+    try:
+        im = Image.open(_io.BytesIO(raw_bytes))
+        im = ImageOps.exif_transpose(im).convert("RGB")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Unsupported or corrupted image file. Use JPEG, PNG, or WebP.")
+
+    fitted = ImageOps.fit(im, (640, 480), method=Image.LANCZOS, centering=(0.5, 0.5))
+
+    if apply_museum_grade:
+        fitted = ImageEnhance.Color(fitted).enhance(0.84)
+        fitted = ImageEnhance.Contrast(fitted).enhance(1.08)
+        fitted = fitted.filter(ImageFilter.UnsharpMask(radius=1.1, percent=85, threshold=3))
+        w, h = fitted.size
+        vig = Image.new("L", (w, h), 255)
+        vp = vig.load()
+        cx, cy = w * 0.5, h * 0.48
+        for y in range(h):
+            dy = (y - cy) / (h * 0.58)
+            for x in range(w):
+                dx = (x - cx) / (w * 0.62)
+                d = _math.hypot(dx, dy)
+                if d > 0.70:
+                    fall = min(1.0, (d - 0.70) / 0.85)
+                    vp[x, y] = int(255 * (1.0 - 0.40 * (fall ** 1.6)))
+        fitted = Image.composite(fitted, Image.new("RGB", (w, h), (10, 9, 8)), vig)
+
+    out_buf = _io.BytesIO()
+    fitted.save(out_buf, format="JPEG", quality=88, optimize=True)
+    jpg_bytes = out_buf.getvalue()
+
+    image_url, err = upload_image(jpg_bytes, f"{tile_id}.jpg", content_type="image/jpeg", folder="images/gateway")
+    if err or not image_url:
+        raise HTTPException(status_code=500, detail=f"Image upload failed: {err or 'unknown error'}")
+
+    conn = get_db()
+    try:
+        ensure_gateway_tables_and_seed(conn)
+        exists = conn.execute("SELECT id FROM homepage_gateway_tiles WHERE id = ?;", (tile_id,)).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Gateway tile not found.")
+        conn.execute(
+            "UPDATE homepage_gateway_tiles SET image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (image_url, tile_id),
+        )
+        conn.commit()
+        return {"status": "success", "tile_id": tile_id, "image_url": image_url}
+    finally:
+        conn.close()
 
 @app.get("/api/autocomplete")
 def api_autocomplete(q: str = Query(..., min_length=1)):
