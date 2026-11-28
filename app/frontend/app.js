@@ -809,6 +809,8 @@ function switchTab(tabId, opts = {}) {
     loadStudentApplications();
     if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
     if (typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
+    if (typeof loadAdminTagReview === "function") loadAdminTagReview();
+    if (typeof loadAdminSearchAnalytics === "function") loadAdminSearchAnalytics();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") loadAdminSettings();
@@ -1757,12 +1759,15 @@ async function runScholarSearch(options = {}) {
   const searchInputEl = document.getElementById("scholarSearchInput");
   const query = searchInputEl ? searchInputEl.value.trim() : "";
   const seriesId = document.getElementById("seriesFilterSelect")?.value || "";
+  const subjectGroup = document.getElementById("subjectGroupFilterSelect")?.value || "";
+  const textualSource = document.getElementById("textualSourceFilterSelect")?.value || "";
   const accessLevel = document.getElementById("accessFilterSelect")?.value || "all";
   const activeTax = state.activeTaxonomy || null;
   const hasActiveTax = Boolean(activeTax && Array.isArray(activeTax.taxonomyIds) && activeTax.taxonomyIds.length > 0);
+  const hasFacet = Boolean(subjectGroup || textualSource);
 
-  // Intercept empty search only when NO taxonomy category is active
-  if (options.isExplicit && !query && !hasActiveTax) {
+  // Intercept empty search only when NO taxonomy category or facet filter is active
+  if (options.isExplicit && !query && !hasActiveTax && !hasFacet) {
     handleEmptySearchPhrase();
     return;
   }
@@ -1800,9 +1805,11 @@ async function runScholarSearch(options = {}) {
   const params = new URLSearchParams();
   if (query) params.append("q", query);
   if (seriesId) params.append("series_id", seriesId);
+  if (subjectGroup) params.append("subject_group", subjectGroup);
+  if (textualSource) params.append("textual_source", textualSource);
   if (hasActiveTax) params.append("taxonomy_ids", activeTax.taxonomyIds.join(","));
   if (accessLevel && accessLevel !== "all") params.append("access_level", accessLevel);
-  if (hasActiveTax && !query) params.append("limit", "40");
+  if ((hasActiveTax || hasFacet) && !query) params.append("limit", "40");
 
   try {
     const res = await fetch(`${API_BASE}/api/search?${params.toString()}`);
@@ -1926,12 +1933,45 @@ function renderSearchResults(studies) {
         </div>
       </div>
 
-      <!-- Match Cues: Why Matched -->
-      <div class="match-cues-panel">
-        <div class="match-cues-title">Scholarly Reference Cues (Why Matched):</div>
-        <div class="cues-list">
-          ${study.match_cues.map(cue => `<span class="cue-pill"><span class="fmm-cue-marker"></span> ${cue}</span>`).join("")}
+      <!-- Section 12: Matched In Explanation, Approved Tags & Direct Plate / Study Actions -->
+      <div class="match-cues-panel sr-v2-meta-panel">
+        <div class="sr-v2-matched-row">
+          <span class="sr-v2-meta-lbl">Matched in:</span>
+          <span class="sr-v2-matched-val">${sanitizeHTML((study.matched_in && study.matched_in.length ? study.matched_in : (study.match_cues || ["Archive"])).join(" · "))}</span>
         </div>
+        ${study.matched_corpus_snippet ? `<div class="sr-v2-excerpt">${sanitizeHTML(study.matched_corpus_snippet)}</div>` : ""}
+        ${(study.approved_tags && study.approved_tags.length) ? `
+          <div class="sr-v2-tags-row">
+            <span class="sr-v2-meta-lbl">Tags:</span>
+            ${study.approved_tags.map(tg => `<button type="button" class="sr-v2-tag-chip" onclick="runTopicSearch('${sanitizeHTML(tg).replace(/'/g, "\\'")}')">${sanitizeHTML(tg)}</button>`).join("")}
+          </div>
+        ` : ""}
+        <div class="sr-v2-actions-row">
+          ${study.matched_plate_id ? `
+            <button type="button" class="btn-primary btn-gold sr-v2-action-btn" onclick="openMatchedPlateFromSearch('${sanitizeHTML(study.study_id)}', '${sanitizeHTML(study.matched_plate_id)}', ${Number(study.series_id || 0)})">
+              View Plate${study.matched_slide_number ? ` (Plate ${String(study.matched_slide_number).padStart(2, "0")})` : ""}
+            </button>
+          ` : ""}
+          <button type="button" class="btn-secondary sr-v2-action-btn" onclick="openCompleteStudyFromSearch('${sanitizeHTML(study.study_id)}', ${Number(study.series_id || 0)})">
+            View Complete Study
+          </button>
+          ${(study.matching_plates_count && study.matching_plates_count > 1) ? `
+            <button type="button" class="sr-v2-expand-btn" onclick="toggleMatchingPlatesDrawer('${sanitizeHTML(study.study_id)}', this)">
+              View all ${study.matching_plates_count} matching plates &#9662;
+            </button>
+          ` : ""}
+        </div>
+        ${(study.matching_plates && study.matching_plates.length > 1) ? `
+          <div id="matchingPlatesDrawer_${sanitizeHTML(study.study_id)}" class="sr-v2-plates-drawer" style="display:none;">
+            ${study.matching_plates.map(mp => `
+              <button type="button" class="sr-v2-plate-hit-item" onclick="openMatchedPlateFromSearch('${sanitizeHTML(study.study_id)}', '${sanitizeHTML(mp.plate_id)}', ${Number(study.series_id || 0)})">
+                <strong>Plate ${String(mp.slide_number || 1).padStart(2, "0")}</strong>
+                <span class="sr-v2-plate-hit-where">${sanitizeHTML((mp.matched_in || []).join(" · "))}</span>
+                ${mp.snippet ? `<span class="sr-v2-plate-hit-snip">${sanitizeHTML(mp.snippet.slice(0, 110))}</span>` : ""}
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
       </div>
     `;
 
@@ -11486,3 +11526,223 @@ window.downloadUavSeriesPdf = function () {
     }
   });
 })();
+
+
+// ============================================================================
+// CORE SEARCH v2: DIRECT PLATE / STUDY NAVIGATION + CLICK ANALYTICS (Sec 12/15)
+// ============================================================================
+function _recordSearchClickAnalytics(studyId, plateId) {
+  try {
+    fetch(`${API_BASE}/api/search/click`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: state.searchQuery || (state.activeTaxonomy ? state.activeTaxonomy.title : ""),
+        study_id: studyId || null,
+        plate_id: plateId || null,
+      }),
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+window.openMatchedPlateFromSearch = async function (studyId, plateId, seriesId) {
+  _recordSearchClickAnalytics(studyId, plateId);
+  if (typeof openPlateByIdInArchivalViewer === "function" && plateId) {
+    await openPlateByIdInArchivalViewer(plateId);
+    return;
+  }
+  if (seriesId && typeof openStudyFromNav === "function") {
+    openStudyFromNav(seriesId);
+  }
+};
+
+window.openCompleteStudyFromSearch = function (studyId, seriesId) {
+  _recordSearchClickAnalytics(studyId, null);
+  if (seriesId && typeof openStudyFromNav === "function") {
+    openStudyFromNav(seriesId);
+  } else if (typeof openStudyModal === "function") {
+    openStudyModal(studyId);
+  }
+};
+
+window.toggleMatchingPlatesDrawer = function (studyId, btn) {
+  const el = document.getElementById(`matchingPlatesDrawer_${studyId}`);
+  if (!el) return;
+  const open = el.style.display === "none";
+  el.style.display = open ? "grid" : "none";
+  if (btn) btn.innerHTML = open ? "Hide matching plates &#9652;" : btn.innerHTML.replace("&#9652;", "&#9662;");
+};
+
+// ============================================================================
+// SECTION 8: ADMIN EVIDENCE-BASED TAG REVIEW WORKFLOW
+// ============================================================================
+let _adminTagReviewOriginal = [];
+let _adminTagReviewPlateId = "pl_mythics_004";
+
+function _updateAdminTagReviewCounter() {
+  const checks = Array.from(document.querySelectorAll(".admin-tr-check"));
+  const selected = checks.filter(c => c.checked).length;
+  const lbl = document.getElementById("adminTrCountLbl");
+  if (lbl) lbl.textContent = `${selected} of ${checks.length} selected`;
+}
+
+window.loadAdminTagReview = async function (plateIdArg) {
+  const input = document.getElementById("adminTagReviewPlateInput");
+  const container = document.getElementById("adminTagReviewContainer");
+  if (!container) return;
+  const pid = (plateIdArg || (input ? input.value : "") || "pl_mythics_004").trim();
+  _adminTagReviewPlateId = pid;
+  container.innerHTML = `<div style="padding:20px; text-align:center; color:var(--muted); font-size:13px;">Loading evidence-based tags for ${sanitizeHTML(pid)}...</div>`;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/plates/${encodeURIComponent(pid)}/tag-review`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+    const pl = data.plate || {};
+    const tags = Array.isArray(data.tags) ? data.tags : [];
+    _adminTagReviewOriginal = tags.map(t => ({ ...t }));
+
+    container.innerHTML = `
+      <div class="admin-tr-header-bar">
+        <div>
+          <strong style="color:var(--ink); font-size:14px;">${sanitizeHTML(pl.title || pid)}</strong>
+          <span style="color:var(--muted); font-size:12px; margin-left:8px;">${sanitizeHTML(pl.series_name || "")} · ${sanitizeHTML(pl.study_number || "")}</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span id="adminTrCountLbl" class="admin-gw-id-pill"></span>
+          <button type="button" class="btn-secondary" onclick="resetAdminTagReview()" style="padding:5px 11px; font-size:12px;">Reset</button>
+          <button type="button" class="btn-secondary" onclick="copySelectedAdminTags()" style="padding:5px 11px; font-size:12px;">Copy Selected Tags</button>
+          <button type="button" class="btn-primary btn-gold" onclick="saveAdminTagReview()" style="padding:6px 14px; font-size:12px;">Approve &amp; Re-Index</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="admin-tr-table">
+          <thead>
+            <tr>
+              <th>Select</th>
+              <th>Candidate</th>
+              <th>Category</th>
+              <th>Relevance</th>
+              <th>Evidence / Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tags.map((t, i) => {
+              const checked = (t.review_status || "").toLowerCase() === "approved";
+              return `
+                <tr>
+                  <td><input type="checkbox" class="admin-tr-check" data-idx="${i}" data-term-id="${sanitizeHTML(t.term_id)}" data-candidate="${sanitizeHTML(t.candidate)}" ${checked ? "checked" : ""} onchange="_updateAdminTagReviewCounter()" /></td>
+                  <td><strong>${sanitizeHTML(t.candidate)}</strong></td>
+                  <td>${sanitizeHTML(t.category)}</td>
+                  <td>
+                    <select class="admin-tr-rel" data-term-id="${sanitizeHTML(t.term_id)}">
+                      ${["Primary", "Material", "Supporting", "Incidental"].map(lv => `<option value="${lv}" ${t.relevance_level === lv ? "selected" : ""}>${lv}</option>`).join("")}
+                    </select>
+                  </td>
+                  <td>
+                    <span class="admin-tr-ev-type">${sanitizeHTML(t.evidence_type)} · ${sanitizeHTML(t.review_status)}</span>
+                    <div class="admin-tr-ev-quote">${sanitizeHTML(t.evidence_text || "—")}</div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+      <div id="adminTrSaveStatus" style="margin-top:10px; font-size:12.5px; color:var(--muted);"></div>
+    `;
+    _updateAdminTagReviewCounter();
+  } catch (err) {
+    container.innerHTML = `<div style="padding:16px; color:var(--danger); font-size:13px;">Could not load tags: ${sanitizeHTML(err.message)}</div>`;
+  }
+};
+
+window.resetAdminTagReview = function () {
+  loadAdminTagReview(_adminTagReviewPlateId);
+};
+
+window.copySelectedAdminTags = function () {
+  const chosen = Array.from(document.querySelectorAll(".admin-tr-check:checked")).map(c => c.dataset.candidate).filter(Boolean);
+  navigator.clipboard?.writeText(chosen.join(", "));
+  if (typeof showToast === "function") showToast(`Copied ${chosen.length} selected tags.`);
+};
+
+window.saveAdminTagReview = async function () {
+  const statusEl = document.getElementById("adminTrSaveStatus");
+  if (statusEl) { statusEl.style.color = "var(--bronze)"; statusEl.textContent = "Saving decisions & re-indexing search_documents..."; }
+  const checks = Array.from(document.querySelectorAll(".admin-tr-check"));
+  const decisions = checks.map(c => {
+    const tid = c.dataset.termId;
+    const relSel = document.querySelector(`.admin-tr-rel[data-term-id="${tid}"]`);
+    return {
+      term_id: tid,
+      review_status: c.checked ? "Approved" : "Rejected",
+      relevance_level: relSel ? relSel.value : "Material",
+    };
+  });
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/plates/${encodeURIComponent(_adminTagReviewPlateId)}/tag-review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decisions }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (statusEl) {
+      statusEl.style.color = "#5b9a72";
+      statusEl.textContent = `Saved ${data.updated_tags} tag decisions and re-indexed plate in PostgreSQL search_documents.`;
+    }
+    if (typeof showToast === "function") showToast("Tags saved & search index refreshed!");
+  } catch (err) {
+    if (statusEl) { statusEl.style.color = "var(--danger)"; statusEl.textContent = `Save failed: ${err.message}`; }
+  }
+};
+
+// ============================================================================
+// SECTION 15: ADMIN SEARCH ANALYTICS DASHBOARD
+// ============================================================================
+window.loadAdminSearchAnalytics = async function () {
+  const container = document.getElementById("adminSearchAnalyticsContainer");
+  if (!container) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/search-analytics`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    const s = data.summary || {};
+
+    const renderList = (rows, emptyMsg, fmt) => {
+      if (!rows || !rows.length) return `<div style="color:var(--muted); font-size:12px;">${emptyMsg}</div>`;
+      return `<ul class="admin-sa-list">${rows.map(r => `<li>${fmt(r)}</li>`).join("")}</ul>`;
+    };
+
+    container.innerHTML = `
+      <div class="admin-sa-kpis">
+        <div class="admin-sa-kpi"><strong>${s.total_searches || 0}</strong><span>Total Searches</span></div>
+        <div class="admin-sa-kpi"><strong>${s.zero_result_searches || 0}</strong><span>Zero-Result Queries</span></div>
+        <div class="admin-sa-kpi"><strong>${s.click_through_rate_pct || 0}%</strong><span>Click-Through Rate</span></div>
+        <div class="admin-sa-kpi"><strong>${s.avg_latency_ms || 0} ms</strong><span>Avg Search Latency</span></div>
+      </div>
+      <div class="admin-sa-grid">
+        <div class="admin-sa-card">
+          <h4>Frequently Searched Terms</h4>
+          ${renderList(data.frequently_searched, "No searches recorded yet.", r => `<span>${sanitizeHTML(r.term)}</span><b>${r.count}× (avg ${r.avg_results})</b>`)}
+        </div>
+        <div class="admin-sa-card">
+          <h4>Zero-Result &amp; Unrecognised Terms</h4>
+          ${renderList(data.zero_result_terms, "No zero-result queries — great coverage!", r => `<span>${sanitizeHTML(r.term)}</span><b>${r.count}×</b>`)}
+        </div>
+        <div class="admin-sa-card">
+          <h4>Excessive-Result Queries (60+)</h4>
+          ${renderList(data.excessive_result_terms, "No overly broad queries flagged.", r => `<span>${sanitizeHTML(r.term)}</span><b>${r.max_results} hits</b>`)}
+        </div>
+        <div class="admin-sa-card">
+          <h4>Most Accessed Studies</h4>
+          ${renderList(data.most_accessed_studies, "No search click-throughs recorded yet.", r => `<span>${sanitizeHTML(r.title)}</span><b>${r.clicks} clicks</b>`)}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div style="padding:14px; color:var(--danger); font-size:13px;">Could not load analytics: ${sanitizeHTML(err.message)}</div>`;
+  }
+};

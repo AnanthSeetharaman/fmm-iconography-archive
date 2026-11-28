@@ -927,3 +927,193 @@ def enrich_and_format_scholarly_text(raw_text: str, study_title: Optional[str] =
     title_line = f"### {study_title}\n\n" if study_title and not text.startswith("#") else ""
     formatted = f"{title_line}{text}"
     return formatted, "Cleaned watermarks and normalized IAST diacritics (rule-based)."
+
+
+# ============================================================================
+# SECTION 14: 4-LAYER STRUCTURED JSON AI PROCESSING ENGINE
+# (Faithful Text Extraction -> Visual Analysis -> Contextual Classification ->
+#  Evidence-Backed Controlled Taxonomy Candidates)
+# ============================================================================
+PROMPT_4LAYER_STRUCTURED_OCR = """You are assisting in the processing and indexing of traditional Indian iconographic research material for Indian Iconography Archives (A Digital Research Corpus by Five Metal Masonry).
+Your primary objective is accurate search and retrieval of relevant archival content.
+
+Follow these four layers strictly and return ONLY valid JSON (no Markdown fences, no commentary).
+GLOBAL SPELLING RULE (IAST STANDARD): Use strict IAST (International Alphabet of Sanskrit Transliteration) diacritics (ā, ī, ū, ṛ, ṝ, ṃ, ḥ, ṅ, ñ, ṭ, ḍ, ṇ, ś, ṣ) consistently for ALL Sanskrit terms across `layer_1_plate_text`, `layer_3_context`, `bibliographic_references`, and `layer_4_suggested_tags.candidate` (e.g., Śiva, Viṣṇu, Gaṇeśa, Sūrya, Aruṇa, Anūru, Apasmāra-puruṣa, Dakṣiṇāmūrti, Naṭarāja, Yajñopavīta, Skandamālā, Tālamāna, Daśatāla, Navatāla, Śilpa Śāstra, Śilparatna, Vīṇā, Cāmara, Makara-kuṇḍala, Nūpura, Aṣṭa-Dikpālaka). Keep standard English words and modern author/dynasty names (e.g. Pallava, Chola, Vijayanagara, C. Sivaramamurti, Prof. S. K. Ramachandra Rao) clean in English. For EVERY Sanskrit tag candidate, ALWAYS populate `aliases` with plain ASCII (diacritic-free) and common English/phonetic spellings (e.g. for "Viṣṇu" -> ["Vishnu", "Visnu"]; for "Vīṇā" -> ["Vina", "Veena"]; for "Cāmara" -> ["Camara", "Chamara", "Fly whisk"]) so users searching in English or non-IAST Sanskrit find the plate seamlessly.
+
+1. Text extraction (layer_1_plate_text) — Extract ONLY the main narrative, explanatory, editorial prose text (or clean alphabetical lexical definitions on Dictionary pages) faithfully from the supplied archival plate. Preserve original terminology, spelling, and paragraphs without paraphrasing or expanding. STRICTLY EXCLUDE all text embedded inside diagrams, illustrations, anatomical callouts, measurement/proportion arrows (e.g. "1 TALA", "SUKHA/TUFT", "MUKHA/FACE", "Torso 3 TALAS"), compass/directional wheel callouts around figures (e.g. Ashta-Dikpalaka directional labels), floating figure letters ("a.", "b.", "1a.", "2b."), series footers, bibliographic reference lines (put those in bibliographic_references), and decorative border/watermark noise (e.g. FIVE METAL MASONRY, 5MM). If the plate is purely a diagram/illustration with no prose paragraphs, return an empty string "" for layer_1_plate_text.
+2. Visual analysis (layer_2_visual_elements) — Identify visual elements present in the plate (divinities, mythological characters, postures, hand gestures, attributes, ornaments, attire, headgear, vahana, sculptural elements, iconometric annotations). Do not assign precise iconographic identities where visual evidence is insufficient (e.g. use "Dance Posture" rather than an unverified technical karana).
+3. Contextual analysis (layer_3_context) — Adapt your analysis to the actual plate type and study series. For character/divinity/mythics plates, look for dimensions such as character_name, associated_with, type_classification, role, form_features_countenance_posture, ornamentation_attire_attributes, accompanied_by, and legend_narrative. For iconometry (Tala), metallurgy/primer (Panchaloha Primer), dictionary, stylistic timeline, or temple/detail plates, extract the dimensions actually studied on that plate (such as proportional scale/tala-mana, sutra/bhanga geometry, casting technique/material, anatomical anga/upanga parts, dynastic period/style, temple/place, or lexical headwords). Always omit inapplicable fields rather than forcing character fields onto non-character plates, and ALWAYS populate incidental_details (passing/parenthetical mentions NOT studied on this plate—e.g. do NOT list Vishnu for Aruna merely because Garuda is parenthetically called "the vehicle of Visnu") and bibliographic_references (explicit textual sources and authors cited on the plate; never invent references).
+4. Taxonomy generation (layer_4_suggested_tags) — Convert the materially studied items from the dimensions above into concise, clean iconographic tags (typically 6–12 per plate). Reuse existing term_id from the master controlled vocabulary wherever possible; propose a clean canonical label (with term_id: null) when a key subject or trait (such as "Surya (Sun-god)", "Half-developed form", "Bereft of lower limbs", "Charioteer") is not yet in the vocabulary. For EVERY candidate tag, provide:
+   - term_id (existing ID or null if new canonical term)
+   - candidate (concise preferred display name)
+   - aliases (list of alternate spellings, Sanskrit/IAST, or English equivalents from the plate, e.g. ["Muyalaka", "Anuru"])
+   - category (one of: Character / Subject, Associated Divinity, Type / Classification, Role, Form / Posture / Countenance, Ornamentation / Attire / Attribute, Accompanied By, Legend / Narrative, Iconometry, Sculptural Element)
+   - relevance_level ("Primary", "Material", "Supporting", or "Incidental")
+   - evidence_type ("Text", "Visual", "Both", or "Inferred")
+   - evidence_text (exact supporting phrase from the plate)
+   - confidence_score (0.0 to 1.0)
+   - recommended_status ("Approved" for well-supported Primary/Material/Supporting, "Suggested" for contextual inference, "Rejected" for incidental/parenthetical mentions)
+   STRICT EXCLUSION: Never tag incidental parenthetical mentions (e.g. Vishnu on Aruna), never tag bibliographic authors/books as iconographic tags (keep them in bibliographic_references), and never generate generic tags like Panchaloha or Navatala unless explicitly studied on the plate.
+5. Supplementary notes (ai_draft_notes) — Keep any supplementary scholarly interpretation separate from layer_1_plate_text and flagged for author review.
+
+Core principle: Index what is materially studied or discussed, not everything merely depicted or parenthetically mentioned.
+
+Return strict JSON matching this schema:
+{
+  "layer_1_plate_text": "...",
+  "layer_2_visual_elements": [{"category": "...", "label": "...", "confidence": 0.9, "evidence_region": "..."}],
+  "layer_3_context": {
+    "character_name": "...",
+    "associated_with": ["..."],
+    "type_classification": ["..."],
+    "role": ["..."],
+    "form_features_countenance_posture": ["..."],
+    "ornamentation_attire_attributes": ["..."],
+    "accompanied_by": ["..."],
+    "legend_narrative": ["..."],
+    "incidental_details": ["..."],
+    "bibliographic_references": ["..."]
+  },
+  "layer_4_suggested_tags": [
+    {
+      "term_id": "t_... or null",
+      "candidate": "...",
+      "aliases": ["..."],
+      "category": "...",
+      "relevance_level": "Primary|Material|Supporting|Incidental",
+      "evidence_type": "Text|Visual|Both|Inferred",
+      "evidence_text": "...",
+      "confidence_score": 0.95,
+      "recommended_status": "Approved|Suggested|Rejected"
+    }
+  ],
+  "ai_draft_notes": ""
+}
+"""
+
+
+def run_4layer_structured_ocr_analysis(
+    raw_ocr: str,
+    slide_title: str = "",
+    image_bytes: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    """
+    Executes the Section 14 4-layer structured JSON OCR & evidence-backed taxonomy pipeline.
+    Uses Gemini Vision JSON mode when GEMINI_API_KEY is available, with a faithful
+    deterministic 4-layer fallback against the live master vocabulary in Supabase PostgreSQL.
+    """
+    from database import get_db
+    from editorial_service import extract_faithful_plate_text_and_refs
+    from core_search_schema import _MASTER_VOCABULARY, _extract_evidence_excerpt
+    from gateway_service import _APPROVED_TAXONOMY_NODES
+
+    faithful_text, refs_str = extract_faithful_plate_text_and_refs(raw_ocr or "", slide_title=slide_title or "")
+
+    # Load live controlled taxonomy vocabulary to constrain AI suggestions
+    conn = get_db()
+    try:
+        vocab_rows = conn.execute("""
+            SELECT t.id, t.canonical_name, tt.name AS group_name
+            FROM taxonomy_terms t
+            JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+            WHERE COALESCE(t.is_active, TRUE) = TRUE
+            ORDER BY tt.id, t.canonical_name;
+        """).fetchall()
+    finally:
+        conn.close()
+
+    api_key = get_gemini_api_key()
+    if api_key and (image_bytes or faithful_text):
+        try:
+            from google import genai
+            from google.genai import types as gtypes
+            client = genai.Client(api_key=api_key)
+            vocab_lines = "\n".join(f"- {r[0]}: {r[1]} ({r[2]})" for r in vocab_rows[:120])
+            user_prompt = (
+                f"{PROMPT_4LAYER_STRUCTURED_OCR}\n\n"
+                f"MASTER CONTROLLED VOCABULARY:\n{vocab_lines}\n\n"
+                f"PLATE TITLE: {slide_title or 'Archival Plate'}\n"
+                f"PRELIMINARY RAW OCR:\n{raw_ocr or ''}\n"
+            )
+            contents: Any = [user_prompt]
+            if image_bytes:
+                contents.append(gtypes.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"))
+            resp = client.models.generate_content(model=LLM_MODEL, contents=contents)
+            raw_json = (resp.text or "").strip()
+            raw_json = re.sub(r"^```(?:json)?\s*", "", raw_json, flags=re.IGNORECASE)
+            raw_json = re.sub(r"\s*```$", "", raw_json).strip()
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict) and parsed.get("layer_1_plate_text"):
+                parsed["engine"] = "gemini_4layer_json"
+                return parsed
+        except Exception as e:
+            print(f"[4-Layer OCR] Gemini structured JSON fallback triggered: {e}")
+
+    # Deterministic 4-layer fallback using exact evidence extraction against controlled vocabulary
+    vocab_group_map = {r[0]: (r[1], r[2]) for r in vocab_rows}
+    all_matchers: Dict[str, Tuple[List[str], str]] = {}
+    for tid, _, _, _, _, _, _, pats in _APPROVED_TAXONOMY_NODES:
+        if pats:
+            all_matchers[tid] = (pats, "Material")
+    for tid, _, _, _, _, _, _, pats, def_lvl in _MASTER_VOCABULARY:
+        if pats:
+            all_matchers[tid] = (pats, def_lvl)
+
+    strict_explicit = {"t_panchaloha", "t_navatala", "t_talamana", "t_asina"}
+    suggested_tags = []
+    materially_discussed = []
+    supporting_mentions = []
+
+    for tid, (pats, def_lvl) in all_matchers.items():
+        if tid not in vocab_group_map:
+            continue
+        cname, gname = vocab_group_map[tid]
+        title_hit = next((p for p in pats if re.search(p, slide_title or "", re.IGNORECASE)), None)
+        body_hit = next((p for p in pats if re.search(p, faithful_text or "", re.IGNORECASE)), None)
+        ref_hit = next((p for p in pats if re.search(p, refs_str or "", re.IGNORECASE)), None)
+        if tid in strict_explicit and not body_hit:
+            continue
+        if not (title_hit or body_hit or ref_hit):
+            continue
+        if title_hit:
+            lvl = "Primary"
+            ev = _extract_evidence_excerpt(slide_title or "", title_hit)
+            conf = 0.98
+        elif body_hit:
+            lvl = "Supporting" if def_lvl == "Supporting" else "Material"
+            ev = _extract_evidence_excerpt(faithful_text or "", body_hit)
+            conf = 0.92
+        else:
+            lvl = "Supporting"
+            ev = _extract_evidence_excerpt(refs_str or "", ref_hit)
+            conf = 0.88
+        if lvl in ("Primary", "Material"):
+            materially_discussed.append(cname)
+        else:
+            supporting_mentions.append(cname)
+        suggested_tags.append({
+            "term_id": tid,
+            "candidate": cname,
+            "category": gname,
+            "relevance_level": lvl,
+            "evidence_type": "Text",
+            "evidence_text": ev,
+            "confidence_score": conf,
+            "recommended_status": "Approved",
+        })
+
+    return {
+        "engine": "deterministic_4layer_json",
+        "layer_1_plate_text": faithful_text,
+        "layer_2_visual_elements": [],
+        "layer_3_context": {
+            "primary_subject": slide_title or (materially_discussed[0] if materially_discussed else "Archival Plate"),
+            "study_purpose": "Iconographic documentation and scholarly reference.",
+            "materially_discussed": materially_discussed[:10],
+            "supporting_mentions": supporting_mentions[:12],
+            "incidental_details": [],
+            "bibliographic_references": [r.strip() for r in (refs_str or "").split(";") if r.strip()],
+        },
+        "layer_4_suggested_tags": suggested_tags,
+        "ai_draft_notes": "",
+    }

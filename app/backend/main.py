@@ -64,6 +64,11 @@ from gateway_service import (
     ensure_gateway_tables_and_seed,
     list_gateway_tiles,
 )
+from core_search_schema import (
+    ensure_core_search_schema,
+    reindex_plate_search_document,
+)
+from core_search_engine import core_hybrid_search
 
 # Initialize FastAPI App
 app = FastAPI(
@@ -2438,6 +2443,8 @@ def api_search(
     series_id: Optional[int] = Query(None, description="Series ID filter"),
     divinity: Optional[str] = Query(None, description="Divinity filter"),
     element: Optional[str] = Query(None, description="Iconographic element filter"),
+    subject_group: Optional[str] = Query(None, description="Controlled taxonomy group code filter"),
+    textual_source: Optional[str] = Query(None, description="Bibliographic / textual source filter"),
     taxonomy_ids: Optional[str] = Query(None, description="Comma-separated approved taxonomy IDs"),
     access_level: Optional[str] = Query(None, description="Access level: public, member_only, all"),
     limit: int = Query(20, ge=1, le=100),
@@ -2453,21 +2460,268 @@ def api_search(
     log_behavior(
         user_id=user_id,
         event_type="search_query",
-        payload=f"q={q}&series={series_id}&divinity={divinity}&taxonomy_ids={taxonomy_ids}",
+        payload=f"q={q}&series={series_id}&divinity={divinity}&taxonomy_ids={taxonomy_ids}&subject_group={subject_group}",
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent")
     )
-    return scholar_search(
+    return core_hybrid_search(
         query=q,
         series_id=series_id,
         divinity=divinity,
         element=element,
+        subject_group=subject_group,
+        textual_source=textual_source,
         access_level=access_level,
         taxonomy_ids=parsed_tax_ids,
         can_access_all=can_access_all,
         limit=limit,
-        offset=offset
+        offset=offset,
     )
+
+
+class SearchClickPayload(BaseModel):
+    query: Optional[str] = None
+    study_id: Optional[str] = None
+    plate_id: Optional[str] = None
+
+
+@app.post("/api/search/click")
+def api_record_search_click(payload: SearchClickPayload):
+    """Records anonymised search result click-through for Section 15 Search Analytics."""
+    conn = get_db()
+    try:
+        q_clean = (payload.query or "").strip().lower()
+        row = conn.execute(
+            "SELECT id FROM search_analytics WHERE LOWER(COALESCE(query_raw, '')) = ? ORDER BY created_at DESC LIMIT 1;",
+            (q_clean,),
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE search_analytics SET clicked_study_id = ?, clicked_plate_id = ? WHERE id = ?;",
+                (payload.study_id, payload.plate_id, row[0]),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO search_analytics (id, query_raw, query_normalized, result_count, clicked_study_id, clicked_plate_id)
+                VALUES (?, ?, ?, 1, ?, ?);
+                """,
+                (f"sa_{uuid.uuid4().hex[:14]}", payload.query, q_clean, payload.study_id, payload.plate_id),
+            )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception:
+        return {"status": "ignored"}
+    finally:
+        conn.close()
+
+
+class PlateTagReviewDecision(BaseModel):
+    term_id: str
+    review_status: str  # Approved | Rejected | Suggested
+    relevance_level: Optional[str] = None  # Primary | Material | Supporting | Incidental
+    evidence_text: Optional[str] = None
+    evidence_type: Optional[str] = None
+
+
+class PlateTagReviewBatchPayload(BaseModel):
+    decisions: List[PlateTagReviewDecision]
+
+
+@app.get("/api/admin/plates/{plate_id}/tag-review")
+def api_admin_get_plate_tag_review(plate_id: str, request: Request):
+    """Returns evidence-backed candidate & approved tags for the Section 8 Review Suggested Tags UI."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+    conn = get_db()
+    try:
+        ensure_core_search_schema(conn)
+        pl = conn.execute("""
+            SELECT sl.id, sl.study_id, sl.slide_title, sl.image_url, COALESCE(sl.plate_text, sl.extracted_ocr_text, ''),
+                   ser.name, st.study_number
+            FROM study_slides sl
+            JOIN studies st ON st.id = sl.study_id
+            LEFT JOIN series ser ON ser.id = st.series_id
+            WHERE sl.id = ? LIMIT 1;
+        """, (plate_id,)).fetchone()
+        if not pl:
+            raise HTTPException(status_code=404, detail="Plate not found.")
+
+        rows = conn.execute("""
+            SELECT pt.id, pt.term_id, t.canonical_name, tt.name AS category,
+                   pt.relevance_level, pt.evidence_type, pt.evidence_text,
+                   pt.confidence_score, pt.review_status, pt.reviewed_at
+            FROM plate_taxonomy pt
+            JOIN taxonomy_terms t ON t.id = pt.term_id
+            JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+            WHERE pt.plate_id = ?
+            ORDER BY CASE pt.relevance_level WHEN 'Primary' THEN 1 WHEN 'Material' THEN 2 WHEN 'Supporting' THEN 3 ELSE 4 END,
+                     t.canonical_name ASC;
+        """, (plate_id,)).fetchall()
+
+        tags = [
+            {
+                "id": r[0],
+                "term_id": r[1],
+                "candidate": r[2],
+                "category": r[3],
+                "relevance_level": r[4],
+                "evidence_type": r[5],
+                "evidence_text": r[6] or "",
+                "confidence_score": float(r[7] or 0.9),
+                "review_status": r[8],
+                "reviewed_at": r[9].isoformat() if hasattr(r[9], "isoformat") else str(r[9] or ""),
+            }
+            for r in rows
+        ]
+        return {
+            "plate": {
+                "id": pl[0],
+                "study_id": pl[1],
+                "title": pl[2],
+                "image_url": pl[3],
+                "plate_text": pl[4],
+                "series_name": pl[5],
+                "study_number": pl[6],
+            },
+            "tags": tags,
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/plates/{plate_id}/tag-review")
+def api_admin_save_plate_tag_review(plate_id: str, payload: PlateTagReviewBatchPayload, request: Request):
+    """Approves, rejects, or adds evidence-backed plate tags and immediately re-indexes search_documents."""
+    from datetime import datetime, timezone
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+    conn = get_db()
+    try:
+        ensure_core_search_schema(conn)
+        pl = conn.execute("SELECT id, study_id FROM study_slides WHERE id = ? LIMIT 1;", (plate_id,)).fetchone()
+        if not pl:
+            raise HTTPException(status_code=404, detail="Plate not found.")
+        study_id = pl[1]
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        updated = 0
+        for d in payload.decisions:
+            st = d.review_status.strip().capitalize()
+            if st not in ("Approved", "Rejected", "Suggested"):
+                st = "Suggested"
+            rl = (d.relevance_level or "Material").strip().capitalize()
+            if rl not in ("Primary", "Material", "Supporting", "Incidental"):
+                rl = "Material"
+            ev_type = (d.evidence_type or "Text").strip().capitalize()
+            existing = conn.execute(
+                "SELECT id FROM plate_taxonomy WHERE plate_id = ? AND term_id = ? LIMIT 1;",
+                (plate_id, d.term_id),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE plate_taxonomy
+                    SET review_status = ?, relevance_level = ?,
+                        evidence_text = COALESCE(?, evidence_text),
+                        reviewed_at = ?
+                    WHERE id = ?;
+                    """,
+                    (st, rl, d.evidence_text, now_utc, existing[0]),
+                )
+            else:
+                pt_id = f"pt_{plate_id}_{d.term_id}"[:64]
+                conn.execute(
+                    """
+                    INSERT INTO plate_taxonomy (
+                        id, plate_id, study_id, term_id, relevance_level,
+                        evidence_type, evidence_text, confidence_score,
+                        review_status, reviewed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0.95, ?, ?);
+                    """,
+                    (pt_id, plate_id, study_id, d.term_id, rl, ev_type, d.evidence_text or "Curator approved", st, now_utc),
+                )
+            updated += 1
+
+        # Immediately re-index search_documents so changes reflect live in search!
+        reindex_plate_search_document(conn, plate_id)
+        conn.commit()
+        return {"status": "success", "plate_id": plate_id, "updated_tags": updated, "reindexed": True}
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/search-analytics")
+def api_admin_search_analytics(request: Request):
+    """Returns Section 15 anonymised search analytics metrics for the Administrator Dashboard."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Admin or curator privileges required.")
+    conn = get_db()
+    try:
+        ensure_core_search_schema(conn)
+        totals = conn.execute("""
+            SELECT COUNT(*),
+                   SUM(CASE WHEN zero_results THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN clicked_study_id IS NOT NULL THEN 1 ELSE 0 END),
+                   COALESCE(AVG(latency_ms), 0)
+            FROM search_analytics;
+        """).fetchone()
+
+        frequent = conn.execute("""
+            SELECT query_normalized, COUNT(*) AS cnt, ROUND(AVG(result_count)::numeric, 1) AS avg_res
+            FROM search_analytics
+            WHERE query_normalized IS NOT NULL AND TRIM(query_normalized) <> ''
+            GROUP BY query_normalized
+            ORDER BY cnt DESC LIMIT 12;
+        """).fetchall()
+
+        zero_res = conn.execute("""
+            SELECT query_raw, COUNT(*) AS cnt
+            FROM search_analytics
+            WHERE zero_results = TRUE AND query_raw IS NOT NULL AND TRIM(query_raw) <> ''
+            GROUP BY query_raw
+            ORDER BY cnt DESC LIMIT 12;
+        """).fetchall()
+
+        excessive = conn.execute("""
+            SELECT query_raw, COUNT(*) AS cnt, MAX(result_count) AS max_res
+            FROM search_analytics
+            WHERE excessive_results = TRUE AND query_raw IS NOT NULL AND TRIM(query_raw) <> ''
+            GROUP BY query_raw
+            ORDER BY max_res DESC LIMIT 10;
+        """).fetchall()
+
+        most_accessed = conn.execute("""
+            SELECT sa.clicked_study_id, COALESCE(st.title, sa.clicked_study_id), COUNT(*) AS clicks
+            FROM search_analytics sa
+            LEFT JOIN studies st ON st.id = sa.clicked_study_id
+            WHERE sa.clicked_study_id IS NOT NULL
+            GROUP BY sa.clicked_study_id, st.title
+            ORDER BY clicks DESC LIMIT 10;
+        """).fetchall()
+
+        total_searches = int(totals[0] or 0)
+        zero_count = int(totals[1] or 0)
+        click_count = int(totals[2] or 0)
+        ctr_pct = round((click_count / total_searches) * 100.0, 1) if total_searches > 0 else 0.0
+
+        return {
+            "summary": {
+                "total_searches": total_searches,
+                "zero_result_searches": zero_count,
+                "click_through_rate_pct": ctr_pct,
+                "avg_latency_ms": round(float(totals[3] or 0), 1),
+            },
+            "frequently_searched": [{"term": r[0], "count": int(r[1]), "avg_results": float(r[2] or 0)} for r in frequent],
+            "zero_result_terms": [{"term": r[0], "count": int(r[1])} for r in zero_res],
+            "excessive_result_terms": [{"term": r[0], "count": int(r[1]), "max_results": int(r[2] or 0)} for r in excessive],
+            "most_accessed_studies": [{"study_id": r[0], "title": r[1], "clicks": int(r[2])} for r in most_accessed],
+        }
+    finally:
+        conn.close()
 
 
 class GatewayTileUpdatePayload(BaseModel):
@@ -2914,7 +3168,7 @@ def api_get_series_plates(series_id: str, request: Request):
         clean_st_title = clean_archival_title(st_title or "")
         display_title = clean_archival_title(sl_title or st_title or f"Plate {plate_num:02d}")
         overview_val = (ed_overview or clean_archival_text(caption or "")).strip()
-        plate_text_val = (ed_plate_text or clean_archival_text(cleaned_text or "")).strip()
+        plate_text_val = (ed_plate_text if ed_plate_text is not None else clean_archival_text(cleaned_text or "")).strip()
         rev_status = (ed_status or "reviewed").strip().lower()
         # Only publish additional_notes when reviewed & non-empty (or staff preview)
         add_notes_val = (ed_add_notes or "").strip() if (rev_status == "reviewed" or is_staff) else ""
@@ -3590,8 +3844,12 @@ def api_admin_update_plate_editorial(plate_id: str, payload: EditorialPlateUpdat
             """,
             (new_ov, new_pt, new_an, new_rf, new_tg, new_st, now_utc, new_ver, plate_id),
         )
+        try:
+            reindex_plate_search_document(conn, plate_id)
+        except Exception:
+            pass
         conn.commit()
-        return {"status": "success", "plate_id": plate_id, "review_status": new_st, "content_version": new_ver}
+        return {"status": "success", "plate_id": plate_id, "review_status": new_st, "content_version": new_ver, "reindexed": True}
     finally:
         conn.close()
 

@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=83">
+  <link rel="stylesheet" href="styles.css?v=84">
 </head>
 
 <body class="drm-protected">
@@ -353,8 +353,31 @@
           <!-- Filters & Suggested Searches -->
           <div class="home-search-meta-row">
             <div class="filter-bar">
-              <select id="seriesFilterSelect" class="filter-select">
-                <option value="">All Iconographic Studies</option>
+              <select id="seriesFilterSelect" class="filter-select" aria-label="Filter by Study Series">
+                <option value="">All Studies</option>
+              </select>
+              <select id="subjectGroupFilterSelect" class="filter-select" aria-label="Filter by Subject Category" onchange="if(state.searchQuery || state.activeTaxonomy || this.value) runScholarSearch({isExplicit:false})">
+                <option value="">All Subjects</option>
+                <option value="divinity">Divinity</option>
+                <option value="mythological_character">Mythological Character</option>
+                <option value="asana_sthana">Asana &amp; Sthana</option>
+                <option value="mudra_hasta">Mudra &amp; Hasta</option>
+                <option value="ayudha_attributes">Ayudha &amp; Attributes</option>
+                <option value="abharana">Abharana (Ornamentation)</option>
+                <option value="attire">Attire</option>
+                <option value="headgear_hairstyle">Headgear &amp; Hairstyle</option>
+                <option value="vahana">Vahana</option>
+                <option value="iconometry">Iconometry</option>
+                <option value="sculptural_element">Sculptural Element</option>
+              </select>
+              <select id="textualSourceFilterSelect" class="filter-select" aria-label="Filter by Textual Source" onchange="if(state.searchQuery || state.activeTaxonomy || this.value) runScholarSearch({isExplicit:false})">
+                <option value="">All Textual Sources</option>
+                <option value="Silparatna">Śilparatna</option>
+                <option value="Kashyapa">Kāśyapa Śilpa Śāstra</option>
+                <option value="Manasara">Mānasāra</option>
+                <option value="Mayamata">Mayamata</option>
+                <option value="Ramachandra Rao">S. K. Ramachandra Rao</option>
+                <option value="Gopinath">T. A. Gopinatha Rao</option>
               </select>
             </div>
             <div class="popular-topics-bar" aria-label="Suggested Searches">
@@ -1292,6 +1315,60 @@
       <div id="adminGatewayTilesGrid" class="admin-gw-grid">
         <div style="grid-column:1 / -1; text-align:center; padding:28px; color:var(--muted); font-size:13px;">
           Loading Visual Gateway tiles...
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 8: Evidence-Based Review Suggested Tags Workflow -->
+    <div id="adminTagReviewSection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+            Controlled Taxonomy Governance
+          </div>
+          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+            Review Suggested Tags (Evidence-Based Approval)
+          </h3>
+          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+            Inspect supporting plate excerpts, approve or reject candidate taxonomy tags, and trigger immediate search re-indexing.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input type="text" id="adminTagReviewPlateInput" value="pl_mythics_004" placeholder="Plate ID (e.g. pl_mythics_004)"
+            style="padding:7px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px; width:190px;" />
+          <button type="button" class="btn-secondary" onclick="loadAdminTagReview()" style="padding:7px 14px; font-size:12.5px;">
+            Load Plate Tags
+          </button>
+        </div>
+      </div>
+      <div id="adminTagReviewContainer">
+        <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
+          Enter a Plate ID (default: <code>pl_mythics_004</code> — Apsaras) and click Load Plate Tags.
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 15: Anonymised Search Analytics Dashboard -->
+    <div id="adminSearchAnalyticsSection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+            Retrieval Quality &amp; Continuous Improvement
+          </div>
+          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+            Search Analytics Dashboard
+          </h3>
+          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+            Anonymised search performance: frequent terms, zero-result queries (missing aliases or unrecognised Sanskrit terms), excessive-result queries, and click-through rate.
+          </p>
+        </div>
+        <button type="button" class="btn-secondary" onclick="loadAdminSearchAnalytics()" style="padding:7px 14px; font-size:12.5px;">
+          Refresh Analytics
+        </button>
+      </div>
+      <div id="adminSearchAnalyticsContainer">
+        <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
+          Loading search analytics...
         </div>
       </div>
     </div>
@@ -3154,7 +3231,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=117"></script>
+  <script src="app.js?v=118"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

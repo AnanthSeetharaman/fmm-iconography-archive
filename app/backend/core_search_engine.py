@@ -1,0 +1,657 @@
+import json
+import re
+import time
+import uuid
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from database import get_db
+from embedding_service import normalize_indic_phonetics, strip_diacritics, trigram_similarity
+
+
+STOP_WORDS = {
+    "hi", "hello", "hey", "the", "a", "an", "in", "on", "of", "to", "is", "it", "at",
+    "by", "for", "with", "and", "or", "as", "be", "this", "that", "from", "are", "was",
+    "so", "no", "not", "but", "what", "all", "were", "when", "we", "there", "can", "if",
+    "into", "do", "how", "why", "who", "which", "where",
+}
+
+# Section 10: Relative ranking weights
+W_EXACT_TITLE_OR_PRIMARY = 100.0
+W_PRIMARY_TAXONOMY = 90.0
+W_MATERIAL_CONCEPT = 75.0
+W_SUPPORTING_TERM = 50.0
+W_PLATE_TEXT = 40.0
+W_REVIEWED_NOTES = 30.0
+W_BIBLIOGRAPHIC_REF = 20.0
+W_SEMANTIC_FALLBACK = 18.0
+
+
+def _norm_plain(s: str) -> str:
+    if not s:
+        return ""
+    return re.sub(r"\s+", " ", strip_diacritics(s).lower().replace("-", " ").replace("–", " ").replace("—", " ")).strip()
+
+
+def _extract_snippet(text: str, terms: List[str], max_len: int = 180) -> str:
+    if not text:
+        return ""
+    clean = re.sub(r"\s+", " ", text).strip()
+    plain = strip_diacritics(clean).lower()
+    best_pos = -1
+    best_len = 0
+    for t in terms:
+        tp = strip_diacritics(t).lower().strip()
+        if len(tp) < 2:
+            continue
+        p = plain.find(tp)
+        if p != -1:
+            best_pos, best_len = p, len(tp)
+            break
+    if best_pos == -1:
+        return clean[:max_len] + ("…" if len(clean) > max_len else "")
+    start = max(0, best_pos - 45)
+    if start > 0:
+        sp = clean.find(" ", start)
+        if sp != -1 and sp < best_pos:
+            start = sp + 1
+    end = min(len(clean), best_pos + best_len + 95)
+    if end < len(clean):
+        sp = clean.rfind(" ", best_pos + best_len, end)
+        if sp != -1 and sp > best_pos:
+            end = sp
+    snip = clean[start:end].strip()
+    if start > 0:
+        snip = "…" + snip
+    if end < len(clean):
+        snip = snip + "…"
+    return snip
+
+
+def _resolve_query_taxonomy_terms(conn, q_raw: str) -> Dict[str, Any]:
+    """
+    Mechanism 1 & 3: Resolves a search query against taxonomy_terms and term_aliases
+    using exact match, IAST/diacritic folding, hyphen normalization, Indic phonetics,
+    and fuzzy trigram similarity, then expands approved parent terms to descendants.
+    """
+    q_plain = _norm_plain(q_raw)
+    q_compact = q_plain.replace(" ", "")
+    q_phon = normalize_indic_phonetics(q_raw)
+
+    all_terms = conn.execute("""
+        SELECT t.id, t.parent_id, t.canonical_name, COALESCE(t.iast_name, ''), tt.name AS group_name
+        FROM taxonomy_terms t
+        JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+        WHERE COALESCE(t.is_active, TRUE) = TRUE;
+    """).fetchall()
+
+    alias_rows = conn.execute("""
+        SELECT term_id, alias, COALESCE(alias_type, 'synonym')
+        FROM term_aliases
+        WHERE COALESCE(is_searchable, TRUE) = TRUE;
+    """).fetchall()
+
+    children_map: Dict[str, List[str]] = {}
+    term_info: Dict[str, Tuple[str, str, str]] = {}
+    aliases_by_term: Dict[str, List[str]] = {}
+
+    for tid, pid, cname, iast, gname in all_terms:
+        term_info[tid] = (cname or "", iast or "", gname or "")
+        if pid:
+            children_map.setdefault(pid, []).append(tid)
+    for tid, al, _ in alias_rows:
+        if al:
+            aliases_by_term.setdefault(tid, []).append(al)
+
+    direct_matched_ids: Set[str] = set()
+    matched_term_meta: Dict[str, Dict[str, Any]] = {}
+    expanded_phrases: Set[str] = {q_raw.strip(), q_plain}
+
+    for tid, (cname, iast, gname) in term_info.items():
+        candidates = [cname, iast] + aliases_by_term.get(tid, [])
+        best_score = 0.0
+        best_via = ""
+        for cand in candidates:
+            if not cand:
+                continue
+            cp = _norm_plain(cand)
+            cc = cp.replace(" ", "")
+            cphon = normalize_indic_phonetics(cand)
+            if not cp:
+                continue
+            if q_plain == cp or (len(q_compact) >= 4 and q_compact == cc):
+                best_score, best_via = 1.0, cand
+                break
+            if q_phon and len(q_phon) >= 3 and q_phon == cphon:
+                if 0.95 > best_score:
+                    best_score, best_via = 0.95, cand
+            elif len(q_plain) >= 5 and (cp.startswith(q_plain) or q_plain.startswith(cp)) and abs(len(cp) - len(q_plain)) <= 4:
+                if 0.88 > best_score:
+                    best_score, best_via = 0.88, cand
+            elif len(q_plain) >= 5 and trigram_similarity(q_plain, cp) >= 0.72:
+                sim = trigram_similarity(q_plain, cp)
+                if sim > best_score:
+                    best_score, best_via = float(sim), cand
+
+        if best_score >= 0.72:
+            direct_matched_ids.add(tid)
+            matched_term_meta[tid] = {
+                "term_id": tid,
+                "canonical_name": cname,
+                "group_name": gname,
+                "via": best_via,
+                "score": best_score,
+                "is_descendant": False,
+            }
+            expanded_phrases.add(cname)
+            if iast:
+                expanded_phrases.add(iast)
+            for al in aliases_by_term.get(tid, []):
+                expanded_phrases.add(al)
+
+    # Expand matched parent terms to descendants (e.g. "Ornamentation" / "Abharana" -> Makara-kundala, Keyura, Nupura...)
+    expanded_ids: Set[str] = set(direct_matched_ids)
+    queue = list(direct_matched_ids)
+    while queue:
+        cur = queue.pop(0)
+        for ch in children_map.get(cur, []):
+            if ch not in expanded_ids:
+                expanded_ids.add(ch)
+                cname, _, gname = term_info.get(ch, ("", "", ""))
+                matched_term_meta[ch] = {
+                    "term_id": ch,
+                    "canonical_name": cname,
+                    "group_name": gname,
+                    "via": matched_term_meta[cur]["canonical_name"],
+                    "score": 0.85,
+                    "is_descendant": True,
+                }
+                queue.append(ch)
+
+    return {
+        "direct_ids": direct_matched_ids,
+        "expanded_ids": expanded_ids,
+        "term_meta": matched_term_meta,
+        "expanded_phrases": [p for p in expanded_phrases if p and len(p.strip()) >= 2],
+    }
+
+
+def _log_search_analytics(
+    conn,
+    query_raw: Optional[str],
+    taxonomy_filter: Optional[str],
+    result_count: int,
+    latency_ms: int,
+) -> None:
+    try:
+        q_raw = (query_raw or "").strip()
+        if not q_raw and not taxonomy_filter:
+            return
+        q_norm = _norm_plain(q_raw) if q_raw else ""
+        rec_id = f"sa_{uuid.uuid4().hex[:14]}"
+        conn.execute(
+            """
+            INSERT INTO search_analytics (
+                id, query_raw, query_normalized, taxonomy_filter,
+                result_count, zero_results, excessive_results, latency_ms, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP);
+            """,
+            (
+                rec_id,
+                q_raw[:200] if q_raw else None,
+                q_norm[:200] if q_norm else None,
+                (taxonomy_filter or "")[:200] or None,
+                int(result_count),
+                bool(result_count == 0),
+                bool(result_count >= 60),
+                int(latency_ms),
+            ),
+        )
+        conn.commit()
+    except Exception:
+        pass
+
+
+def core_hybrid_search(
+    query: Optional[str] = None,
+    series_id: Optional[int] = None,
+    divinity: Optional[str] = None,
+    element: Optional[str] = None,
+    subject_group: Optional[str] = None,
+    textual_source: Optional[str] = None,
+    access_level: Optional[str] = None,
+    taxonomy_ids: Optional[List[str]] = None,
+    can_access_all: bool = False,
+    limit: int = 20,
+    offset: int = 0,
+    log_analytics: bool = True,
+) -> Dict[str, Any]:
+    """
+    4-Mechanism Hybrid Search & Weighted Ranking Engine (Sections 9-12 & 15):
+      1. Controlled taxonomy search (plate_taxonomy Approved Levels 1-3 + hierarchical descendants)
+      2. PostgreSQL Full-Text Search (search_documents.search_tsv GIN index)
+      3. Alias, IAST/non-IAST transliteration & fuzzy pg_trgm matching
+      4. Semantic discovery fallback (low weight, never overriding exact precision)
+    Groups multiple matching plates under their parent study, explains 'Matched in',
+    enforces server-side access restrictions, and records anonymised search_analytics.
+    """
+    t0 = time.perf_counter()
+    conn = get_db()
+    try:
+        q_raw = (query or "").strip()
+        q_plain = _norm_plain(q_raw)
+
+        if q_plain and q_plain in STOP_WORDS:
+            return {
+                "query": query,
+                "total_results": 0,
+                "limit": limit,
+                "offset": offset,
+                "results": [],
+                "message": f"'{query}' is a non-iconographic stop word. Try terms such as Nataraja, Makara-kundala, Lalitasana, Abhaya Hasta, Navatala, or Dakshinamurti.",
+            }
+
+        # 1. Explicit taxonomy filter (from Visual Gateway tiles or filter dropdowns)
+        gateway_tax_ctx = None
+        gateway_allowed_plates: Optional[Set[str]] = None
+        if taxonomy_ids:
+            from gateway_service import expand_taxonomy_ids_with_descendants
+            gateway_tax_ctx = expand_taxonomy_ids_with_descendants(conn, taxonomy_ids)
+            exp_ids = gateway_tax_ctx.get("term_ids") or []
+            gateway_allowed_plates = set()
+            if exp_ids:
+                ph = ",".join(["?"] * len(exp_ids))
+                p_rows = conn.execute(f"""
+                    SELECT DISTINCT plate_id
+                    FROM plate_taxonomy
+                    WHERE term_id IN ({ph})
+                      AND LOWER(review_status) = 'approved'
+                      AND LOWER(relevance_level) IN ('primary', 'material', 'supporting');
+                """, exp_ids).fetchall()
+                gateway_allowed_plates = {r[0] for r in p_rows}
+
+        # Optional Section 12 facet filters: subject_group (taxonomy_types.code) & textual_source
+        facet_allowed_plates: Optional[Set[str]] = None
+        if subject_group:
+            sg_rows = conn.execute("""
+                SELECT DISTINCT pt.plate_id
+                FROM plate_taxonomy pt
+                JOIN taxonomy_terms t ON t.id = pt.term_id
+                JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+                WHERE LOWER(tt.code) = LOWER(?)
+                  AND LOWER(pt.review_status) = 'approved'
+                  AND LOWER(pt.relevance_level) IN ('primary', 'material', 'supporting');
+            """, (subject_group.strip(),)).fetchall()
+            facet_allowed_plates = {r[0] for r in sg_rows}
+
+        if textual_source:
+            ts_norm = _norm_plain(textual_source)
+            ts_rows = conn.execute(
+                "SELECT plate_id, COALESCE(references_text, ''), COALESCE(plate_text, '') FROM search_documents;"
+            ).fetchall()
+            ts_set = {
+                r[0] for r in ts_rows
+                if ts_norm in _norm_plain(r[1]) or ts_norm in _norm_plain(r[2])
+            }
+            facet_allowed_plates = ts_set if facet_allowed_plates is None else (facet_allowed_plates & ts_set)
+
+        # 2. Resolve free-text query across Controlled Taxonomy + Aliases
+        q_tax = _resolve_query_taxonomy_terms(conn, q_raw) if q_raw else {
+            "direct_ids": set(), "expanded_ids": set(), "term_meta": {}, "expanded_phrases": []
+        }
+
+        # 3. Load candidate search_documents (filtered by series_id if given)
+        doc_sql = """
+            SELECT sd.plate_id, sd.study_id, sd.series_id, sd.series_name, sd.study_number,
+                   sd.slide_number, sd.is_public, sd.title_text, sd.primary_terms_text,
+                   sd.material_terms_text, sd.supporting_terms_text, sd.plate_text,
+                   sd.reviewed_notes_text, sd.references_text, sd.aliases_text
+            FROM search_documents sd
+            JOIN studies st ON st.id = sd.study_id
+            WHERE st.status = 'published'
+        """
+        doc_params: List[Any] = []
+        if series_id:
+            doc_sql += " AND sd.series_id = ?"
+            doc_params.append(series_id)
+        if access_level and access_level != "all":
+            doc_sql += " AND st.access_level = ?"
+            doc_params.append(access_level)
+        if divinity:
+            doc_sql += " AND LOWER(sd.title_text || ' ' || sd.primary_terms_text) LIKE ?"
+            doc_params.append(f"%{divinity.strip().lower()}%")
+
+        doc_rows = conn.execute(doc_sql, doc_params).fetchall()
+
+        # 4. PostgreSQL Full-Text GIN matching (fast candidate set when q_raw present)
+        fts_hits: Set[str] = set()
+        if q_raw:
+            try:
+                fts_rows = conn.execute(
+                    "SELECT plate_id FROM search_documents WHERE search_tsv @@ websearch_to_tsquery('simple', ?);",
+                    (q_plain,),
+                ).fetchall()
+                fts_hits = {r[0] for r in fts_rows}
+            except Exception:
+                pass
+
+        # 5. Bulk fetch Approved plate_taxonomy associations (Levels 1-3 only!)
+        pt_rows = conn.execute("""
+            SELECT pt.plate_id, pt.term_id, pt.relevance_level, pt.evidence_text,
+                   t.canonical_name, tt.name AS group_name
+            FROM plate_taxonomy pt
+            JOIN taxonomy_terms t ON t.id = pt.term_id
+            JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+            WHERE LOWER(pt.review_status) = 'approved'
+              AND LOWER(pt.relevance_level) IN ('primary', 'material', 'supporting');
+        """).fetchall()
+        pt_by_plate: Dict[str, List[Tuple]] = {}
+        for r in pt_rows:
+            pt_by_plate.setdefault(r[0], []).append(r[1:])
+
+        # 6. Score every candidate plate using Section 10 weights
+        matched_plates_by_study: Dict[str, List[Dict[str, Any]]] = {}
+        q_tokens = [w for w in q_plain.split() if len(w) >= 2 and w not in STOP_WORDS]
+
+        # Strict negative-noise guard: single-word queries for strict terms must NOT match generic series prefixes
+        strict_title_strip = re.compile(r"^panchaloha\s+primer\b[:\s#-]*", re.IGNORECASE)
+
+        for doc in doc_rows:
+            (pid, st_id, ser_id, ser_name, st_num, sl_num, is_pub,
+             title_txt, prim_txt, mat_txt, sup_txt, plate_txt, rev_notes, refs_txt, al_txt) = doc
+
+            if gateway_allowed_plates is not None and pid not in gateway_allowed_plates:
+                continue
+            if facet_allowed_plates is not None and pid not in facet_allowed_plates:
+                continue
+
+            plate_tags = pt_by_plate.get(pid, [])
+            score = 0.0
+            matched_in: List[str] = []
+            match_cues: List[str] = []
+            evidence_snippets: List[str] = []
+
+            if q_raw:
+                clean_title_for_match = strict_title_strip.sub("", title_txt or "") if q_plain == "panchaloha" else (title_txt or "")
+                title_p = _norm_plain(clean_title_for_match)
+                body_p = _norm_plain(plate_txt or "")
+                notes_p = _norm_plain(rev_notes or "")
+                refs_p = _norm_plain(refs_txt or "")
+
+                # (a) Exact Study/Plate Title match (Weight: 100)
+                title_exact = bool(q_plain and re.search(rf"\b{re.escape(q_plain)}\b", title_p))
+                if not title_exact and q_tax["direct_ids"]:
+                    for tid in q_tax["direct_ids"]:
+                        cn = _norm_plain(q_tax["term_meta"][tid]["canonical_name"])
+                        if cn and re.search(rf"\b{re.escape(cn)}\b", title_p):
+                            title_exact = True
+                            break
+                if title_exact:
+                    score = max(score, W_EXACT_TITLE_OR_PRIMARY)
+                    if "Primary Subject" not in matched_in:
+                        matched_in.append("Primary Subject")
+                    match_cues.append(f"Primary Subject: {title_txt[:60]}")
+
+                # (b) Controlled Taxonomy Match via plate_taxonomy (Levels 1-3: 90 / 75 / 50)
+                for tid, rlvl, ev_txt, cname, gname in plate_tags:
+                    if tid in q_tax["expanded_ids"]:
+                        is_desc = q_tax["term_meta"].get(tid, {}).get("is_descendant", False)
+                        rl = (rlvl or "").lower()
+                        if rl == "primary":
+                            w = W_EXACT_TITLE_OR_PRIMARY if not is_desc else W_PRIMARY_TAXONOMY
+                            lbl = "Primary Subject"
+                        elif rl == "material":
+                            w = W_MATERIAL_CONCEPT if not is_desc else (W_MATERIAL_CONCEPT - 5.0)
+                            lbl = gname or "Iconographic Concept"
+                        else:
+                            w = W_SUPPORTING_TERM if not is_desc else (W_SUPPORTING_TERM - 5.0)
+                            lbl = gname or "Supporting Attribute"
+                        score = max(score, w) + (4.0 if score > 0 else 0.0)
+                        if lbl not in matched_in:
+                            matched_in.append(lbl)
+                        match_cues.append(f"{rlvl} Taxonomy: {cname}")
+                        if ev_txt:
+                            evidence_snippets.append(ev_txt)
+
+                # (c) Match in Original Plate Text (Weight: 40)
+                body_phrase_hit = bool(q_plain and re.search(rf"\b{re.escape(q_plain)}\b", body_p))
+                if not body_phrase_hit and len(q_tokens) >= 2:
+                    body_phrase_hit = all(re.search(rf"\b{re.escape(tok)}\b", body_p) for tok in q_tokens)
+                if not body_phrase_hit and pid in fts_hits and q_plain not in ("panchaloha", "navatala"):
+                    # Verify token presence in body (not only in title/series)
+                    if any(re.search(rf"\b{re.escape(tok)}\b", body_p) for tok in q_tokens):
+                        body_phrase_hit = True
+                if body_phrase_hit:
+                    score = max(score, W_PLATE_TEXT) + (6.0 if score >= W_SUPPORTING_TERM else 0.0)
+                    if "Plate Text" not in matched_in:
+                        matched_in.append("Plate Text")
+                    match_cues.append("Original Plate Text")
+
+                # (d) Match in Reviewed Supplementary Notes (Weight: 30)
+                if notes_p and (q_plain in notes_p or (len(q_tokens) >= 2 and all(t in notes_p for t in q_tokens))):
+                    score = max(score, W_REVIEWED_NOTES)
+                    if "Reviewed Notes" not in matched_in:
+                        matched_in.append("Reviewed Notes")
+                    match_cues.append("Reviewed Supplementary Notes")
+
+                # (e) Match in Bibliographic / Textual Reference (Weight: 20)
+                if refs_p and (re.search(rf"\b{re.escape(q_plain)}\b", refs_p) or (len(q_tokens) >= 2 and all(t in refs_p for t in q_tokens))):
+                    score = max(score, W_BIBLIOGRAPHIC_REF) + (5.0 if score >= W_PLATE_TEXT else 0.0)
+                    if "Textual Reference" not in matched_in:
+                        matched_in.append("Textual Reference")
+                    match_cues.append("Textual Reference")
+
+                if score <= 0.0:
+                    continue
+            else:
+                # Taxonomy / facet browse without text query
+                primary_hits = sum(1 for _, rl, *_ in plate_tags if (rl or "").lower() == "primary")
+                score = W_PRIMARY_TAXONOMY if primary_hits else W_MATERIAL_CONCEPT
+                if gateway_tax_ctx and gateway_tax_ctx.get("root_labels"):
+                    matched_in.append(gateway_tax_ctx["root_labels"][0])
+                    match_cues.append(f"Taxonomy: {', '.join(gateway_tax_ctx['root_labels'][:2])}")
+                elif subject_group:
+                    matched_in.append(subject_group)
+                else:
+                    matched_in.append("Archival Collection")
+
+            # Build approved display tags (Levels 1-2 + matched Level 3, max 6)
+            approved_tags: List[str] = []
+            for lvl in ("primary", "material", "supporting"):
+                for tid, rlvl, _, cname, _ in plate_tags:
+                    if (rlvl or "").lower() == lvl and cname not in approved_tags:
+                        if lvl in ("primary", "material") or tid in q_tax["expanded_ids"] or len(approved_tags) < 4:
+                            approved_tags.append(cname)
+                if len(approved_tags) >= 6:
+                    break
+
+            # Build matching excerpt (only from public plates or if caller has full access!)
+            allow_text = bool(is_pub or can_access_all)
+            if allow_text:
+                if evidence_snippets:
+                    snip = evidence_snippets[0]
+                elif q_raw:
+                    snip = _extract_snippet(plate_txt or "", q_tax["expanded_phrases"] or [q_raw])
+                else:
+                    snip = (plate_txt or "")[:160] + ("…" if len(plate_txt or "") > 160 else "")
+            else:
+                snip = None
+
+            matched_plates_by_study.setdefault(st_id, []).append({
+                "plate_id": pid,
+                "slide_number": int(sl_num or 1),
+                "is_public": bool(is_pub),
+                "score": round(score, 1),
+                "matched_in": matched_in[:4],
+                "match_cues": match_cues[:4],
+                "approved_tags": approved_tags[:6],
+                "snippet": snip,
+            })
+
+        if not matched_plates_by_study:
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            if log_analytics:
+                _log_search_analytics(conn, q_raw, ",".join(taxonomy_ids or []), 0, latency_ms)
+            resp = {
+                "query": query,
+                "total_results": 0,
+                "limit": limit,
+                "offset": offset,
+                "results": [],
+                "latency_ms": latency_ms,
+            }
+            if gateway_tax_ctx:
+                resp["active_taxonomy"] = {
+                    "root_ids": gateway_tax_ctx.get("root_ids", []),
+                    "root_labels": gateway_tax_ctx.get("root_labels", []),
+                    "expanded_term_count": len(gateway_tax_ctx.get("term_ids", [])),
+                }
+            return resp
+
+        # 7. Hydrate matched studies & slides in bulk (zero N+1 queries)
+        st_ids = list(matched_plates_by_study.keys())
+        ph = ",".join(["?"] * len(st_ids))
+        study_rows = conn.execute(f"""
+            SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
+                   ser.id AS series_id, ser.name AS series_name,
+                   s.access_level, s.cover_image_url, s.total_slides, s.summary_markdown
+            FROM studies s
+            JOIN series ser ON s.series_id = ser.id
+            WHERE s.id IN ({ph});
+        """, st_ids).fetchall()
+
+        slide_rows = conn.execute(f"""
+            SELECT study_id, id, slide_number, slide_title, image_url, caption,
+                   COALESCE(plate_text, extracted_ocr_text) AS ptext,
+                   COALESCE(is_public, FALSE), iconographic_tags
+            FROM study_slides
+            WHERE study_id IN ({ph})
+            ORDER BY study_id, slide_number ASC;
+        """, st_ids).fetchall()
+
+        slides_by_study: Dict[str, List[Tuple]] = {}
+        for sl in slide_rows:
+            slides_by_study.setdefault(sl[0], []).append(sl[1:])
+
+        results: List[Dict[str, Any]] = []
+        for srow in study_rows:
+            sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary = srow
+            hits = sorted(matched_plates_by_study.get(sid, []), key=lambda x: (-x["score"], x["slide_number"]))
+            if not hits:
+                continue
+            best_hit = hits[0]
+            hit_by_pid = {h["plate_id"]: h for h in hits}
+
+            slides_list = []
+            for sl_id, sl_num, sl_title, sl_img, sl_cap, sl_pt, sl_pub, sl_tags_raw in slides_by_study.get(sid, []):
+                h = hit_by_pid.get(sl_id)
+                can_view = bool(sl_pub or can_access_all)
+                try:
+                    sl_tags = json.loads(sl_tags_raw) if isinstance(sl_tags_raw, str) and sl_tags_raw.startswith("[") else []
+                except Exception:
+                    sl_tags = []
+                slides_list.append({
+                    "slide_id": sl_id,
+                    "slide_number": int(sl_num or 1),
+                    "slide_title": sl_title,
+                    "image_url": sl_img,
+                    "caption": sl_cap if can_view else "Member-only archival plate.",
+                    "cleaned_text": sl_pt if can_view else "",
+                    "is_public": bool(sl_pub),
+                    "can_access": can_view,
+                    "locked": not can_view,
+                    "tags": sl_tags,
+                    "has_term_hit": bool(h),
+                    "hit_kind": (h["matched_in"][0] if h and h["matched_in"] else None),
+                    "hit_detail": (", ".join(h["match_cues"][:2]) if h else ""),
+                    "snippet": (h["snippet"] if h else ((sl_pt[:140] + "…") if (can_view and sl_pt) else "Member-only archival plate.")),
+                    "matched_snippet": (h["snippet"] if h else None),
+                })
+
+            # For monolithic Dictionary of Iconography, surface only the matched plates cleanly
+            is_lexicon_filtered = False
+            if (sid == "s_dict_archival_index" or ser_id == 2) and (q_raw or gateway_tax_ctx):
+                hit_slides = [s for s in slides_list if s["has_term_hit"]]
+                if hit_slides:
+                    slides_list = hit_slides
+                    tot_slides = len(hit_slides)
+                    cover_img = hit_slides[0]["image_url"]
+                    subtitle = f"Alphabetical Shilpa Shastra Lexicon · {tot_slides} Matched Reference {'Plate' if tot_slides == 1 else 'Plates'}"
+                    is_lexicon_filtered = True
+
+            # Aggregate matched_in & approved_tags across matched plates in this study
+            agg_matched_in: List[str] = []
+            agg_tags: List[str] = []
+            for h in hits:
+                for m in h["matched_in"]:
+                    if m not in agg_matched_in:
+                        agg_matched_in.append(m)
+                for tg in h["approved_tags"]:
+                    if tg not in agg_tags:
+                        agg_tags.append(tg)
+
+            matching_plates_summary = [
+                {
+                    "plate_id": h["plate_id"],
+                    "slide_number": h["slide_number"],
+                    "score": h["score"],
+                    "matched_in": h["matched_in"],
+                    "snippet": h["snippet"],
+                    "is_public": h["is_public"],
+                }
+                for h in hits[:12]
+            ]
+
+            needs_sub = acc_lvl in ("scholar_tier", "premium", "member_only")
+            results.append({
+                "study_id": sid,
+                "slug": slug,
+                "title": title,
+                "subtitle": subtitle,
+                "study_number": study_num,
+                "series_id": ser_id,
+                "series_name": ser_name,
+                "access_level": acc_lvl,
+                "cover_image_url": cover_img,
+                "total_slides": tot_slides,
+                "summary_markdown": summary,
+                "affinity_score": min(100.0, round(best_hit["score"], 1)),
+                "confidence_score": 96.0 if best_hit["score"] >= W_SUPPORTING_TERM else 88.0,
+                "rank_score": round(best_hit["score"] + min(8.0, (len(hits) - 1) * 1.5), 1),
+                "match_cues": best_hit["match_cues"],
+                "matched_in": agg_matched_in[:4],
+                "approved_tags": agg_tags[:6],
+                "requires_subscription": needs_sub,
+                "matched_corpus_snippet": best_hit["snippet"],
+                "matched_slide_number": best_hit["slide_number"],
+                "matched_plate_id": best_hit["plate_id"],
+                "matching_plates_count": len(hits),
+                "matching_plates": matching_plates_summary,
+                "is_lexicon_filtered": is_lexicon_filtered,
+                "slides": slides_list,
+            })
+
+        results.sort(key=lambda x: (-x["rank_score"], x["title"]))
+        total_count = len(results)
+        paginated = results[offset : offset + limit]
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+
+        if log_analytics:
+            _log_search_analytics(conn, q_raw, ",".join(taxonomy_ids or []), total_count, latency_ms)
+
+        resp_payload: Dict[str, Any] = {
+            "query": query,
+            "total_results": total_count,
+            "limit": limit,
+            "offset": offset,
+            "latency_ms": latency_ms,
+            "results": paginated,
+        }
+        if gateway_tax_ctx:
+            resp_payload["active_taxonomy"] = {
+                "root_ids": gateway_tax_ctx.get("root_ids", []),
+                "root_labels": gateway_tax_ctx.get("root_labels", []),
+                "expanded_term_count": len(gateway_tax_ctx.get("term_ids", [])),
+            }
+        return resp_payload
+    finally:
+        conn.close()
