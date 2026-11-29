@@ -9,7 +9,7 @@ on:
 
 env:
   PROJECT_ID: fivemetalmasonry-archive
-  REGION: asia-south1
+  REGION: asia-southeast1
   SERVICE_NAME: fmm-iconography-archive
 
 jobs:
