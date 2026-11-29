@@ -211,15 +211,16 @@ body {
   }
 }
 
-/* Top Navigation Bar */
+/* Top Navigation Bar (Adaptive: single row on wide guest view, clean 2-row wrap for Admin or narrower desktops) */
 .navbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 14px 0 18px;
   border-bottom: 1px solid var(--line);
-  flex-wrap: nowrap;
-  gap: 12px;
+  flex-wrap: wrap;
+  row-gap: 10px;
+  column-gap: 14px;
 }
 
 .brand-section {
@@ -227,6 +228,7 @@ body {
   align-items: center;
   gap: 11px;
   flex-shrink: 0;
+  order: 1;
 }
 
 .brand-logo-emblem {
@@ -283,12 +285,48 @@ body {
 .nav-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   background: var(--paper-sunken);
-  padding: 3px;
-  border-radius: var(--radius-full);
-  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 22px;
+  gap: 4px 3px;
   flex-shrink: 1;
   min-width: 0;
+  order: 2;
+}
+
+.navbar.navbar-adaptive-wrap .auth-section {
+  order: 2;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.navbar.navbar-adaptive-wrap .nav-tabs {
+  order: 3;
+  flex-basis: 100%;
+  width: 100%;
+  border-radius: 14px;
+  padding: 6px 10px;
+  gap: 5px 6px;
+  justify-content: center;
+}
+
+@media (max-width: 1360px) and (min-width: 769px) {
+  .navbar .auth-section {
+    order: 2;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .navbar .nav-tabs {
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+    border-radius: 14px;
+    padding: 6px 10px;
+    gap: 5px 6px;
+    justify-content: center;
+  }
 }
 
 .nav-tab-btn {
@@ -1791,6 +1829,7 @@ select.form-input {
   gap: 8px;
   position: relative;
   flex-shrink: 0;
+  order: 3;
 }
 
 .auth-guest-view {

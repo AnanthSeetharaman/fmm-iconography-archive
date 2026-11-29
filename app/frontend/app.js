@@ -868,6 +868,7 @@ function switchTab(tabId, opts = {}) {
 
 function applyRouteGuards() {
   // Hide role-gated navigation tabs from unauthorized users
+  let hasVisibleRoleTabs = false;
   document.querySelectorAll(".role-gated-tab").forEach(tab => {
     const requiredRoles = (tab.dataset.roleRequired || "").split(",");
     const userRole = state.currentUser ? state.currentUser.role : "";
@@ -875,8 +876,13 @@ function applyRouteGuards() {
       tab.style.display = "none";
     } else {
       tab.style.display = "";
+      if (tab.closest(".nav-tabs")) hasVisibleRoleTabs = true;
     }
   });
+  const navbarEl = document.querySelector(".navbar");
+  if (navbarEl) {
+    navbarEl.classList.toggle("navbar-adaptive-wrap", hasVisibleRoleTabs);
+  }
 
   const ocrGate = document.getElementById("ocrStudioAuthGate");
   const ocrContent = document.getElementById("ocrStudioContent");
