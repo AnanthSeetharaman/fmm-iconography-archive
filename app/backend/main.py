@@ -2436,9 +2436,18 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
 # 1. SCHOLAR SEARCH & DISCOVERY ENDPOINTS
 # ----------------------------------------------------------------------------
 
+_TAXONOMY_LOOKUP_CACHE: Optional[Tuple[float, Dict[str, Any]]] = None
+
+
 @app.get("/api/taxonomy/lookup")
-def api_taxonomy_lookup():
-    """Returns active controlled taxonomy terms & alias lookup for direct tag-to-Relevance-Map URL resolution."""
+def api_taxonomy_lookup(response: Response):
+    """Returns active controlled taxonomy terms & alias lookup for direct tag-to-Relevance-Map URL resolution (5-min TTL cache)."""
+    global _TAXONOMY_LOOKUP_CACHE
+    import time as _t
+    now = _t.monotonic()
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+    if _TAXONOMY_LOOKUP_CACHE and (now - _TAXONOMY_LOOKUP_CACHE[0]) < 300.0:
+        return _TAXONOMY_LOOKUP_CACHE[1]
     from embedding_service import strip_diacritics
     conn = get_db()
     try:
@@ -2462,7 +2471,9 @@ def api_taxonomy_lookup():
                 ia_l = iast.strip().lower()
                 if ia_l not in by_name:
                     by_name[ia_l] = entry
-        return {"by_name": by_name, "by_id": by_id}
+        payload = {"by_name": by_name, "by_id": by_id}
+        _TAXONOMY_LOOKUP_CACHE = (now, payload)
+        return payload
     finally:
         conn.close()
 

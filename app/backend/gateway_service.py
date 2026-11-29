@@ -210,12 +210,34 @@ _DEFAULT_GATEWAY_TILES: List[Dict[str, Any]] = [
 ]
 
 
-def ensure_gateway_tables_and_seed(conn) -> Dict[str, int]:
+import time as _time
+
+_GATEWAY_SEEDED = False
+_GATEWAY_TILES_CACHE: Dict[bool, Tuple[float, List[Dict[str, Any]]]] = {}
+_GATEWAY_CACHE_TTL_SEC = 300.0
+
+
+def invalidate_gateway_tiles_cache():
+    _GATEWAY_TILES_CACHE.clear()
+
+
+def ensure_gateway_tables_and_seed(conn, force: bool = False) -> Dict[str, int]:
     """
     Idempotently creates homepage_gateway_tiles, expands taxonomy_terms & term_aliases
     with the approved 6-category hierarchy, and backfills study_taxonomy_mappings
-    across all published studies.
+    across all published studies. Fast-paths after initial check so requests never stall!
     """
+    global _GATEWAY_SEEDED
+    if _GATEWAY_SEEDED and not force:
+        return {"seeded_tiles": 0, "upserted_terms": 0, "mapped_count": 0}
+    if not force:
+        try:
+            cnt_row = conn.execute("SELECT COUNT(*) FROM homepage_gateway_tiles;").fetchone()
+            if cnt_row and int(cnt_row[0] or 0) >= 6:
+                _GATEWAY_SEEDED = True
+                return {"seeded_tiles": 0, "upserted_terms": 0, "mapped_count": 0}
+        except Exception:
+            pass
     conn.execute("""
         CREATE TABLE IF NOT EXISTS homepage_gateway_tiles (
             id VARCHAR PRIMARY KEY,
@@ -347,6 +369,7 @@ def ensure_gateway_tables_and_seed(conn) -> Dict[str, int]:
                         pass
 
     conn.commit()
+    _GATEWAY_SEEDED = True
     return {
         "seeded_tiles": seeded_tiles,
         "upserted_terms": upserted_terms,
@@ -417,6 +440,10 @@ def expand_taxonomy_ids_with_descendants(conn, root_ids: List[str]) -> Dict[str,
 
 
 def list_gateway_tiles(conn, include_inactive: bool = False) -> List[Dict[str, Any]]:
+    now = _time.monotonic()
+    cached = _GATEWAY_TILES_CACHE.get(bool(include_inactive))
+    if cached and (now - cached[0]) < _GATEWAY_CACHE_TTL_SEC:
+        return cached[1]
     ensure_gateway_tables_and_seed(conn)
     sql = """
         SELECT id, slug, title, subtitle, image_url, alt_text,
@@ -451,4 +478,5 @@ def list_gateway_tiles(conn, include_inactive: bool = False) -> List[Dict[str, A
             "is_active": bool(active),
             "updated_at": upd.isoformat() if hasattr(upd, "isoformat") else str(upd or ""),
         })
+    _GATEWAY_TILES_CACHE[bool(include_inactive)] = (now, tiles)
     return tiles

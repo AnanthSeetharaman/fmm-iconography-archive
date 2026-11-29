@@ -213,7 +213,10 @@ def _extract_evidence_excerpt(text: str, pattern: str, max_len: int = 160) -> st
     return excerpt[:max_len]
 
 
-def ensure_core_search_schema(conn) -> Dict[str, Any]:
+_CORE_SCHEMA_READY = False
+
+
+def ensure_core_search_schema(conn, force: bool = False) -> Dict[str, Any]:
     """
     Adapts and extends the existing Supabase PostgreSQL schema per Section 13:
     - Expands taxonomy_types (20 groups) and master taxonomy_terms + term_aliases
@@ -222,6 +225,17 @@ def ensure_core_search_schema(conn) -> Dict[str, Any]:
     - Creates search_documents with PostgreSQL TSVECTOR + GIN & pg_trgm indexes
     - Creates search_analytics (anonymised search telemetry)
     """
+    global _CORE_SCHEMA_READY
+    if _CORE_SCHEMA_READY and not force:
+        return {"status": "ready"}
+    if not force:
+        try:
+            ok = conn.execute("SELECT 1 FROM search_documents LIMIT 1;").fetchone()
+            if ok is not None:
+                _CORE_SCHEMA_READY = True
+                return {"status": "ready"}
+        except Exception:
+            pass
     # 1. Ensure pg_trgm extension if permitted
     try:
         conn.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm;")
