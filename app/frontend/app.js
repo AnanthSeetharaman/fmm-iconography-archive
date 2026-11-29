@@ -216,16 +216,26 @@ function prettifySettingKey(key) {
 }
 
 async function loadAdminSettings() {
-  const isAdmin = state.currentUser && state.currentUser.role === "admin";
+  const role = state.currentUser ? state.currentUser.role : "";
+  const isAdmin = role === "admin";
+  const isCurator = role === "curator";
   const gate = document.getElementById("settingsAdminGate");
   const content = document.getElementById("settingsContent");
-  if (!isAdmin) {
+  if (!isAdmin && !isCurator) {
     if (gate) gate.style.display = "block";
     if (content) content.style.display = "none";
     return;
   }
   if (gate) gate.style.display = "none";
   if (content) content.style.display = "block";
+
+  document.querySelectorAll('.admin-cfg-tab-btn[data-admin-only="true"]').forEach(btn => {
+    btn.style.display = isAdmin ? "" : "none";
+  });
+  if (!isAdmin) {
+    if (typeof window.switchAdminConfigTab === "function") window.switchAdminConfigTab("approvals");
+    return;
+  }
 
   const spinner = document.getElementById("settingsSpinner");
   const groupsEl = document.getElementById("settingsGroups");
@@ -806,12 +816,16 @@ function switchTab(tabId, opts = {}) {
     loadBookView();
   }
   if (tabId === "admin_studio") {
-    loadStudentApplications();
-    if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
+    switchTab("settings", opts);
+    if (typeof window.switchAdminConfigTab === "function") window.switchAdminConfigTab("approvals");
+    return;
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") {
     loadAdminSettings();
+    if (typeof loadStudentApplications === "function") loadStudentApplications();
+    if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
+    if (typeof loadAdminMembersDirectory === "function") loadAdminMembersDirectory();
     if (typeof loadAdminMembershipPlans === "function") loadAdminMembershipPlans();
     if (typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
     if (typeof loadAdminTagReview === "function") loadAdminTagReview();
@@ -9837,34 +9851,31 @@ function _escHtml(val) {
 window.loadArchiveRegistrations = async function () {
   const container = document.getElementById("registrationsTableContainer");
   if (!container) return;
-  container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">Loading registrations...</div>';
+  container.innerHTML = '<div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">Loading approved student registrations...</div>';
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/registrations`, { credentials: "include" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      container.innerHTML = `<div style="padding:18px; color:var(--muted); font-size:13px;">${_escHtml(err.detail || "Unable to load registrations.")}</div>`;
+      container.innerHTML = `<div style="padding:18px; color:var(--muted); font-size:13px;">${_escHtml(err.detail || "Unable to load student registrations.")}</div>`;
       return;
     }
     const data = await res.json();
-    const list = data.registrations || [];
+    const APPROVED_STATUSES = new Set(["approved", "active", "verified", "active_student"]);
+    const list = (data.registrations || []).filter(
+      (r) => String(r.access_type || "").toLowerCase() === "student" && APPROVED_STATUSES.has(String(r.status || "").toLowerCase())
+    );
     _cachedRegistrations = list;
 
     if (!list.length) {
-      container.innerHTML = '<div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">No registrations submitted yet.</div>';
+      container.innerHTML = '<div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">No approved student registrations yet.</div>';
       return;
     }
 
     const rowsHtml = list.map((r) => {
-      const isStudent = r.access_type === "student";
-      const typeBadge = isStudent
-        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(184,134,11,0.16);color:var(--bronze,#8a6d2f);">Student</span>'
-        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(39,174,96,0.14);color:#1e8449;">Scholar</span>';
       const waBadge = r.whatsapp_opt_in ? "Yes" : "No";
       const emBadge = r.email_updates_opt_in ? "Yes" : "No";
-      const instInfo = isStudent
-        ? `${_escHtml(r.institution_name || "—")}<div style="font-size:11px;color:var(--muted);">Valid until: ${_escHtml(r.id_valid_until || "—")}</div>`
-        : "—";
+      const instInfo = `${_escHtml(r.institution_name || "—")}<div style="font-size:11px;color:var(--muted);">Valid until: ${_escHtml(r.id_valid_until || "—")}</div>`;
       const idLink = r.id_proof_url
         ? `<a href="${_escHtml(r.id_proof_url)}" target="_blank" rel="noopener" style="color:var(--bronze,#8a6d2f);font-weight:600;text-decoration:underline;font-size:12px;">View ID</a>`
         : "—";
@@ -9872,7 +9883,6 @@ window.loadArchiveRegistrations = async function () {
       return `
         <tr style="border-bottom:1px solid var(--line);">
           <td style="padding:10px 8px;font-size:12px;white-space:nowrap;color:var(--muted);">${dt}</td>
-          <td style="padding:10px 8px;">${typeBadge}</td>
           <td style="padding:10px 8px;font-size:13px;font-weight:600;color:var(--ink);">${_escHtml(r.first_name)} ${_escHtml(r.last_name)}</td>
           <td style="padding:10px 8px;font-size:12.5px;color:var(--ink-soft);">${_escHtml(r.email)}</td>
           <td style="padding:10px 8px;font-size:12.5px;white-space:nowrap;color:var(--ink-soft);">${_escHtml(r.contact_number)}</td>
@@ -9880,17 +9890,16 @@ window.loadArchiveRegistrations = async function () {
           <td style="padding:10px 8px;font-size:12px;text-align:center;">${emBadge}</td>
           <td style="padding:10px 8px;font-size:12.5px;">${instInfo}</td>
           <td style="padding:10px 8px;">${idLink}</td>
-          <td style="padding:10px 8px;font-size:12px;color:var(--muted);">${_escHtml(r.status || "—")}</td>
+          <td style="padding:10px 8px;font-size:12px;color:#16a34a;font-weight:600;">${_escHtml(r.status || "approved")}</td>
         </tr>
       `;
     }).join("");
 
     container.innerHTML = `
-      <table style="width:100%; border-collapse:collapse; font-size:13px; min-width:860px;">
+      <table style="width:100%; border-collapse:collapse; font-size:13px; min-width:820px;">
         <thead>
           <tr style="border-bottom:2px solid var(--line); text-align:left; font-size:11.5px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">
             <th style="padding:8px;">Date</th>
-            <th style="padding:8px;">Type</th>
             <th style="padding:8px;">Name</th>
             <th style="padding:8px;">Email ID</th>
             <th style="padding:8px;">Contact</th>
@@ -9905,17 +9914,17 @@ window.loadArchiveRegistrations = async function () {
       </table>
     `;
   } catch (err) {
-    container.innerHTML = `<div style="padding:18px; color:var(--danger); font-size:13px;">Error loading registrations: ${_escHtml(err.message)}</div>`;
+    container.innerHTML = `<div style="padding:18px; color:var(--danger); font-size:13px;">Error loading approved student registrations: ${_escHtml(err.message)}</div>`;
   }
 };
 
 window.exportArchiveRegistrationsCsv = function () {
   if (!_cachedRegistrations.length) {
-    if (typeof showToast === "function") showToast("No registrations to export yet.");
+    if (typeof showToast === "function") showToast("No approved student registrations to export yet.");
     return;
   }
   const headers = [
-    "ID", "Date", "Access Type", "First Name", "Last Name", "Email",
+    "ID", "Date", "First Name", "Last Name", "Email",
     "Contact Number", "WhatsApp Opt-In", "Email Updates Opt-In",
     "Institution", "ID Valid Until", "Status"
   ];
@@ -9923,7 +9932,7 @@ window.exportArchiveRegistrationsCsv = function () {
   const lines = [headers.join(",")];
   for (const r of _cachedRegistrations) {
     lines.push([
-      r.id, r.created_at, r.access_type, r.first_name, r.last_name, r.email,
+      r.id, r.created_at, r.first_name, r.last_name, r.email,
       r.contact_number, r.whatsapp_opt_in ? "Yes" : "No", r.email_updates_opt_in ? "Yes" : "No",
       r.institution_name || "", r.id_valid_until || "", r.status || ""
     ].map(csvEsc).join(","));
@@ -9932,7 +9941,7 @@ window.exportArchiveRegistrationsCsv = function () {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `fmm_archive_registrations_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `fmm_approved_student_registrations_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -10085,28 +10094,183 @@ window.fetchLiveMembershipPlans = async function () {
 };
 setTimeout(() => window.fetchLiveMembershipPlans(), 300);
 
+window.toggleAdminConfigMobileMenu = function (forceState) {
+  const bar = document.getElementById("adminCfgTabsBar");
+  const btn = document.getElementById("adminCfgMobileToggle");
+  if (!bar || !btn) return;
+  const open = typeof forceState === "boolean" ? forceState : !bar.classList.contains("is-mobile-open");
+  bar.classList.toggle("is-mobile-open", open);
+  btn.setAttribute("aria-expanded", String(open));
+};
+
 window.switchAdminConfigTab = function (tabName) {
   const panes = {
+    approvals: "cfgPaneApprovals",
+    members: "cfgPaneMembers",
     system: "cfgPaneSystem",
     membership: "cfgPaneMembership",
     gateway: "cfgPaneGateway",
     analytics: "cfgPaneAnalytics",
   };
+  let activeLabel = "";
   document.querySelectorAll(".admin-cfg-tab-btn").forEach(btn => {
     const active = btn.dataset.cfgTab === tabName;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
+    if (active) activeLabel = btn.textContent.trim();
   });
+  const mobileLabel = document.getElementById("adminCfgMobileLabel");
+  if (mobileLabel && activeLabel) mobileLabel.textContent = activeLabel;
+  if (typeof window.toggleAdminConfigMobileMenu === "function") window.toggleAdminConfigMobileMenu(false);
   Object.entries(panes).forEach(([k, id]) => {
     const el = document.getElementById(id);
     if (el) el.style.display = k === tabName ? "block" : "none";
   });
+  if (tabName === "approvals") {
+    if (typeof loadStudentApplications === "function") loadStudentApplications();
+    if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
+  }
+  if (tabName === "members") window.loadAdminMembersDirectory();
   if (tabName === "membership") window.loadAdminMembershipPlans();
   if (tabName === "gateway" && typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
   if (tabName === "analytics") {
     if (typeof loadAdminTagReview === "function") loadAdminTagReview();
     if (typeof loadAdminSearchAnalytics === "function") loadAdminSearchAnalytics();
   }
+};
+
+let _cachedAdminMembers = [];
+
+function _fmtAdminDate(iso) {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  } catch (_) {
+    return String(iso).slice(0, 10);
+  }
+}
+
+function _fmtAdminDateTime(iso) {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 16);
+    return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch (_) {
+    return String(iso).slice(0, 16);
+  }
+}
+
+window.loadAdminMembersDirectory = async function () {
+  const wrap = document.getElementById("adminMembersTableWrap");
+  const kpiEl = document.getElementById("adminMembersKpis");
+  if (!wrap) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/members`, {
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      wrap.innerHTML = `<div style="padding:18px; color:var(--muted); font-size:13px;">${sanitizeHTML(err.detail || "Unable to load members.")}</div>`;
+      return;
+    }
+    const data = await res.json();
+    _cachedAdminMembers = Array.isArray(data.members) ? data.members : [];
+    const k = data.kpis || {};
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Total Accounts</div><div style="font-size:22px; font-weight:700; color:var(--ink);">${k.total || 0}</div></div>
+        <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Active Paid</div><div style="font-size:22px; font-weight:700; color:var(--gold, #ebc46f);">${k.active_paid || 0}</div></div>
+        <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Trial</div><div style="font-size:22px; font-weight:700; color:#92A7AD;">${k.trial || 0}</div></div>
+        <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Free / Staff</div><div style="font-size:22px; font-weight:700; color:var(--ink-soft);">${k.free || 0} / ${k.staff || 0}</div></div>
+      `;
+    }
+    window.filterAdminMembersTable();
+  } catch (err) {
+    wrap.innerHTML = `<div style="color:var(--danger); padding:16px;">Failed to load members: ${err.message}</div>`;
+  }
+};
+
+window.filterAdminMembersTable = function () {
+  const wrap = document.getElementById("adminMembersTableWrap");
+  if (!wrap) return;
+  const q = (document.getElementById("adminMembersSearchInput")?.value || "").trim().toLowerCase();
+  const tf = (document.getElementById("adminMembersTierFilter")?.value || "all").toLowerCase();
+
+  const filtered = _cachedAdminMembers.filter(m => {
+    if (q) {
+      const hay = `${m.id} ${m.full_name} ${m.email} ${m.tier} ${m.role}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    const rl = (m.role || "").toLowerCase();
+    const st = (m.status || "").toLowerCase();
+    const tr = (m.tier || "").toLowerCase();
+    if (tf === "staff") return rl === "admin" || rl === "curator";
+    if (tf === "paid") return st === "active" && !["free", "", "trial", "trial_member"].includes(tr);
+    if (tf === "trial") return st === "active" && ["trial", "trial_member"].includes(tr);
+    if (tf === "free") return tr === "free" || st !== "active";
+    return true;
+  });
+
+  if (!filtered.length) {
+    wrap.innerHTML = `<div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">No matching members found.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--line); text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:0.06em;">
+          <th style="padding:10px 8px;">Member ID</th>
+          <th style="padding:10px 8px;">Name &amp; Email</th>
+          <th style="padding:10px 8px;">Subscription</th>
+          <th style="padding:10px 8px;">Status</th>
+          <th style="padding:10px 8px;">Joined / Start</th>
+          <th style="padding:10px 8px;">Expiry / Renewal</th>
+          <th style="padding:10px 8px;">Last Accessed</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map(m => {
+          const isAct = (m.status || "").toLowerCase() === "active";
+          const statusCol = isAct ? "#ebc46f" : "var(--muted)";
+          const subLabel = `${sanitizeHTML(m.tier || "free")}${m.billing_cycle ? " · " + sanitizeHTML(m.billing_cycle) : ""}`;
+          return `
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+              <td style="padding:10px 8px; font-family:monospace; font-size:11.5px; color:var(--muted);">${sanitizeHTML(m.id)}</td>
+              <td style="padding:10px 8px;">
+                <div style="font-weight:600; color:var(--ink);">${sanitizeHTML(m.full_name)} <span style="font-size:10.5px; color:var(--bronze); text-transform:uppercase;">(${sanitizeHTML(m.role)})</span></div>
+                <div style="font-size:11.5px; color:var(--muted);">${sanitizeHTML(m.email)}</div>
+              </td>
+              <td style="padding:10px 8px; color:var(--ink);">${subLabel}</td>
+              <td style="padding:10px 8px; font-weight:600; color:${statusCol}; text-transform:capitalize;">${sanitizeHTML(m.status || "free")}</td>
+              <td style="padding:10px 8px; color:var(--ink-soft); white-space:nowrap;">${_fmtAdminDate(m.subscription_start || m.joined_at)}</td>
+              <td style="padding:10px 8px; color:var(--ink-soft); white-space:nowrap;">${_fmtAdminDate(m.expires_at)}</td>
+              <td style="padding:10px 8px; color:var(--muted); white-space:nowrap;">${_fmtAdminDateTime(m.last_accessed)}</td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+};
+
+window.exportAdminMembersCsv = function () {
+  if (!_cachedAdminMembers.length) return;
+  const cols = ["id", "full_name", "email", "role", "tier", "status", "billing_cycle", "amount_inr", "joined_at", "subscription_start", "expires_at", "last_accessed"];
+  const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [cols.join(",")].concat(_cachedAdminMembers.map(m => cols.map(c => escCsv(m[c])).join(",")));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `fmm_members_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 };
 
 let _adminEditableTiers = [];
@@ -10300,7 +10464,8 @@ window.saveAdminMembershipPlans = async function () {
   try {
     const res = await fetch(`${API_BASE}/api/admin/membership-plans`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     const data = await res.json();

@@ -2969,6 +2969,90 @@ class GatewayTileUpdatePayload(BaseModel):
     is_active: Optional[bool] = None
 
 
+@app.get("/api/admin/members")
+def api_admin_list_members(request: Request):
+    """Admin/Curator unified Members Directory joining users, latest subscription, and latest activity."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Administrator or Curator privileges required.")
+
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """
+            WITH latest_sub AS (
+                SELECT DISTINCT ON (user_id)
+                       user_id, tier, status, billing_cycle, amount_inr,
+                       payment_method, created_at AS sub_created_at,
+                       last_payment_date, next_billing_date
+                FROM user_subscriptions
+                ORDER BY user_id, created_at DESC NULLS LAST
+            ),
+            latest_act AS (
+                SELECT user_id, MAX(created_at) AS last_activity_at
+                FROM user_behavior_logs
+                WHERE user_id IS NOT NULL
+                GROUP BY user_id
+            )
+            SELECT u.id, COALESCE(u.full_name, ''), COALESCE(u.email, ''), COALESCE(u.role, 'free'),
+                   u.created_at, u.last_login_at,
+                   COALESCE(s.tier, 'free'), COALESCE(s.status, 'free'),
+                   COALESCE(s.billing_cycle, ''), s.amount_inr, COALESCE(s.payment_method, ''),
+                   COALESCE(s.last_payment_date, s.sub_created_at), s.next_billing_date,
+                   a.last_activity_at
+            FROM public.users u
+            LEFT JOIN latest_sub s ON s.user_id = u.id
+            LEFT JOIN latest_act a ON a.user_id = u.id
+            ORDER BY COALESCE(a.last_activity_at, u.last_login_at, u.created_at) DESC NULLS LAST;
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    def _iso(v):
+        if v is None:
+            return None
+        return v.isoformat() if hasattr(v, "isoformat") else str(v)
+
+    members = []
+    kpis = {"total": 0, "active_paid": 0, "trial": 0, "free": 0, "staff": 0}
+    for r in rows:
+        (uid, fname, email, role, created_at, last_login,
+         tier, status, cycle, amt, pay_method, sub_start, expires_at, last_act) = r
+        # Pick the most recent timestamp between last_login_at and last_activity_at
+        last_acc = last_act if (last_act and (not last_login or str(last_act) > str(last_login))) else (last_login or last_act)
+        kpis["total"] += 1
+        rl = (role or "").lower()
+        st_l = (status or "").lower()
+        tr_l = (tier or "").lower()
+        if rl in ("admin", "curator"):
+            kpis["staff"] += 1
+        elif st_l == "active" and tr_l in ("trial", "trial_member"):
+            kpis["trial"] += 1
+        elif st_l == "active" and tr_l not in ("free", ""):
+            kpis["active_paid"] += 1
+        else:
+            kpis["free"] += 1
+
+        members.append({
+            "id": uid,
+            "full_name": fname or email.split("@")[0],
+            "email": email,
+            "role": role,
+            "tier": tier,
+            "status": status,
+            "billing_cycle": cycle,
+            "amount_inr": float(amt) if amt is not None else None,
+            "payment_method": pay_method,
+            "joined_at": _iso(created_at),
+            "subscription_start": _iso(sub_start),
+            "expires_at": _iso(expires_at),
+            "last_accessed": _iso(last_acc),
+        })
+
+    return {"kpis": kpis, "members": members}
+
+
 @app.get("/api/membership-plans")
 def api_get_membership_plans(response: Response):
     """Returns live admin-configured membership plans, regional INR rates, GST %, and free trial limits."""
@@ -4561,7 +4645,14 @@ def api_review_student_application(sub_id: str, payload: StudentReviewPayload, r
                 verified_at = CURRENT_TIMESTAMP
             WHERE id = ?;
         """, (reviewer_email, sub_id))
-        msg = "Student application approved. The applicant can now pay \u20b9350/mo to activate Student access."
+        try:
+            conn.execute(
+                "UPDATE archive_registrations SET status = 'approved' WHERE user_id = ? AND access_type = 'student';",
+                (sub[1],),
+            )
+        except Exception:
+            pass
+        msg = "Student application approved. The applicant can now complete payment to activate Student access."
     else:
         conn.execute("""
             UPDATE user_subscriptions
@@ -4571,6 +4662,13 @@ def api_review_student_application(sub_id: str, payload: StudentReviewPayload, r
                 verified_at = CURRENT_TIMESTAMP
             WHERE id = ?;
         """, (reviewer_email, sub_id))
+        try:
+            conn.execute(
+                "UPDATE archive_registrations SET status = 'rejected' WHERE user_id = ? AND access_type = 'student';",
+                (sub[1],),
+            )
+        except Exception:
+            pass
         msg = "Student application rejected."
 
     applicant = conn.execute("SELECT email, full_name FROM users WHERE id = ?", (sub[1],)).fetchone()

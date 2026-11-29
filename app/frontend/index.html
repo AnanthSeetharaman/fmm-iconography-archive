@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=98">
+  <link rel="stylesheet" href="styles.css?v=100">
 </head>
 
 <body class="drm-protected">
@@ -128,12 +128,8 @@
         <button class="nav-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin">
           Visual OCR Studio
         </button>
-        <button class="nav-tab-btn role-gated-tab" data-tab="admin_studio" data-role-required="admin,curator">
-          Student Approvals
-          <span class="badge">Admin</span>
-        </button>
-        <button class="nav-tab-btn role-gated-tab" data-tab="settings" data-role-required="admin">
-          Admin Config
+        <button class="nav-tab-btn role-gated-tab" data-tab="settings" data-role-required="admin,curator">
+          Admin Hub
           <span class="badge">Admin</span>
         </button>
         <button class="nav-tab-btn" data-tab="why_archives">Why the Archives?</button>
@@ -224,12 +220,8 @@
               <span><img src="assets/icons/silpa-camera.svg" class="fmm-icon" alt="" /></span> OCR Ingestion Studio
             </button>
             <button class="dropdown-item role-gated-tab" data-role-required="admin,curator"
-              onclick="switchTab('admin_studio'); toggleUserMenu();">
-              <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Student Approvals Queue
-            </button>
-            <button class="dropdown-item role-gated-tab" data-role-required="admin"
               onclick="switchTab('settings'); toggleUserMenu();">
-              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Admin Configurations
+              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Admin Hub
             </button>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item text-danger" onclick="executeSignOut(); toggleUserMenu();">
@@ -1183,128 +1175,7 @@
   <!-- ==================================================================== -->
   <!-- SCREEN 3: STUDENT SCHOLAR APPROVALS QUEUE                            -->
   <!-- ==================================================================== -->
-  <section class="screen-pane" id="tab-admin_studio">
-    <div class="screen-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
-      <div>
-        <div class="screen-eyebrow">Academic Administration &amp; Onboarding</div>
-        <h2 class="screen-title">Student Approvals Queue</h2>
-        <p class="screen-subtitle">
-          Review student identification documents, verify academic affiliations, and grant subsidized &#8377;350/mo scholarly access.
-        </p>
-      </div>
-      <div>
-        <a href="https://supabase.com/dashboard/project/igilbusvqtjrbujrrogb/editor" target="_blank" rel="noopener noreferrer"
-          class="sample-btn"
-          style="padding:10px 18px; font-size:12.5px; display:inline-flex; align-items:center; gap:8px; text-decoration:none; background:rgba(200,157,92,0.12); border-color:var(--bronze); color:var(--bronze); font-weight:600; border-radius:var(--radius-md);">
-          <img src="assets/icons/sasana-registry.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
-          <span>Open Supabase Table Editor &nearr;</span>
-        </a>
-      </div>
-    </div>
-
-    <!-- Student Queue KPI Summary Bar -->
-    <div class="archival-telemetry-bar">
-      <div class="telemetry-kpi-card">
-        <div class="telemetry-kpi-icon">
-          <img src="assets/icons/padma-scholar.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Pending" />
-        </div>
-        <div>
-          <div class="telemetry-kpi-val" id="statPendingStudents" style="color:var(--accent);">0</div>
-          <div class="telemetry-kpi-lbl">Pending Review</div>
-        </div>
-      </div>
-      <div class="telemetry-kpi-card">
-        <div class="telemetry-kpi-icon">
-          <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Approved" />
-        </div>
-        <div>
-          <div class="telemetry-kpi-val" id="statApprovedStudents" style="color:#16a34a;">0</div>
-          <div class="telemetry-kpi-lbl">Approved Scholars</div>
-        </div>
-      </div>
-      <div class="telemetry-kpi-card">
-        <div class="telemetry-kpi-icon">
-          <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Total" />
-        </div>
-        <div>
-          <div class="telemetry-kpi-val" id="statTotalStudents">0</div>
-          <div class="telemetry-kpi-lbl">Total Applications</div>
-        </div>
-      </div>
-      <div class="telemetry-kpi-card">
-        <div class="telemetry-kpi-icon">
-          <img src="assets/icons/chola-seal.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Tier" />
-        </div>
-        <div>
-          <div class="telemetry-kpi-val">&#8377;350<span style="font-size:13px; font-weight:normal; color:var(--muted);">/mo</span></div>
-          <div class="telemetry-kpi-lbl">Subsidized Student Rate</div>
-        </div>
-      </div>
-      <div class="telemetry-kpi-card">
-        <div class="telemetry-kpi-icon">
-          <img src="assets/icons/kalasha-pot.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Supabase" />
-        </div>
-        <div>
-          <div class="telemetry-kpi-val" style="font-size:15px; font-weight:700; color:#10b981;">Supabase Live</div>
-          <div class="telemetry-kpi-lbl">Tables Managed in Cloud</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Student Verification & Onboarding Queue -->
-    <div class="studio-view-pane" style="display:block; padding:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-lg); margin-top:20px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
-        <div>
-          <h3 style="font-family:var(--font-serif); font-size:19px; margin:0 0 4px 0; color:var(--ink);">Student Verification Applications</h3>
-          <p style="font-size:13px; color:var(--muted); margin:0;">
-            Applicants submit their student credentials during onboarding. Gemini Vision performs preliminary OCR validation on ID cards prior to curator approval.
-          </p>
-        </div>
-        <div style="display:flex; gap:10px; align-items:center;">
-          <button class="sample-btn" onclick="loadStudentApplications()" style="padding:8px 16px; font-size:12.5px; display:inline-flex; align-items:center; gap:6px;">
-            <img src="assets/icons/dharma-chakra.svg" class="fmm-icon" style="width:14px; height:14px;" alt="" /> Refresh Queue
-          </button>
-        </div>
-      </div>
-
-      <div id="studentQueueContainer" style="overflow-x:auto;">
-        <div style="text-align:center; padding:40px; color:var(--muted);">
-          <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:24px; height:24px; margin-bottom:8px;" alt="" />
-          <div>Loading student applications...</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- All Archive Registrations Viewer (Student & Scholar) -->
-    <div style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-        <div>
-          <h3 style="margin:0; font-family:var(--font-serif); font-size:18px; color:var(--ink);">
-            Archive Registrations (Students &amp; Scholars)
-          </h3>
-          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
-            Complete directory of registered members, contact numbers, WhatsApp/Email consent flags, and student College ID validity dates.
-          </p>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-secondary" onclick="runTrialRemindersNow()" style="padding:7px 14px; font-size:12.5px;">
-            Send Trial Reminders
-          </button>
-          <button type="button" class="btn-secondary" onclick="loadArchiveRegistrations()" style="padding:7px 14px; font-size:12.5px;">
-            Refresh
-          </button>
-          <button type="button" class="btn-primary" onclick="exportArchiveRegistrationsCsv()" style="padding:7px 14px; font-size:12.5px;">
-            Export CSV
-          </button>
-        </div>
-      </div>
-      <div id="registrationsTableContainer" style="overflow-x:auto;">
-        <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">
-          Loading registrations...
-        </div>
-      </div>
-    </div>
-  </section>
+  <!-- Student Approvals moved into Admin Hub (#tab-settings -> #cfgPaneApprovals) -->
 
 
   <section class="screen-pane" id="tab-dictionary">
@@ -2051,31 +1922,204 @@
   </section>
 
   <!-- ==================================================================== -->
-  <!-- SCREEN 7: ADMIN CONFIGURATIONS HUB                                   -->
+  <!-- SCREEN 7: ADMIN HUB (OPERATIONS & CONFIGURATIONS)                    -->
   <!-- ==================================================================== -->
   <section class="screen-pane" id="tab-settings">
     <div style="margin-bottom:18px;">
-      <h2 class="screen-title">Admin Configurations</h2>
-      <p style="color:var(--muted); font-size:13.5px; margin:4px 0 0 0;">Administrator-only hub for system settings, membership plans &amp; regional rates, Visual Gateway tiles, taxonomy tag governance, and search analytics. Changes apply live across the archive.</p>
+      <h2 class="screen-title">Admin Hub</h2>
+      <p style="color:var(--muted); font-size:13.5px; margin:4px 0 0 0;">Unified hub for student approvals, member directory, membership plans &amp; rates, Visual Gateway tiles, taxonomy analytics, and System-DB-API settings.</p>
     </div>
 
     <div id="settingsAdminGate"
       style="display:none; padding:32px; text-align:center; color:var(--muted); background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md);">
       <img src="assets/icons/kunchika-key.svg" class="fmm-icon" style="width:26px;height:26px;opacity:0.7;" alt="" />
-      <p style="margin-top:8px;">Administrator access is required to view and edit configuration.</p>
+      <p style="margin-top:8px;">Administrator or curator access is required to view this hub.</p>
     </div>
 
     <div id="settingsContent">
-      <!-- Clean 4-Tab Admin Configuration Switcher -->
-      <div class="admin-cfg-tabs" role="tablist" aria-label="Admin configuration sections">
-        <button type="button" class="admin-cfg-tab-btn active" data-cfg-tab="membership" role="tab" aria-selected="true" onclick="switchAdminConfigTab('membership')">Membership Plans &amp; Rates</button>
-        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="gateway" role="tab" aria-selected="false" onclick="switchAdminConfigTab('gateway')">Visual Gateway</button>
-        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="analytics" role="tab" aria-selected="false" onclick="switchAdminConfigTab('analytics')">Taxonomy &amp; Search Analytics</button>
-        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="system" role="tab" aria-selected="false" onclick="switchAdminConfigTab('system')">System &amp; API Settings</button>
+      <!-- Mobile Hamburger Switcher for Admin Hub Sections (visible <= 768px) -->
+      <div class="admin-cfg-mobile-bar">
+        <button type="button" id="adminCfgMobileToggle" class="admin-cfg-mobile-toggle"
+          aria-expanded="false" aria-controls="adminCfgTabsBar" onclick="toggleAdminConfigMobileMenu()">
+          <span class="admin-cfg-mobile-current">
+            <span class="admin-cfg-mobile-kicker">Section</span>
+            <span id="adminCfgMobileLabel">Student Approvals</span>
+          </span>
+          <span class="admin-cfg-hamburger-icon" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+        </button>
       </div>
 
-      <!-- Pane 4: System & API Settings -->
+      <!-- Clean 6-Tab Admin Hub Switcher -->
+      <div id="adminCfgTabsBar" class="admin-cfg-tabs" role="tablist" aria-label="Admin Hub sections">
+        <button type="button" class="admin-cfg-tab-btn active" data-cfg-tab="approvals" role="tab" aria-selected="true" onclick="switchAdminConfigTab('approvals')">Student Approvals</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="members" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('members')">Members Directory</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="membership" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('membership')">Membership Plans &amp; Rates</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="gateway" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('gateway')">Visual Gateway</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="analytics" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('analytics')">Taxonomy &amp; Search Analytics</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="system" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('system')">System-DB-API Settings</button>
+      </div>
+
+      <!-- Pane 1: Student Approvals Queue & Approved Student Registrations -->
+      <div id="cfgPaneApprovals" class="admin-cfg-pane" style="display:block;">
+        <!-- Student Queue KPI Summary Bar -->
+        <div class="archival-telemetry-bar">
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/padma-scholar.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Pending" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statPendingStudents" style="color:var(--accent);">0</div>
+              <div class="telemetry-kpi-lbl">Pending Review</div>
+            </div>
+          </div>
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Approved" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statApprovedStudents" style="color:#16a34a;">0</div>
+              <div class="telemetry-kpi-lbl">Approved Students</div>
+            </div>
+          </div>
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Total" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statTotalStudents">0</div>
+              <div class="telemetry-kpi-lbl">Total Applications</div>
+            </div>
+          </div>
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/chola-seal.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Tier" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statStudentRateVal">&#8377;149<span style="font-size:13px; font-weight:normal; color:var(--muted);">/mo</span></div>
+              <div class="telemetry-kpi-lbl">Subsidized Student Rate</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Student Verification & Onboarding Queue -->
+        <div class="studio-view-pane" style="display:block; padding:22px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); margin-top:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
+            <div>
+              <h3 style="font-family:var(--font-serif); font-size:19px; margin:0 0 4px 0; color:var(--ink);">Student Verification Applications</h3>
+              <p style="font-size:13px; color:var(--muted); margin:0;">
+                Review submitted student ID credentials and approve or reject subsidized scholarly access.
+              </p>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <button class="sample-btn" onclick="loadStudentApplications()" style="padding:8px 16px; font-size:12.5px; display:inline-flex; align-items:center; gap:6px;">
+                <img src="assets/icons/dharma-chakra.svg" class="fmm-icon" style="width:14px; height:14px;" alt="" /> Refresh Queue
+              </button>
+            </div>
+          </div>
+
+          <div id="studentQueueContainer" style="overflow-x:auto;">
+            <div style="text-align:center; padding:40px; color:var(--muted);">
+              <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:24px; height:24px; margin-bottom:8px;" alt="" />
+              <div>Loading student applications...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Approved Student Registrations Listing -->
+        <div style="margin-top:20px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:18px; color:var(--ink);">
+                Approved Student Registrations
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Verified student accounts, academic institutions, contact details, and College ID validity dates. (Full member listing is under Members Directory.)
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" onclick="loadArchiveRegistrations()" style="padding:7px 14px; font-size:12.5px;">
+                Refresh
+              </button>
+              <button type="button" class="btn-primary" onclick="exportArchiveRegistrationsCsv()" style="padding:7px 14px; font-size:12.5px;">
+                Export CSV
+              </button>
+            </div>
+          </div>
+          <div id="registrationsTableContainer" style="overflow-x:auto;">
+            <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">
+              Loading approved student registrations...
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pane 2: Members Directory -->
+      <div id="cfgPaneMembers" class="admin-cfg-pane" style="display:none;">
+        <div style="background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Registered Accounts &amp; Subscriptions
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                Members Directory
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                View member IDs, names, emails, subscription tiers, status, join &amp; expiry dates, and last accessed timestamps.
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input type="text" id="adminMembersSearchInput" placeholder="Search name, email, or ID…" oninput="filterAdminMembersTable()"
+                style="padding:7px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px; width:210px;" />
+              <select id="adminMembersTierFilter" onchange="filterAdminMembersTable()"
+                style="padding:7px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px;">
+                <option value="all">All Tiers</option>
+                <option value="paid">Active Paid</option>
+                <option value="trial">Trial</option>
+                <option value="free">Free</option>
+                <option value="staff">Admin / Curator</option>
+              </select>
+              <button type="button" class="btn-secondary" onclick="runTrialRemindersNow()" style="padding:7px 12px; font-size:12.5px;">Send Trial Reminders</button>
+              <button type="button" class="btn-secondary" onclick="loadAdminMembersDirectory()" style="padding:7px 12px; font-size:12.5px;">Refresh</button>
+              <button type="button" class="btn-secondary" onclick="exportAdminMembersCsv()" style="padding:7px 12px; font-size:12.5px; border-color:var(--gold); color:var(--gold);">Export CSV</button>
+            </div>
+          </div>
+
+          <div id="adminMembersKpis" class="admin-plans-global-row" style="margin-bottom:16px;"></div>
+          <div id="adminMembersTableWrap" style="overflow-x:auto;">
+            <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">Loading members directory…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pane 5: System-DB-API Settings -->
       <div id="cfgPaneSystem" class="admin-cfg-pane" style="display:none;">
+        <!-- Database & Cloud Storage Bar -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:16px 20px; margin-bottom:18px;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <div class="telemetry-kpi-icon" style="flex-shrink:0;">
+              <img src="assets/icons/kalasha-pot.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Supabase" />
+            </div>
+            <div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:15px; font-weight:700; color:#10b981;">Supabase Live</span>
+                <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; padding:2px 7px; border-radius:999px; background:rgba(16,185,129,0.12); color:#10b981; border:1px solid rgba(16,185,129,0.28);">PostgreSQL Cloud</span>
+              </div>
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                Tables managed in cloud &mdash; direct access to archival tables, users, subscriptions, and settings.
+              </div>
+            </div>
+          </div>
+          <a href="https://supabase.com/dashboard/project/igilbusvqtjrbujrrogb/editor" target="_blank" rel="noopener noreferrer"
+            class="sample-btn"
+            style="padding:9px 16px; font-size:12.5px; display:inline-flex; align-items:center; gap:8px; text-decoration:none; background:rgba(200,157,92,0.12); border-color:var(--bronze); color:var(--bronze); font-weight:600; border-radius:var(--radius-md);">
+            <img src="assets/icons/sasana-registry.svg" class="fmm-icon" style="width:16px; height:16px;" alt="" />
+            <span>Open Supabase Table Editor &nearr;</span>
+          </a>
+        </div>
+
         <div id="settingsSpinner" style="text-align:center; padding:44px;">
           <div class="scholarly-spinner-ring">
             <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px;height:32px;"
@@ -2092,8 +2136,8 @@
         </div>
       </div>
 
-      <!-- Pane 1: Membership Plans & Regional Rates -->
-      <div id="cfgPaneMembership" class="admin-cfg-pane" style="display:block;">
+      <!-- Pane 2: Membership Plans & Regional Rates -->
+      <div id="cfgPaneMembership" class="admin-cfg-pane" style="display:none;">
         <div style="background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
             <div>
@@ -3661,7 +3705,7 @@
   </div>
 
   <script src="relevance_map.js?v=10"></script>
-  <script src="app.js?v=128"></script>
+  <script src="app.js?v=133"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
