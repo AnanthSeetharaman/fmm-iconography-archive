@@ -9,7 +9,7 @@ on:
 
 env:
   PROJECT_ID: fivemetalmasonry-archive
-  REGION: us-central1
+  REGION: asia-south1
   SERVICE_NAME: fmm-iconography-archive
 
 jobs:
@@ -31,6 +31,8 @@ jobs:
 
       - name: Build & Push Container to Artifact Registry
         run: |
+          gcloud artifacts repositories describe cloud-run-source-deploy --location=${{ env.REGION }} >/dev/null 2>&1 || \
+            gcloud artifacts repositories create cloud-run-source-deploy --repository-format=docker --location=${{ env.REGION }} --description="Cloud Run images" --quiet
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
           IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE_NAME }}:${{ github.sha }}"
           cd app
