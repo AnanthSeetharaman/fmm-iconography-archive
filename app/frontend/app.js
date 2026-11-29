@@ -2601,20 +2601,26 @@ function updateTargetStudyDisplay() {
     if (displayLabel) displayLabel.textContent = `${found.name} (Series #${found.id})`;
   }
 
-  // Auto-toggle Series-Specific AI Processing Profile banner (e.g. GITD V1.0 — Series #9)
+  // Auto-toggle Series-Specific AI Processing Profile banner (e.g. GITD V1.0 — Series #9, AYUDHA V1.0 — Series #7)
   const banner = document.getElementById("ocrSeriesProfileBanner");
   if (banner) {
     const prof = (state.ocrProfiles || []).find(
       p => String(p.series_id) === String(state.selectedStudyId) || (found && p.series_slug === found.slug)
     );
-    const isGitdSeries = prof || (found && (Number(found.id) === 9 || found.slug === "god-is-in-the-details"));
+    const isAyudha = (prof && prof.profile_id === "AYUDHA_V1") || (found && (Number(found.id) === 7 || found.slug === "ayudha"));
+    const isGitdSeries = prof || isAyudha || (found && (Number(found.id) === 9 || found.slug === "god-is-in-the-details"));
     if (isGitdSeries) {
       banner.style.display = "block";
+      state.activeOcrProfileId = prof?.profile_id || (isAyudha ? "AYUDHA_V1" : "GITD_V1");
       const badgeEl = document.getElementById("ocrActiveProfileBadge");
       const titleEl = document.getElementById("ocrActiveProfileTitle");
+      const descEl = document.getElementById("ocrActiveProfileDesc");
       const verEl = document.getElementById("ocrProfileEditVer");
       const idEl = document.getElementById("ocrProfileEditId");
       const instEl = document.getElementById("ocrProfileInstructionsInput");
+      const reprocBtn = document.getElementById("ocrReprocessSeriesBtn");
+      const reprocTitle = document.getElementById("ocrReprocessDrawerTitle");
+      const reprocDesc = document.getElementById("ocrReprocessDrawerDesc");
       if (prof) {
         if (badgeEl) badgeEl.textContent = `${prof.profile_id.replace("_V1", "")} V${prof.version || "1.0"}`;
         if (titleEl) titleEl.textContent = `${prof.name} · ${prof.reference_examples_count || 1} Training Reference(s)`;
@@ -2622,7 +2628,19 @@ function updateTargetStudyDisplay() {
         if (idEl) idEl.textContent = prof.profile_id;
         if (instEl && !instEl.dataset.dirty) instEl.value = prof.prompt_instructions || "";
       }
+      if (isAyudha) {
+        if (descEl) descEl.innerHTML = "Auto-applied on upload: Graphical CV checkbox state recognition (Sāttvika / Rājasika / Tāmasika) &bull; strict index isolation of unselected template labels &bull; scoped relationship &amp; numerical assertions &bull; disambiguated attribute vocabulary.";
+        if (reprocBtn) reprocBtn.textContent = "Reprocess Existing Ayudha Plates";
+        if (reprocTitle) reprocTitle.innerHTML = "Reprocess Series &mdash; Ayudha";
+        if (reprocDesc) reprocDesc.innerHTML = "Select individual plates or the entire Ayudha series to apply AYUDHA V1.0 checkbox recognition, scoped relationship assertions, and index-isolated search re-indexing.";
+      } else {
+        if (descEl) descEl.innerHTML = "Auto-applied on upload: Spatial OCR annotation segmentation &bull; strict object identification (no assumed dynasty) &bull; 21-category multi-concept classification &bull; categorised Plate Notes.";
+        if (reprocBtn) reprocBtn.textContent = "Reprocess Existing GITD Plates";
+        if (reprocTitle) reprocTitle.innerHTML = "Reprocess Series &mdash; God is in the Details";
+        if (reprocDesc) reprocDesc.innerHTML = "Select individual plates or the entire series to apply GITD V1.0 spatial OCR, compare metadata &amp; tags, and refresh the hybrid search index while preserving permanent URLs.";
+      }
     } else {
+      state.activeOcrProfileId = null;
       banner.style.display = "none";
     }
   }
@@ -2984,17 +3002,23 @@ function showOcrPlate(i) {
   renderDetailStudyControls(i);
 
   const gitdTabBtn = document.getElementById("ocrTabGitdBtn");
-  const isGitdPlate = !!(plate.structured_metadata && plate.structured_metadata.profile_id === "GITD_V1");
+  const profId = plate.structured_metadata && plate.structured_metadata.profile_id;
+  const isProfilePlate = profId === "GITD_V1" || profId === "AYUDHA_V1";
   if (gitdTabBtn) {
-    gitdTabBtn.style.display = isGitdPlate ? "inline-flex" : "none";
+    gitdTabBtn.style.display = isProfilePlate ? "inline-flex" : "none";
+    if (profId === "AYUDHA_V1") {
+      gitdTabBtn.innerHTML = `AYUDHA V1 Review <span class="badge" style="font-size:10px; background:rgba(235,196,111,0.18); color:var(--gold,#ebc46f); border:1px solid rgba(235,196,111,0.35); margin-left:4px;">CHECKBOXES + RELATIONS</span>`;
+    } else if (profId === "GITD_V1") {
+      gitdTabBtn.innerHTML = `GITD V1 Review <span class="badge" style="font-size:10px; background:rgba(235,196,111,0.18); color:var(--gold,#ebc46f); border:1px solid rgba(235,196,111,0.35); margin-left:4px;">SPATIAL + TAGS</span>`;
+    }
   }
-  if (isGitdPlate && typeof window.renderOcrGitdReviewPanel === "function") {
+  if (isProfilePlate && typeof window.renderOcrGitdReviewPanel === "function") {
     window.renderOcrGitdReviewPanel(i);
     if (!plate._gitdAutoShown) {
       plate._gitdAutoShown = true;
       ocrSwitchTab("gitd");
     }
-  } else if (!isGitdPlate && document.getElementById("ocrPanelGitd")?.style.display === "block") {
+  } else if (!isProfilePlate && document.getElementById("ocrPanelGitd")?.style.display === "block") {
     ocrSwitchTab("clean");
   }
 
@@ -6069,13 +6093,12 @@ window.loadSeriesDrilldown = async function (seriesId) {
       const isRevChrono = isSeriesOngoingObj(ser) || (plates.length > 1 && Number(plates[0].plate_number || 0) > Number(plates[plates.length - 1].plate_number || 0));
       if (isRevChrono) {
         const openStart = Math.max(1, totCnt - pubCnt + 1);
-        const scholEnd = Math.max(1, openStart - 1);
+        const scholEnd = openStart - 1;
         statsEl.innerHTML = `
           <span><strong>${totCnt}</strong> Total Plates (Newest First)</span>
           <span>·</span>
           <span style="color:var(--accent); font-weight:600;">Plates ${fmtP(openStart)}–${fmtP(totCnt)} Open Access</span>
-          <span>·</span>
-          <span>Plates ${fmtP(1)}–${fmtP(scholEnd)} Scholar Access</span>
+          ${scholEnd >= 1 ? `<span>·</span><span>Plates ${fmtP(1)}–${fmtP(scholEnd)} Scholar Access</span>` : ""}
         `;
       } else if (fmCnt > 0) {
         const openLabel = pubContentCnt === 1
@@ -6083,21 +6106,21 @@ window.loadSeriesDrilldown = async function (seriesId) {
           : (pubContentCnt > 1
               ? `Front Matter &amp; Plates ${fmtP(1)}–${fmtP(pubContentCnt)} Open Access`
               : `Front Matter Open Access`);
-        const scholStart = Math.min(totCnt, pubContentCnt + 1);
+        const hasScholar = pubContentCnt < totCnt;
+        const scholStart = pubContentCnt + 1;
         statsEl.innerHTML = `
           <span><strong>${totCnt}</strong> Study Plates (+ ${fmCnt} Intro)</span>
           <span>·</span>
           <span style="color:var(--accent); font-weight:600;">${openLabel}</span>
-          <span>·</span>
-          <span>Plates ${fmtP(scholStart)}–${fmtP(totCnt)} Scholar Access</span>
+          ${hasScholar ? `<span>·</span><span>Plates ${fmtP(scholStart)}–${fmtP(totCnt)} Scholar Access</span>` : ""}
         `;
       } else {
+        const hasScholar = pubCnt < totCnt;
         statsEl.innerHTML = `
           <span><strong>${totCnt}</strong> Total Plates</span>
           <span>·</span>
-          <span style="color:var(--accent); font-weight:600;">Plates ${fmtP(1)}–${fmtP(pubCnt)} Open Access</span>
-          <span>·</span>
-          <span>Plates ${fmtP(Math.min(totCnt, pubCnt + 1))}–${fmtP(totCnt)} Scholar Access</span>
+          <span style="color:var(--accent); font-weight:600;">${pubCnt === 1 ? `Plate ${fmtP(1)}` : `Plates ${fmtP(1)}–${fmtP(pubCnt)}`} Open Access</span>
+          ${hasScholar ? `<span>·</span><span>Plates ${fmtP(pubCnt + 1)}–${fmtP(totCnt)} Scholar Access</span>` : ""}
         `;
       }
     }
@@ -12053,11 +12076,14 @@ async function _renderCurrentUavPlate() {
     }
   }
 
-  // 3. Additional Notes (Reviewed material ONLY; hide when GITD structured details table is already shown to avoid duplicate display)
+  // 3. Additional Notes (Reviewed material ONLY; hide when GITD/Ayudha structured details table is already shown to avoid duplicate display)
   const anSec = document.getElementById("uavAdditionalNotesSec");
   const anBody = document.getElementById("uavAdditionalNotesBody");
   const anTxt = (plate.additional_notes || "").trim();
-  const hasGitdStructured = !!(plate.gitd && plate.gitd.has_gitd_data && Array.isArray(plate.gitd.annotations) && plate.gitd.annotations.length);
+  const hasGitdStructured = !!(
+    (plate.gitd && plate.gitd.has_gitd_data && Array.isArray(plate.gitd.annotations) && plate.gitd.annotations.length) ||
+    (plate.ayudha && plate.ayudha.has_ayudha_data && Array.isArray(plate.ayudha.segments) && plate.ayudha.segments.length)
+  );
   if (anSec && anBody) {
     if (anTxt && !hasGitdStructured) {
       anBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(anTxt), _uavState.highlightTerm);
@@ -12644,14 +12670,17 @@ window.toggleGitdReprocessDrawer = async function () {
 window.loadGitdSeriesPlatesForReprocess = async function () {
   const listEl = document.getElementById("gitdSeriesPlatesList");
   if (!listEl) return;
-  listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">Loading God is in the Details plates…</div>`;
+  const isAyudha = state.activeOcrProfileId === "AYUDHA_V1" || Number(state.selectedStudyId) === 7;
+  const targetSeriesId = isAyudha ? 7 : 9;
+  const seriesLabel = isAyudha ? "Ayudha" : "God is in the Details";
+  listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">Loading ${seriesLabel} plates…</div>`;
   try {
-    const res = await fetch(`${API_BASE}/api/ocr/series/9/plates`, { credentials: "include" });
+    const res = await fetch(`${API_BASE}/api/ocr/series/${targetSeriesId}/plates`, { credentials: "include" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
     const plates = data.plates || [];
     if (!plates.length) {
-      listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">No plates found in God is in the Details yet.</div>`;
+      listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">No plates found in ${seriesLabel} yet.</div>`;
       return;
     }
     listEl.innerHTML = `
@@ -12671,7 +12700,7 @@ window.loadGitdSeriesPlatesForReprocess = async function () {
             <code style="font-size:11px; color:var(--muted);">${_escHtml(p.plate_id)}</code>
           </span>
           <span style="font-size:11.5px; color:var(--muted); white-space:nowrap;">
-            ${p.annotations_count || 0} ann &middot; ${(p.tags || []).length} tags
+            ${p.annotations_count || 0} ${isAyudha ? "seg" : "ann"} &middot; ${(p.tags || []).length} tags
           </span>
         </label>
       `).join("")}
@@ -12685,15 +12714,18 @@ window.runGitdSeriesReprocess = async function (mode) {
   const outEl = document.getElementById("gitdReprocessDiffOutput");
   const chks = Array.from(document.querySelectorAll(".gitd-reproc-chk:checked")).map(c => c.value);
   const preserve = !!document.getElementById("gitdPreserveApprovedChk")?.checked;
+  const isAyudha = state.activeOcrProfileId === "AYUDHA_V1" || Number(state.selectedStudyId) === 7;
+  const endpoint = isAyudha ? "/api/ocr/reprocess-ayudha" : "/api/ocr/reprocess-gitd";
+  const profLabel = isAyudha ? "AYUDHA V1.0" : "GITD V1.0";
   if (!chks.length) {
-    if (typeof showToast === "function") showToast("Select at least one GITD plate to reprocess.");
+    if (typeof showToast === "function") showToast(`Select at least one ${isAyudha ? "Ayudha" : "GITD"} plate to reprocess.`);
     return;
   }
   if (outEl) {
-    outEl.innerHTML = `<div style="padding:14px; color:var(--gold, #ebc46f); font-size:12.5px;">Running GITD V1.0 ${mode === "commit" ? "reprocessing & search re-indexing" : "comparison preview"} on ${chks.length} plate(s)…</div>`;
+    outEl.innerHTML = `<div style="padding:14px; color:var(--gold, #ebc46f); font-size:12.5px;">Running ${profLabel} ${mode === "commit" ? "reprocessing & search re-indexing" : "comparison preview"} on ${chks.length} plate(s)…</div>`;
   }
   try {
-    const res = await fetch(`${API_BASE}/api/ocr/reprocess-gitd`, {
+    const res = await fetch(`${API_BASE}${endpoint}`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -12706,9 +12738,24 @@ window.runGitdSeriesReprocess = async function (mode) {
       outEl.innerHTML = `
         <div style="background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:12.5px;">
           <div style="font-weight:700; color:${mode === "commit" ? "#16a34a" : "var(--gold,#ebc46f)"}; margin-bottom:8px;">
-            ${mode === "commit" ? `✓ Reprocessed & re-indexed ${items.length} GITD plate(s)` : `Preview Comparison (${items.length} plate(s))`}
+            ${mode === "commit" ? `✓ Reprocessed & re-indexed ${items.length} ${profLabel} plate(s)` : `Preview Comparison (${items.length} plate(s))`}
           </div>
           ${items.map(it => {
+            if (isAyudha) {
+              const am = it.after?.attribute_metadata || {};
+              const cats = (it.after?.selected_categories || []).join(", ") || "none";
+              return `
+                <div style="padding:8px 0; border-top:1px solid var(--line);">
+                  <div><strong>${_escHtml(it.plate_id)}</strong>: <span style="color:var(--muted);">${_escHtml(it.before?.slide_title || "")}</span> &rarr; <strong style="color:var(--gold,#ebc46f);">${_escHtml(am.title_iast || am.title_original || it.status)}</strong> (${_escHtml(am.english_equivalent || "attribute")})</div>
+                  <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+                    Checked Gunas: <b>${_escHtml(cats)}</b> &middot;
+                    Segments: <b>${it.after?.segments_count || 0}</b> &middot;
+                    Assertions: <b>${it.after?.assertions_count || 0}</b> &middot;
+                    Added tags: <span style="color:#16a34a;">${_escHtml((it.after?.added_tags || []).join(", ") || "none")}</span>
+                  </div>
+                </div>
+              `;
+            }
             const obj = it.after?.object_metadata || {};
             return `
               <div style="padding:8px 0; border-top:1px solid var(--line);">
@@ -12729,16 +12776,185 @@ window.runGitdSeriesReprocess = async function (mode) {
   }
 };
 
+window.ayudhaSetCheckboxState = function (plateIdx, catKey, newState) {
+  const plate = (state.ocrPlates || [])[plateIdx];
+  if (!plate || !plate.structured_metadata || !Array.isArray(plate.structured_metadata.classifications)) return;
+  const sm = plate.structured_metadata;
+  const cls = sm.classifications.find(c => c.category_key === catKey);
+  if (!cls) return;
+  cls.reviewed_state = newState;
+  cls.selected = newState === "checked" ? true : (newState === "unchecked" ? false : null);
+  cls.review_required = newState === "uncertain" || newState === "missing";
+  if (sm.attribute_metadata) {
+    sm.attribute_metadata.selected_categories = sm.classifications.filter(c => c.selected === true).map(c => c.category_key);
+  }
+  const gunaMeta = {
+    sattvika: { term_id: "t_guna_sattvika", canonical_name: "Sāttvika", label: "SĀTTVIKA (Creation)" },
+    rajasika: { term_id: "t_guna_rajasika", canonical_name: "Rājasika", label: "RĀJASIKA (Activity)" },
+    tamasika: { term_id: "t_guna_tamasika", canonical_name: "Tāmasika", label: "TĀMASIKA (Destruction)" },
+  }[catKey];
+  if (gunaMeta && Array.isArray(plate.proposals)) {
+    const existingIdx = plate.proposals.findIndex(p => p.term_id === gunaMeta.term_id || p.canonical_name === gunaMeta.canonical_name);
+    if (cls.selected === true) {
+      if (existingIdx >= 0) {
+        plate.proposals[existingIdx].approved = true;
+      } else {
+        plate.proposals.push({
+          term_id: gunaMeta.term_id,
+          canonical_name: gunaMeta.canonical_name,
+          iast_name: gunaMeta.canonical_name,
+          category: "Guna Classification",
+          relevance_level: "Material",
+          confidence: 0.99,
+          evidence_text: `${gunaMeta.label} [✓] (Curator verified)`,
+          approved: true,
+        });
+      }
+    } else if (existingIdx >= 0) {
+      plate.proposals[existingIdx].approved = false;
+    }
+  }
+  renderProposals(plate.proposals || []);
+  updatePrecommitImpact(plate.proposals || []);
+  const jsonTextarea = document.getElementById("ocrStructuredJsonTextarea");
+  if (jsonTextarea) jsonTextarea.value = JSON.stringify(sm, null, 2);
+  window.renderOcrGitdReviewPanel(plateIdx);
+};
+
 window.renderOcrGitdReviewPanel = function (plateIdx) {
   const container = document.getElementById("ocrGitdReviewContainer");
   const plate = (state.ocrPlates || [])[plateIdx];
   if (!container || !plate || !plate.structured_metadata) return;
   const sm = plate.structured_metadata;
+  const props = plate.proposals || [];
+  const selCount = props.filter(p => p.approved !== false).length;
+
+  if (sm.profile_id === "AYUDHA_V1") {
+    const am = sm.attribute_metadata || {};
+    const clss = sm.classifications || [];
+    const segs = sm.segments || [];
+    const asrts = sm.assertions || [];
+    const numObj = am.numerical_characteristics;
+    const numTxt = numObj && Array.isArray(numObj.values)
+      ? `${numObj.values.join(" / ")} ${numObj.unit || ""} (${numObj.value_logic || "alternatives"})`
+      : "None stated (null)";
+    container.innerHTML = `
+      <div class="gitd-review-wrap">
+        <div class="gitd-review-card">
+          <div class="gitd-review-eyebrow">1 · PRIMARY ATTRIBUTE IDENTIFICATION (DISAMBIGUATED CONCEPT)</div>
+          <div class="gitd-meta-grid">
+            <div><label>Entry &amp; Original Title</label><strong>${_escHtml(`${am.entry_number_original || ""} ${am.title_original || ""}`.trim() || "—")}</strong></div>
+            <div><label>Approved IAST &amp; English</label><strong>${_escHtml(am.title_iast || "—")}</strong> <span class="gitd-sub">${am.english_equivalent ? `(${_escHtml(am.english_equivalent)})` : ""}</span></div>
+            <div><label>Concept Key &amp; Form</label><strong><code>${_escHtml(am.concept_key || "—")}</code></strong> <span class="gitd-sub">${_escHtml(am.form_summary || "")}</span></div>
+            <div><label>Numerical Alternatives</label><strong>${_escHtml(numTxt)}</strong></div>
+          </div>
+        </div>
+
+        <div class="gitd-review-card">
+          <div class="gitd-review-eyebrow">2 · GRAPHICAL CHECKBOX VERIFICATION &amp; INDEX ISOLATION</div>
+          <div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">
+            Only <b>Checked</b> states generate positive Guna metadata. Unselected printed template labels are isolated from FTS, embeddings, and previews.
+          </div>
+          <div class="ayudha-studio-chk-grid">
+            ${clss.map(c => {
+              const st = c.reviewed_state || c.detected_state || "unchecked";
+              const safeKey = _escHtml(c.category_key).replace(/'/g, "\\'");
+              return `
+                <div class="ayudha-studio-chk-card is-${_escHtml(st)}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <strong>${_escHtml(c.category_label_authored || c.category_key)}</strong>
+                    <span class="gitd-state-badge ${st === "checked" ? "sel" : "unsel"}">${_escHtml(st.toUpperCase())}</span>
+                  </div>
+                  <div style="font-size:11px; color:var(--muted); margin:4px 0 8px;">
+                    CV Detected: <code>${_escHtml(c.detected_state || "—")}</code> &middot; Conf: ${Math.round((c.confidence || 0) * 100)}%
+                  </div>
+                  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="sample-btn ${st === "checked" ? "active" : ""}" onclick="ayudhaSetCheckboxState(${plateIdx}, '${safeKey}', 'checked')" style="font-size:11px; padding:3px 8px;">✓ Checked</button>
+                    <button type="button" class="sample-btn ${st === "unchecked" ? "active" : ""}" onclick="ayudhaSetCheckboxState(${plateIdx}, '${safeKey}', 'unchecked')" style="font-size:11px; padding:3px 8px;">☐ Unchecked</button>
+                    <button type="button" class="sample-btn ${st === "uncertain" ? "active" : ""}" onclick="ayudhaSetCheckboxState(${plateIdx}, '${safeKey}', 'uncertain')" style="font-size:11px; padding:3px 8px;">? Uncertain</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="gitd-review-card">
+          <div class="gitd-review-eyebrow">3 · AUTHORED SEGMENTS (${segs.length}) &amp; SCOPED RELATIONSHIP ASSERTIONS (${asrts.length})</div>
+          <div class="gitd-ann-list">
+            ${segs.map((s, idx) => `
+              <div class="gitd-ann-row">
+                <span class="gitd-ann-num">${String(idx + 1).padStart(2, "0")}</span>
+                <div style="flex:1;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <strong>${_escHtml(s.heading || s.segment_type || `Segment ${idx + 1}`)}</strong>
+                    <span class="gitd-cat-pill">${_escHtml(s.segment_type || "Content")}</span>
+                  </div>
+                  <div style="font-size:12.5px; color:var(--ink-soft); margin-top:3px;">${_escHtml(s.original_text || "")}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+          ${asrts.length ? `
+            <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); display:flex; flex-wrap:wrap; gap:6px;">
+              ${asrts.slice(0, 14).map(a => `
+                <span style="font-size:11px; padding:3px 8px; border-radius:999px; background:rgba(200,157,92,0.12); border:1px solid rgba(200,157,92,0.28); color:var(--ink);">
+                  <code>${_escHtml(a.predicate)}</code> &rarr; <b>${_escHtml(a.object)}</b>${a.scope ? ` <span style="color:var(--muted);">[${_escHtml(a.scope)}]</span>` : ""}
+                </span>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="gitd-review-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div>
+              <div class="gitd-review-eyebrow" style="margin-bottom:2px;">4 · REVIEW GENERATED TAXONOMY TAGS (SELECTED: ${selCount} OF ${props.length})</div>
+              <div style="font-size:11.5px; color:var(--muted);">Unselected Guna labels and personified-divinity homonyms are automatically excluded.</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="sample-btn" onclick="gitdResetProposals(${plateIdx})" style="font-size:11.5px; padding:4px 10px;">Reset</button>
+              <button type="button" class="sample-btn" onclick="gitdCopySelectedTags(${plateIdx})" style="font-size:11.5px; padding:4px 10px;">Copy Selected Tags</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="gitd-tag-table">
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Candidate</th>
+                  <th>Category / Role</th>
+                  <th>Supporting Evidence</th>
+                  <th>State</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${props.map((pr, pIdx) => {
+                  const checked = pr.approved !== false;
+                  const roleMap = { Primary: "Tier 1 · Primary", Material: "Tier 2 · Material", Supporting: "Tier 3 · Supporting" };
+                  const roleLbl = roleMap[pr.relevance_level] || pr.relevance_level || "Tier 2";
+                  return `
+                    <tr class="${checked ? "" : "is-unselected"}">
+                      <td><input type="checkbox" ${checked ? "checked" : ""} onchange="gitdToggleProposal(${plateIdx}, ${pIdx}, this.checked)" /></td>
+                      <td><strong>${_escHtml(pr.canonical_name || pr.candidate || "")}</strong></td>
+                      <td>${_escHtml(pr.category || "")} <span class="gitd-sub">/ ${_escHtml(roleLbl)}</span></td>
+                      <td style="font-size:12px; color:var(--ink-soft);">${_escHtml(pr.evidence_text || pr.evidence_snippet || "—")}</td>
+                      <td><span class="gitd-state-badge ${checked ? "sel" : "unsel"}">${checked ? (pr.term_id ? "Selected" : "Review New Term") : "Excluded"}</span></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   const obj = sm.object_metadata || {};
   const loc = obj.current_location || {};
   const anns = sm.annotations || [];
-  const props = plate.proposals || [];
-  const selCount = props.filter(p => p.approved !== false).length;
 
   container.innerHTML = `
     <div class="gitd-review-wrap">
@@ -12875,7 +13091,30 @@ window.uavClearHotspotHighlight = function () {
 window.uavZoomToAnnotationHotspot = function (annId, zoomIn) {
   const plate = (_uavState.plates || [])[_uavState.index];
   const anns = plate?.gitd?.annotations || [];
-  const ann = anns.find(a => a.annotation_id === annId);
+  let ann = anns.find(a => a.annotation_id === annId);
+  if (!ann && plate?.ayudha?.has_ayudha_data) {
+    const seg = (plate.ayudha.segments || []).find(s => s.segment_id === annId);
+    if (seg) {
+      ann = {
+        annotation_id: seg.segment_id,
+        feature_name: seg.heading || seg.segment_type,
+        primary_category: seg.segment_type,
+        original_text: seg.original_text,
+        feature_bounding_box: seg.feature_bounding_box,
+      };
+    } else {
+      const ill = (plate.ayudha.illustrations || []).find(i => i.illustration_id === annId);
+      if (ill) {
+        ann = {
+          annotation_id: ill.illustration_id,
+          feature_name: ill.label || ill.depicted_object || "Illustration",
+          primary_category: "Attribute Illustration",
+          original_text: ill.depicted_object || ill.label || "",
+          feature_bounding_box: ill.bbox,
+        };
+      }
+    }
+  }
   if (!ann) return;
 
   // Highlight annotation row in right-hand notes pane
@@ -12957,11 +13196,144 @@ window.renderUavGitdDetails = function (plate) {
   const sec = document.getElementById("uavGitdDetailsSec");
   const body = document.getElementById("uavGitdDetailsBody");
   const metaBadge = document.getElementById("uavGitdMetaBadge");
+  const headEl = document.getElementById("uavStructuredSecHeading");
   const hsLayer = document.getElementById("uavHotspotLayer");
   window.uavClearHotspotHighlight();
   if (hsLayer) hsLayer.innerHTML = "";
   if (!sec || !body) return;
 
+  // AYUDHA V1.0 Structured Attribute Viewer: Checked Guna Bar + Categorised Segments + Illustration Hotspots
+  const ayudha = plate && plate.ayudha;
+  if (ayudha && ayudha.has_ayudha_data && Array.isArray(ayudha.segments) && ayudha.segments.length) {
+    if (headEl) headEl.textContent = "ATTRIBUTE CLASSIFICATION & ICONOGRAPHIC NOTES";
+    const am = ayudha.attribute_metadata || {};
+    const metaParts = [
+      am.entry_number ? `Entry ${String(am.entry_number).padStart(2, "0")}` : null,
+      am.object_classification,
+      am.form_summary,
+    ].filter(Boolean);
+    if (metaBadge) metaBadge.textContent = metaParts.join(" · ");
+
+    const hlTerm = (_uavState.highlightTerm || "").trim().toLowerCase();
+    const hlAnnId = (_uavState.highlightAnnotationId || "").trim();
+    let matchedAnnIdToFocus = null;
+
+    // Render clickable hotspots for individual attribute line drawings
+    const ills = Array.isArray(ayudha.illustrations) ? ayudha.illustrations : [];
+    const displayIlls = ills.filter(i => i.variant_type !== "overview_group").length
+      ? ills.filter(i => i.variant_type !== "overview_group")
+      : ills;
+    if (hsLayer) {
+      displayIlls.forEach(ill => {
+        const b = ill.bbox;
+        if (Array.isArray(b) && b.length === 4) {
+          const div = document.createElement("div");
+          div.className = "uav-hotspot-box";
+          div.dataset.annId = ill.illustration_id;
+          div.title = `${ill.label || "Illustration"}: ${ill.depicted_object || ""}`;
+          div.style.left = `${(b[0] * 100).toFixed(2)}%`;
+          div.style.top = `${(b[1] * 100).toFixed(2)}%`;
+          div.style.width = `${(b[2] * 100).toFixed(2)}%`;
+          div.style.height = `${(b[3] * 100).toFixed(2)}%`;
+          div.onclick = (ev) => {
+            ev.stopPropagation();
+            window.uavZoomToAnnotationHotspot(ill.illustration_id, true);
+          };
+          hsLayer.appendChild(div);
+        }
+      });
+      window.syncUavHotspotLayerBounds();
+    }
+
+    // Verified Checked Guna Classifications ONLY (never display unselected template checkboxes as active!)
+    const checkedGunas = (ayudha.classifications || []).filter(c => c.selected === true || c.reviewed_state === "checked");
+    const gunaDisplayMap = { sattvika: "Sāttvika", rajasika: "Rājasika", tamasika: "Tāmasika" };
+    const gunaBarHtml = checkedGunas.length ? `
+      <div class="uav-ayudha-guna-bar">
+        <span class="uav-ayudha-guna-label">VERIFIED GUNA CLASSIFICATION:</span>
+        <div class="uav-ayudha-guna-chips">
+          ${checkedGunas.map(c => {
+            const canon = gunaDisplayMap[c.category_key] || c.category_key;
+            const fullLbl = c.parenthetical_meaning ? `${canon} (${c.parenthetical_meaning})` : canon;
+            const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(canon) : `/?view=map&q=${encodeURIComponent(canon)}`;
+            const safeTg = _escHtml(canon).replace(/'/g, "\\'");
+            return `<a href="${href}" target="_blank" rel="noopener" class="uav-ayudha-guna-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')"><span class="uav-guna-check">&#10003;</span> ${_escHtml(fullLbl)}</a>`;
+          }).join("")}
+        </div>
+      </div>
+    ` : "";
+
+    const illButtonsHtml = displayIlls.length ? `
+      <div class="uav-ayudha-ill-strip">
+        <span class="uav-ayudha-ill-label">PLATE ILLUSTRATIONS (${displayIlls.length}):</span>
+        <div class="uav-ayudha-ill-btns">
+          ${displayIlls.map((ill, idx) => {
+            const safeIid = _escHtml(ill.illustration_id).replace(/'/g, "\\'");
+            const shortLbl = ill.label ? ill.label.replace(/^Rosary sketch \d+\s*/, `Sketch ${idx + 1} `) : `Sketch ${idx + 1}`;
+            return `<button type="button" class="uav-zoom-detail-btn" onclick="uavZoomToAnnotationHotspot('${safeIid}', true)">&#128269; ${_escHtml(shortLbl)}</button>`;
+          }).join("")}
+        </div>
+      </div>
+    ` : "";
+
+    const contentSegments = ayudha.segments.filter(s => s.segment_type !== "Guna Classification");
+    const rowsHtml = contentSegments.map(s => {
+      const plainCheck = `${s.heading || ""} ${s.original_text || ""} ${(s.contextual_tags || []).join(" ")}`.toLowerCase();
+      const normCheck = plainCheck.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const hlNorm = hlTerm.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const isHit = (hlAnnId && s.segment_id === hlAnnId) || (hlNorm && hlNorm.length >= 3 && normCheck.includes(hlNorm));
+      if (isHit && !matchedAnnIdToFocus) matchedAnnIdToFocus = s.segment_id;
+
+      const tagChips = (s.contextual_tags || []).filter(Boolean).map(tg => {
+        const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tg) : `/?view=map&q=${encodeURIComponent(tg)}`;
+        const safeTg = _escHtml(tg).replace(/'/g, "\\'");
+        return `<a href="${href}" target="_blank" rel="noopener" class="uav-tag-chip uav-ctx-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')">${_escHtml(tg)}</a>`;
+      }).join("");
+
+      const hasBbox = Array.isArray(s.feature_bounding_box) && s.feature_bounding_box.length === 4;
+      const zoomTargetId = s.linked_illustration_id || s.segment_id;
+      const safeTid = _escHtml(zoomTargetId).replace(/'/g, "\\'");
+      const detailHtml = _applyHighlightHtml(_escHtml(s.original_text || ""), _uavState.highlightTerm);
+
+      return `
+        <div class="uav-gitd-detail-row ${isHit ? "is-matched-ann" : ""}" data-ann-id="${_escHtml(s.segment_id)}">
+          <div class="uav-gitd-detail-col">
+            <div class="uav-gitd-cat-line">
+              <span class="uav-gitd-cat-badge">${_escHtml(s.segment_type || "Attribute")}</span>
+              <strong>${_escHtml(s.heading || "")}</strong>
+              ${hasBbox ? `<button type="button" class="uav-zoom-detail-btn" onclick="uavZoomToAnnotationHotspot('${safeTid}', true)">&#128269; Zoom to Detail</button>` : ""}
+            </div>
+            <div class="uav-gitd-obs-text">${detailHtml}</div>
+          </div>
+          <div class="uav-gitd-tags-col">
+            ${tagChips || `<span style="font-size:11px; color:var(--muted);">${_escHtml(s.segment_type || "")}</span>`}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    body.innerHTML = `
+      ${gunaBarHtml}
+      <div class="uav-gitd-table">
+        <div class="uav-gitd-thead">
+          <div>Categorised attribute notes</div>
+          <div>Contextual tags</div>
+        </div>
+        ${rowsHtml}
+      </div>
+      ${illButtonsHtml}
+    `;
+    sec.style.display = "block";
+
+    if (matchedAnnIdToFocus) {
+      setTimeout(() => {
+        window.uavZoomToAnnotationHotspot(matchedAnnIdToFocus, false);
+      }, 180);
+    }
+    return;
+  }
+
+  if (headEl) headEl.textContent = "ICONOGRAPHIC DETAILS & ANNOTATIONS";
   const gitd = plate && plate.gitd;
   if (!gitd || !gitd.has_gitd_data || !Array.isArray(gitd.annotations) || !gitd.annotations.length) {
     body.innerHTML = "";

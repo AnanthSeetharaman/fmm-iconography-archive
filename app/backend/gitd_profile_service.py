@@ -905,16 +905,33 @@ def ensure_gitd_schema_and_profile(conn, force: bool = False) -> Dict[str, Any]:
 
 
 def get_active_profile_for_series(conn, series_id: Optional[int] = None, study_slug: Optional[str] = None, raw_ocr: str = "") -> Optional[Dict[str, Any]]:
-    """Detects whether a series/upload belongs to a dedicated series processing profile (e.g. GITD_V1)."""
+    """Detects whether a series/upload belongs to a dedicated series processing profile (e.g. GITD_V1 or AYUDHA_V1)."""
     ensure_gitd_schema_and_profile(conn)
+    try:
+        from ayudha_profile_service import AYUDHA_PROFILE_ID, AYUDHA_SERIES_ID, ensure_ayudha_schema_and_profile
+        ensure_ayudha_schema_and_profile(conn)
+    except Exception:
+        AYUDHA_PROFILE_ID, AYUDHA_SERIES_ID = "AYUDHA_V1", 7
+
     slug_norm = (study_slug or "").strip().lower()
-    is_gitd = (
+    ocr_up = strip_diacritics(raw_ocr or "").upper()
+    target_profile_id = None
+    if (
         series_id == GITD_SERIES_ID
         or slug_norm in ("god-is-in-the-details", "gitd", "s_god_details_001")
         or "god-is-in-the-details" in slug_norm
-        or "GOD IS IN THE DETAILS" in (raw_ocr or "").upper()
-    )
-    if not is_gitd:
+        or "GOD IS IN THE DETAILS" in ocr_up
+    ):
+        target_profile_id = GITD_PROFILE_ID
+    elif (
+        series_id == AYUDHA_SERIES_ID
+        or slug_norm in ("ayudha", "s_ayudha_001")
+        or "ayudha" in slug_norm
+        or ("CATEGORY:" in ocr_up and "SATTVIKA" in ocr_up and "TAMASIKA" in ocr_up)
+    ):
+        target_profile_id = AYUDHA_PROFILE_ID
+
+    if not target_profile_id:
         return None
     row = conn.execute(
         """
@@ -925,7 +942,7 @@ def get_active_profile_for_series(conn, series_id: Optional[int] = None, study_s
         WHERE profile_id = ? AND COALESCE(is_active, TRUE) = TRUE
         LIMIT 1;
         """,
-        (GITD_PROFILE_ID,),
+        (target_profile_id,),
     ).fetchone()
     if not row:
         return None
@@ -950,6 +967,11 @@ def get_active_profile_for_series(conn, series_id: Optional[int] = None, study_s
 
 def list_ocr_profiles(conn) -> List[Dict[str, Any]]:
     ensure_gitd_schema_and_profile(conn)
+    try:
+        from ayudha_profile_service import ensure_ayudha_schema_and_profile
+        ensure_ayudha_schema_and_profile(conn)
+    except Exception:
+        pass
     rows = conn.execute(
         """
         SELECT profile_id, name, series_id, series_name, series_slug, version,

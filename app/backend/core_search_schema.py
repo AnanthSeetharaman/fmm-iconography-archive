@@ -577,6 +577,70 @@ def reindex_plate_search_document(conn, plate_id: str) -> bool:
     if ann_feature_terms:
         supporting_terms.extend(ann_feature_terms)
 
+    # Section 04 & 08 (AYUDHA_V1): Enforce Index Isolation & enrich structured relationship tokens
+    try:
+        am = conn.execute(
+            """
+            SELECT title_original, title_normalised, title_iast, english_equivalent,
+                   object_classification, form_summary, constituents_examples,
+                   numerical_characteristics_json, selected_categories_json, searchable_prose_sanitised
+            FROM plate_attribute_metadata WHERE plate_id = ? LIMIT 1;
+            """,
+            (pid,),
+        ).fetchone()
+        if am:
+            (t_orig, t_norm, t_iast, eng_eq, obj_cls, form_sum, const_ex, num_json, sel_cats_json, san_prose) = am
+            # Strict Index Isolation: replace verbatim plate_text with sanitised prose (excludes printed checkbox template!)
+            if san_prose:
+                plate_txt = san_prose
+            for v in (t_orig, t_norm, t_iast, eng_eq):
+                if v and v not in primary_terms:
+                    primary_terms.append(str(v))
+            for v in (obj_cls, form_sum, const_ex):
+                if v:
+                    supporting_terms.append(str(v))
+            if num_json:
+                try:
+                    nobj = json.loads(num_json) if isinstance(num_json, str) else num_json
+                    unit = (nobj.get("unit") or "").strip()
+                    orient = (nobj.get("orientation") or "").strip()
+                    for nv in (nobj.get("values") or []):
+                        supporting_terms.append(f"{nv} {unit}".strip())
+                    if orient:
+                        supporting_terms.append(f"{orient} {unit}".strip())
+                except Exception:
+                    pass
+            # Enrich supporting_terms from approved attribute_assertions (placement, representation, context)
+            asrt_rows = conn.execute(
+                """
+                SELECT predicate, object_key, COALESCE(object_label, ''), COALESCE(scope_key, ''), COALESCE(qualifier, '')
+                FROM attribute_assertions WHERE plate_id = ? AND review_status = 'approved';
+                """,
+                (pid,),
+            ).fetchall()
+            for pred, okey, olbl, skey, qual in asrt_rows:
+                if pred == "classified_as":
+                    continue  # Handled strictly via selected_categories_json & plate_taxonomy
+                phrase = " ".join(filter(None, [okey.replace("_", " "), olbl.replace("_", " ") if olbl != okey else "", skey.replace("_", " ") if skey and "unspecified" not in skey else ""])).strip()
+                if phrase:
+                    supporting_terms.append(phrase)
+
+            # Strip any unselected Guna words from overview/notes as an ironclad defence-in-depth guard
+            sel_set = set(json.loads(sel_cats_json) if isinstance(sel_cats_json, str) else (sel_cats_json or []))
+            unselected_patterns = []
+            if "sattvika" not in sel_set:
+                unselected_patterns.append(r"\bs[aā]ttvik[aā]?\b(?:\s*\(creation\))?")
+            if "rajasika" not in sel_set:
+                unselected_patterns.append(r"\br[aā]jasik[aā]?\b(?:\s*\(activity\))?")
+            if "tamasika" not in sel_set:
+                unselected_patterns.append(r"\bt[aā]masik[aā]?\b(?:\s*\(destruction\))?")
+            for pat in unselected_patterns:
+                plate_txt = re.sub(pat, "", plate_txt or "", flags=re.IGNORECASE)
+                rev_notes = re.sub(pat, "", rev_notes or "", flags=re.IGNORECASE)
+                overview = re.sub(pat, "", overview or "", flags=re.IGNORECASE)
+    except Exception:
+        pass
+
     title_combined = f"{sl_title} {st_title}".strip() if sl_title != st_title else sl_title
     prim_str = " | ".join(primary_terms)
     mat_str = " | ".join(material_terms)

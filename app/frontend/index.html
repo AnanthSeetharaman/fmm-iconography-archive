@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=106">
+  <link rel="stylesheet" href="styles.css?v=107">
 </head>
 
 <body class="drm-protected">
@@ -1029,7 +1029,7 @@
                 <button type="button" class="btn-secondary" onclick="toggleOcrProfileEditor()" style="padding:7px 12px; font-size:12px;">
                   Profile Instructions
                 </button>
-                <button type="button" class="btn-primary btn-gold" onclick="toggleGitdReprocessDrawer()" style="padding:7px 13px; font-size:12px;">
+                <button type="button" class="btn-primary btn-gold" id="ocrReprocessSeriesBtn" onclick="toggleGitdReprocessDrawer()" style="padding:7px 13px; font-size:12px;">
                   Reprocess Existing GITD Plates
                 </button>
               </div>
@@ -1054,8 +1054,8 @@
             <div id="ocrGitdReprocessDrawer" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
                 <div>
-                  <strong style="font-size:13.5px; color:var(--ink);">Reprocess Series &mdash; God is in the Details</strong>
-                  <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                  <strong id="ocrReprocessDrawerTitle" style="font-size:13.5px; color:var(--ink);">Reprocess Series &mdash; God is in the Details</strong>
+                  <div id="ocrReprocessDrawerDesc" style="font-size:12px; color:var(--muted); margin-top:2px;">
                     Select individual plates or the entire series to apply GITD V1.0 spatial OCR, compare metadata &amp; tags, and refresh the hybrid search index while preserving permanent URLs.
                   </div>
                 </div>
@@ -2588,10 +2588,10 @@
             <div class="uav-prose" id="uavOverviewBody"></div>
           </section>
 
-          <!-- 1b. GITD Categorised Iconographic Details + Contextual Tags (Sections 12-14) -->
+          <!-- 1b. Series-Specific Categorised Details + Contextual Tags (GITD V1 / AYUDHA V1) -->
           <section class="uav-section" id="uavGitdDetailsSec" style="display: none;">
             <div class="uav-sec-head-row">
-              <h4 class="uav-sec-heading">ICONOGRAPHIC DETAILS &amp; ANNOTATIONS</h4>
+              <h4 class="uav-sec-heading" id="uavStructuredSecHeading">ICONOGRAPHIC DETAILS &amp; ANNOTATIONS</h4>
               <span id="uavGitdMetaBadge" style="font-size:11px; color:var(--bronze, #c89d5c); font-weight:600;"></span>
             </div>
             <div id="uavGitdDetailsBody"></div>
@@ -3789,7 +3789,7 @@
   </div>
 
   <script src="relevance_map.js?v=10"></script>
-  <script src="app.js?v=141"></script>
+  <script src="app.js?v=143"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

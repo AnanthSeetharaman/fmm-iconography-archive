@@ -29,7 +29,8 @@ W_SEMANTIC_FALLBACK = 18.0
 def _norm_plain(s: str) -> str:
     if not s:
         return ""
-    return re.sub(r"\s+", " ", strip_diacritics(s).lower().replace("-", " ").replace("–", " ").replace("—", " ")).strip()
+    cleaned = re.sub(r"[^\w\s]", " ", strip_diacritics(s).lower().replace("_", " "))
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def _extract_snippet(text: str, terms: List[str], max_len: int = 180) -> str:
@@ -382,6 +383,108 @@ def core_hybrid_search(
         except Exception as _ae:
             print(f"[Search] plate_annotations load warning: {_ae}")
 
+        # 5c. Bulk fetch Ayudha V1 metadata, reviewed Guna checkbox classifications, segments+illustrations, and scoped assertions
+        ayudha_meta_by_plate: Dict[str, Dict[str, Any]] = {}
+        selected_gunas_by_plate: Dict[str, Set[str]] = {}
+        assertions_by_plate: Dict[str, List[Dict[str, Any]]] = {}
+        try:
+            am_rows = conn.execute("""
+                SELECT plate_id, COALESCE(concept_key, ''), numerical_characteristics_json, selected_categories_json
+                FROM plate_attribute_metadata;
+            """).fetchall()
+            for pid_m, ckey_m, num_j, sel_j in am_rows:
+                sel_list = _jload(sel_j, [])
+                ayudha_meta_by_plate[pid_m] = {
+                    "concept_key": ckey_m,
+                    "numerical": _jload(num_j, None),
+                }
+                selected_gunas_by_plate[pid_m] = {str(x).lower() for x in sel_list if x}
+
+            cls_rows = conn.execute("""
+                SELECT plate_id, LOWER(category_key)
+                FROM plate_classifications
+                WHERE selected = TRUE;
+            """).fetchall()
+            for pid_c, ckey_c in cls_rows:
+                selected_gunas_by_plate.setdefault(pid_c, set()).add(ckey_c)
+
+            asrt_rows = conn.execute("""
+                SELECT plate_id, subject_key, predicate, object_key, object_values_json,
+                       COALESCE(scope_key, ''), COALESCE(qualifier, ''), COALESCE(evidence_text, '')
+                FROM attribute_assertions
+                WHERE review_status = 'approved';
+            """).fetchall()
+            for ar in asrt_rows:
+                assertions_by_plate.setdefault(ar[0], []).append({
+                    "subject_key": (ar[1] or "").lower(),
+                    "predicate": (ar[2] or "").lower(),
+                    "object_key": (ar[3] or "").lower(),
+                    "object_values": _jload(ar[4], None),
+                    "scope_key": (ar[5] or "").lower(),
+                    "qualifier": ar[6] or "",
+                    "evidence_text": ar[7] or "",
+                })
+
+            seg_rows = conn.execute("""
+                SELECT s.plate_id, s.segment_id, COALESCE(s.heading, s.segment_type), s.original_text,
+                       s.segment_type, s.contextual_tags_json, i.bbox_json
+                FROM plate_content_segments s
+                LEFT JOIN plate_illustrations i ON i.illustration_id = s.linked_illustration_id
+                WHERE s.review_status = 'approved'
+                ORDER BY s.plate_id, s.segment_order ASC;
+            """).fetchall()
+            for sr in seg_rows:
+                if sr[0] in anns_by_plate and any(x.get("annotation_id", "").startswith("ann_") for x in anns_by_plate[sr[0]]):
+                    continue
+                anns_by_plate.setdefault(sr[0], []).append({
+                    "annotation_id": sr[1],
+                    "feature_name": sr[2] or "",
+                    "original_text": sr[3] or "",
+                    "primary_category": sr[4] or "",
+                    "taxonomy_terms": [],
+                    "features": [{"term": t} for t in _jload(sr[5], [])],
+                    "feature_bbox": _jload(sr[6], None),
+                })
+        except Exception:
+            pass
+
+        # Pre-parse query-level Guna gates, homonym disambiguators, placement scopes, and numeric tokens
+        requested_gunas: Set[str] = set()
+        if q_plain:
+            if re.search(r"\b(?:sattvika|sattvik|sattvic)\b", q_plain):
+                requested_gunas.add("sattvika")
+            if re.search(r"\b(?:rajasika|rajasik|rajasic)\b", q_plain):
+                requested_gunas.add("rajasika")
+            if re.search(r"\b(?:tamasika|tamasik|tamasic)\b", q_plain):
+                requested_gunas.add("tamasika")
+        if taxonomy_ids:
+            for tid_g, gk in (("t_guna_sattvika", "sattvika"), ("t_guna_rajasika", "rajasika"), ("t_guna_tamasika", "tamasika")):
+                if tid_g in taxonomy_ids:
+                    requested_gunas.add(gk)
+
+        wants_personified_agni_deity = bool(
+            q_plain
+            and re.search(r"\bagni\b", q_plain)
+            and re.search(r"\b(?:personified|deity|divinity|dikpala|god)\b", q_plain)
+            and not re.search(r"\b(?:attribute|ayudha|emblem)\b", q_plain)
+        )
+        wants_right_placement = bool(q_plain and re.search(r"\bright\s+(?:hand|hands|arm|arms|palm)\b|\b(?:upper|lower)\s+right\b", q_plain))
+        wants_left_placement = bool(q_plain and re.search(r"\bleft\s+(?:hand|hands|arm|arms|palm)\b|\b(?:upper|lower)\s+left\b", q_plain))
+        wants_upper_left = bool(q_plain and re.search(r"\bupper\s+left\b", q_plain))
+        wants_upper_right = bool(q_plain and re.search(r"\bupper\s+right\b", q_plain))
+        wants_holding_action = bool(q_plain and re.search(r"\b(?:holding|holds|held|carries|carrying|hand|hands|arm|arms|palm)\b", q_plain))
+
+        _num_word_map = {
+            "1": 1, "one": 1, "2": 2, "two": 2, "3": 3, "three": 3, "4": 4, "four": 4,
+            "5": 5, "five": 5, "6": 6, "six": 6, "7": 7, "seven": 7, "8": 8, "eight": 8,
+            "9": 9, "nine": 9, "10": 10, "ten": 10, "11": 11, "eleven": 11, "12": 12, "twelve": 12,
+        }
+        query_numbers: List[int] = []
+        if q_plain and re.search(r"\b(?:flame|flames|spike|spikes|agni|fire)\b", q_plain):
+            for w_tok in q_plain.split():
+                if w_tok in _num_word_map:
+                    query_numbers.append(_num_word_map[w_tok])
+
         def _tok_match(tok: str, text_norm: str) -> bool:
             if re.search(rf"\b{re.escape(tok)}\b", text_norm):
                 return True
@@ -406,6 +509,69 @@ def core_hybrid_search(
                 continue
             if facet_allowed_plates is not None and pid not in facet_allowed_plates:
                 continue
+
+            # Section 04, 07–12 (AYUDHA_V1): Enforce Guna checkbox gate, Agni homonym disambiguation & scoped relationships
+            ay_numeric_hit_ev: Optional[str] = None
+            if pid in ayudha_meta_by_plate:
+                ay_meta = ayudha_meta_by_plate[pid]
+                ay_sel_gunas = selected_gunas_by_plate.get(pid, set())
+                ay_asrts = assertions_by_plate.get(pid, [])
+
+                # 1. Hard Guna Classification Gate: unselected printed template labels NEVER match!
+                if requested_gunas and not requested_gunas.issubset(ay_sel_gunas):
+                    continue
+
+                # 2. Homonym Disambiguation: Agni (Attribute) is NOT personified deity Agni
+                if wants_personified_agni_deity and ay_meta.get("concept_key") == "agni_attribute":
+                    continue
+
+                # 3. Numerical Alternatives Gate (e.g. [3, 5, 7, 11] flame spikes — reject 9 flame spikes!)
+                if query_numbers and ay_meta.get("numerical"):
+                    allowed_vals = set(ay_meta["numerical"].get("values") or [])
+                    if allowed_vals:
+                        if any(qn not in allowed_vals for qn in query_numbers):
+                            continue
+                        num_asrt = next((a for a in ay_asrts if a["predicate"] == "has_numerical_characteristic"), None)
+                        ay_numeric_hit_ev = num_asrt["evidence_text"] if num_asrt else None
+
+                # 4. Scoped Hand/Arm Placement & Offering-Context Conflict Gate
+                if ay_asrts and (wants_right_placement or wants_left_placement or wants_upper_left or wants_upper_right or wants_holding_action):
+                    held_asrts = [a for a in ay_asrts if a["predicate"] == "held_in"]
+                    held_objs = {a["object_key"] for a in held_asrts}
+
+                    if wants_right_placement and not any("right" in o for o in held_objs):
+                        continue
+                    if wants_left_placement and not any("left" in o for o in held_objs):
+                        continue
+                    if wants_upper_right and not any("upper_right" in o for o in held_objs):
+                        continue
+                    if wants_upper_left:
+                        ul_scopes = {a["scope_key"] for a in held_asrts if "upper_left" in a["object_key"] and a["scope_key"]}
+                        if not any("upper_left" in o for o in held_objs):
+                            continue
+                        # If upper_left is scoped to specific form(s) (e.g. 'nataraja') and query names a different associated entity without the scoped entity, reject!
+                        if ul_scopes and "listed_deities_and_figures" not in ul_scopes:
+                            other_entities = {
+                                a["object_key"]
+                                for a in ay_asrts
+                                if a["predicate"] in ("attribute_of", "appears_in_context")
+                                and a["object_key"] not in ul_scopes
+                            }
+                            mentions_scoped = any(_tok_match(sc, q_plain) or (sc == "nataraja" and _tok_match("natesa", q_plain)) for sc in ul_scopes)
+                            mentions_other = any(_tok_match(oe.replace("_", " "), q_plain) for oe in other_entities if oe)
+                            if mentions_other and not mentions_scoped:
+                                continue
+
+                    # Offering-only entities (e.g. Kalyanasundaramurti in sacrificial pot) must not match holding queries
+                    if wants_holding_action:
+                        attr_entities = {a["object_key"] for a in ay_asrts if a["predicate"] in ("attribute_of", "form_of")}
+                        context_only_entities = {
+                            a["object_key"]
+                            for a in ay_asrts
+                            if a["predicate"] == "appears_in_context" and a["object_key"] not in attr_entities and a["object_key"] != "offering"
+                        }
+                        if any(_tok_match(ce.replace("_", " "), q_plain) for ce in context_only_entities):
+                            continue
 
             plate_tags = pt_by_plate.get(pid, [])
             score = 0.0
@@ -497,6 +663,20 @@ def core_hybrid_search(
                         if cue_lbl not in matched_in:
                             matched_in.append(cue_lbl)
                         match_cues.append(f"{cue_lbl}: {q_raw[:50]}")
+
+                if ay_numeric_hit_ev:
+                    score = max(score, 84.0)
+                    if "Numerical Characteristic" not in matched_in:
+                        matched_in.append("Numerical Characteristic")
+                    match_cues.append("Structured Numerical Characteristic")
+                    if ay_numeric_hit_ev not in evidence_snippets:
+                        evidence_snippets.insert(0, ay_numeric_hit_ev)
+
+                if requested_gunas and pid in ayudha_meta_by_plate and score < W_MATERIAL_CONCEPT and len(q_tokens) == len(requested_gunas):
+                    score = max(score, W_MATERIAL_CONCEPT + (5.0 if len(requested_gunas) > 1 else 0.0))
+                    if "Guna Classification" not in matched_in:
+                        matched_in.append("Guna Classification")
+                    match_cues.append("Verified Checkbox Classification")
 
                 if score <= 0.0:
                     continue

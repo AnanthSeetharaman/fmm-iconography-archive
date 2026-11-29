@@ -3387,6 +3387,10 @@ def api_get_collections(request: Request, response: Response):
             theme_tag = "Mythology & Iconography"
             s_name = "Mythics"
             s_scope = "An exploration of mythological characters, divine forms and narratives through their iconographic representations in Indian sculptural traditions."
+        elif s_id == 7 or s_slug == "ayudha":
+            theme_tag = "Divine Attributes & Weapons"
+            s_name = "Ayudha"
+            s_scope = "An alphabetical study of the weapons, implements and symbolic objects held by deities in Indian iconography, examining each \u0101yudha through its form, identifying features, manner of representation, and divine associations."
         elif s_id == 9 or s_slug == "god-is-in-the-details":
             theme_tag = "Sculptural Details"
             s_name = "God is in the Details"
@@ -4239,12 +4243,20 @@ def api_get_single_plate(plate_id: str, request: Request):
         pub_date = st_created.strftime("%d %b %Y") if hasattr(st_created, "strftime") else None
 
         gitd_bundle = None
+        ayudha_bundle = None
         if can_access:
             try:
                 from gitd_profile_service import get_plate_gitd_bundle
                 b = get_plate_gitd_bundle(conn, pid)
                 if b.get("has_gitd_data"):
                     gitd_bundle = b
+            except Exception:
+                pass
+            try:
+                from ayudha_profile_service import get_plate_ayudha_bundle
+                ab = get_plate_ayudha_bundle(conn, pid)
+                if ab.get("has_ayudha_data"):
+                    ayudha_bundle = ab
             except Exception:
                 pass
 
@@ -4320,6 +4332,7 @@ def api_get_single_plate(plate_id: str, request: Request):
             "is_public": bool(is_pub),
             "can_access": can_access,
             "gitd": gitd_bundle,
+            "ayudha": ayudha_bundle,
         }
     finally:
         conn.close()
@@ -4938,6 +4951,19 @@ async def api_ocr_upload(
             obj_m = gitd_ext.get("object_metadata") or {}
             inferred_title = obj_m.get("plate_title") or obj_m.get("divine_form") or obj_m.get("object_name")
             engine_used = f"{engine_used} + GITD_V{active_prof.get('version', '1.0')}"
+        elif active_prof and active_prof.get("profile_id") == "AYUDHA_V1":
+            from ayudha_profile_service import run_ayudha_extraction
+            ay_ext = run_ayudha_extraction(image_path=str(file_path), raw_ocr=raw_ocr)
+            cleaned_ocr = ay_ext.get("verbatim_spatial_text") or cleaned_ocr
+            proposals = ay_ext.get("suggested_tags") or extract_candidate_proposals(ay_ext.get("searchable_prose_sanitised") or cleaned_ocr)
+            structured_meta = ay_ext
+            attr_m = ay_ext.get("attribute_metadata") or {}
+            inferred_title = (
+                f"{attr_m['title_iast']} ({attr_m['english_equivalent']})"
+                if attr_m.get("title_iast") and attr_m.get("english_equivalent")
+                else (attr_m.get("title_iast") or attr_m.get("plate_title"))
+            )
+            engine_used = f"{engine_used} + AYUDHA_V{active_prof.get('version', '1.0')}"
         else:
             proposals = extract_candidate_proposals(cleaned_ocr)
             structured_meta = extract_plate_structured_metadata(raw_ocr, f.filename)
@@ -5297,9 +5323,11 @@ def api_list_series_plates_for_ocr(series_id: int, request: Request):
         is_series_ongoing,
         normalize_plate_label_for_display,
     )
+    from ayudha_profile_service import ensure_ayudha_schema_and_profile
     conn = get_db()
     try:
         ensure_gitd_schema_and_profile(conn)
+        ensure_ayudha_schema_and_profile(conn)
         ocr_list_order = (
             "st.created_at DESC, st.study_number DESC, sl.slide_number ASC, sl.id ASC"
             if is_series_ongoing(conn, int(series_id))
@@ -5309,12 +5337,18 @@ def api_list_series_plates_for_ocr(series_id: int, request: Request):
             f"""
             SELECT sl.id, sl.study_id, st.title, sl.slide_number, sl.slide_title,
                    sl.image_url, sl.iconographic_tags, sl.review_status,
-                   om.object_name, om.period_original, om.current_location_original,
-                   (SELECT COUNT(*) FROM plate_annotations pa WHERE pa.plate_id = sl.id) AS ann_cnt,
+                   COALESCE(om.object_name, am.title_iast),
+                   om.period_original,
+                   COALESCE(om.current_location_original, am.selected_categories_json),
+                   GREATEST(
+                       (SELECT COUNT(*) FROM plate_annotations pa WHERE pa.plate_id = sl.id),
+                       (SELECT COUNT(*) FROM plate_content_segments pcs WHERE pcs.plate_id = sl.id)
+                   ) AS ann_cnt,
                    st.study_number
             FROM study_slides sl
             JOIN studies st ON st.id = sl.study_id
             LEFT JOIN plate_object_metadata om ON om.plate_id = sl.id
+            LEFT JOIN plate_attribute_metadata am ON am.plate_id = sl.id
             WHERE st.series_id = ?
             ORDER BY {ocr_list_order};
             """,
@@ -5339,6 +5373,33 @@ def api_list_series_plates_for_ocr(series_id: int, request: Request):
                 "annotations_count": int(r[11] or 0),
             })
         return {"status": "success", "series_id": series_id, "count": len(plates), "plates": plates}
+    finally:
+        conn.close()
+
+
+@app.post("/api/ocr/reprocess-ayudha")
+def api_reprocess_ayudha_series(payload: ReprocessGitdRequest, request: Request):
+    """
+    Section 24: Reprocess Series — Ayudha (selective or full series).
+    Supports `mode='preview'` and `mode='commit'`, preserving approved locks and permanent URLs.
+    """
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+    from ayudha_profile_service import reprocess_ayudha_plates
+    conn = get_db()
+    try:
+        res = reprocess_ayudha_plates(
+            conn=conn,
+            plate_ids=payload.plate_ids,
+            mode=payload.mode,
+            preserve_approved=payload.preserve_approved,
+            actor=user.get("email", "admin"),
+        )
+        if payload.mode == "commit":
+            _COLLECTIONS_CACHE.clear()
+            _HERO_SLIDES_CACHE.clear()
+        return res
     finally:
         conn.close()
 

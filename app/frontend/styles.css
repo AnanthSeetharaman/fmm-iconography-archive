@@ -17651,3 +17651,115 @@ body.light-theme .rmap-legend {
     font-size: 11.5px !important;
   }
 }
+
+
+/* ==========================================================================
+   AYUDHA V1.0 — VERIFIED GUNA CHECKBOX BAR, ILLUSTRATION STRIP & STUDIO CARDS
+   ========================================================================== */
+.uav-ayudha-guna-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(200, 157, 92, 0.10);
+  border: 1px solid rgba(200, 157, 92, 0.32);
+}
+
+.uav-ayudha-guna-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.uav-ayudha-guna-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.uav-ayudha-guna-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.14);
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  color: #bbf7d0;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.uav-ayudha-guna-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold, #ebc46f);
+  color: #ffffff;
+}
+
+.uav-guna-check {
+  color: #4ade80;
+  font-weight: 800;
+}
+
+.uav-ayudha-ill-strip {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed var(--line);
+}
+
+.uav-ayudha-ill-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.uav-ayudha-ill-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ayudha-studio-chk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ayudha-studio-chk-card {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ayudha-studio-chk-card.is-checked {
+  border-color: rgba(22, 163, 74, 0.48);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.ayudha-studio-chk-card.is-uncertain {
+  border-color: rgba(234, 179, 8, 0.55);
+  background: rgba(234, 179, 8, 0.08);
+}
+
+@media (max-width: 768px) {
+  .ayudha-studio-chk-grid {
+    grid-template-columns: 1fr;
+  }
+  .uav-ayudha-guna-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

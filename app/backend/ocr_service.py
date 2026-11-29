@@ -694,7 +694,11 @@ def commit_curator_approval(
         (isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "GITD_V1")
         or series_id == 9
     )
-    eff_series_id = int(series_id) if series_id else (9 if is_gitd else 1)
+    is_ayudha = bool(
+        (isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "AYUDHA_V1")
+        or series_id == 7
+    )
+    eff_series_id = int(series_id) if series_id else (9 if is_gitd else (7 if is_ayudha else 1))
 
     from editorial_service import ensure_editorial_columns, extract_faithful_plate_text_and_refs, derive_material_iconographic_tags
     ensure_editorial_columns(conn)
@@ -879,6 +883,7 @@ def commit_curator_approval(
         mappings_count += 1
 
     gitd_res = None
+    ayudha_res = None
     if isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "GITD_V1":
         try:
             from gitd_profile_service import commit_gitd_plate_extraction
@@ -899,6 +904,27 @@ def commit_curator_approval(
             )
         except Exception as _ge:
             print(f"[GITD Commit] warning: {_ge}")
+    elif isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "AYUDHA_V1" and not eff_is_fm:
+        try:
+            from ayudha_profile_service import commit_ayudha_plate_extraction, sanitise_ayudha_searchable_prose
+            merged_ay = dict(gitd_extraction)
+            if approved_proposals:
+                merged_ay["suggested_tags"] = approved_proposals
+            if cleaned_ocr and cleaned_ocr.strip():
+                merged_ay["verbatim_spatial_text"] = cleaned_ocr.strip()
+                merged_ay["searchable_prose_sanitised"] = sanitise_ayudha_searchable_prose(cleaned_ocr.strip())
+            ayudha_res = commit_ayudha_plate_extraction(
+                conn=conn,
+                plate_id=slide_id,
+                study_id=study_id,
+                extraction=merged_ay,
+                actor="curator",
+                run_type="upload",
+                preserve_approved=False,
+                update_study_title=(not study_row),
+            )
+        except Exception as _ae:
+            print(f"[AYUDHA Commit] warning: {_ae}")
     else:
         try:
             from core_search_schema import reindex_plate_search_document
@@ -960,6 +986,16 @@ def commit_curator_approval(
             {"table_name": "plate_annotations", "operation": "INSERT", "rows_impacted": gitd_res.get("annotations_count", 0), "description": "Independent spatial OCR annotations & hotspots stored"},
             {"table_name": "plate_taxonomy", "operation": "UPSERT", "rows_impacted": len(gitd_res.get("tags_committed", [])), "description": "Evidence-backed Tier 1-3 taxonomy mappings indexed"},
             {"table_name": "search_documents", "operation": "UPSERT", "rows_impacted": 1, "description": "Hybrid TSVECTOR + metadata search index refreshed"},
+        ])
+    if ayudha_res and ayudha_res.get("status") == "committed":
+        tables_impacted.extend([
+            {"table_name": "plate_attribute_metadata", "operation": "UPSERT", "rows_impacted": 1, "description": "Ayudha attribute identification & isolated prose stored"},
+            {"table_name": "plate_classifications", "operation": "INSERT", "rows_impacted": 3, "description": "Graphical Guna checkbox states (Sāttvika / Rājasika / Tāmasika) stored"},
+            {"table_name": "plate_content_segments", "operation": "INSERT", "rows_impacted": ayudha_res.get("segments_count", 0), "description": "Categorised attribute prose segments stored"},
+            {"table_name": "plate_illustrations", "operation": "INSERT", "rows_impacted": ayudha_res.get("illustrations_count", 0), "description": "Segmented attribute illustration hotspots stored"},
+            {"table_name": "attribute_assertions", "operation": "INSERT", "rows_impacted": ayudha_res.get("assertions_count", 0), "description": "Scoped relationship & numerical assertions stored"},
+            {"table_name": "plate_taxonomy", "operation": "UPSERT", "rows_impacted": ayudha_res.get("tags_count", 0), "description": "Disambiguated Tier 1-3 taxonomy mappings indexed"},
+            {"table_name": "search_documents", "operation": "UPSERT", "rows_impacted": 1, "description": "Index-isolated TSVECTOR + relationship search index refreshed"},
         ])
 
     return {
