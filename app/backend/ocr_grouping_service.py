@@ -199,7 +199,7 @@ def extract_study_header(raw_text: Optional[str], cleaned_text: Optional[str]) -
         candidate = " ".join(words[:8])
 
     candidate = re.sub(r"^(plate|pl\.?|page|p\.?|fig\.?|figure|no\.?)\s*\d+[:.\-)]?\s*", "", candidate, flags=re.I)
-    candidate = re.sub(r"\s*\b\d{1,4}\b\s*$", "", candidate)
+    candidate = re.sub(r"\s*\b\d{1,5}\b\s*$", "", candidate)
     candidate = " ".join(candidate.split()[:9])
     return candidate.strip(" .:-\u2013\u2014\u2022\t")
 
@@ -228,9 +228,9 @@ def _parse_toc(plate_text: str) -> List[Dict[str, Any]]:
         ln = ln.strip()
         if not ln:
             continue
-        m = re.match(r"^(.*?)[\.\s]{2,}(\d{1,4})\s*$", ln)
+        m = re.match(r"^(.*?)[\.\s]{2,}(\d{1,5})\s*$", ln)
         if not m:
-            m = re.match(r"^(.+?)\s+(\d{1,4})\s*$", ln)
+            m = re.match(r"^(.+?)\s+(\d{1,5})\s*$", ln)
         if m:
             title = m.group(1).strip(" .:-\u2013\u2014\t")
             if len(re.sub(r"[^A-Za-z]", "", title)) >= 3:
@@ -418,12 +418,35 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
     Returns {engine_used, front_matter_count, groups:[...]} with suggested_public per plate index.
     """
     conn = get_db()
+    ongoing_start_num = 1
+    existing_pub_count = 0
+    is_ongoing_series = False
     try:
         try:
             front_n = int(float(get_param(conn, "public_front_matter_count", "3") or 3))
         except Exception:
             front_n = 3
         existing = _load_existing_studies(conn, series_id)
+        if series_id:
+            from gitd_profile_service import (
+                format_display_plate_number,
+                is_series_ongoing,
+                next_ongoing_plate_number,
+                normalize_plate_label_for_display,
+            )
+            is_ongoing_series = is_series_ongoing(conn, int(series_id))
+            if is_ongoing_series:
+                ongoing_start_num = next_ongoing_plate_number(conn, int(series_id))
+                pub_row = conn.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM study_slides sl
+                    JOIN studies st ON st.id = sl.study_id
+                    WHERE st.series_id = ? AND sl.is_public = TRUE
+                    """,
+                    (int(series_id),),
+                ).fetchone()
+                existing_pub_count = int(pub_row[0] or 0) if pub_row else 0
     finally:
         conn.close()
 
@@ -431,6 +454,46 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
     ordered = sorted(plates, key=lambda p: (p.get("slide_number") if p.get("slide_number") is not None else p.get("index", 0)))
     for i, p in enumerate(ordered):
         p.setdefault("index", i)
+
+    # Ongoing series (study_status == 'ongoing', e.g. God is in the Details, Roopam, Mudra, etc.):
+    # each plate is an independent study numbered chronologically (001..999, then 4-digit at 1000+),
+    # displayed reverse-chronologically (newest first), and stored with 4-digit backend padding.
+    if is_ongoing_series:
+        from gitd_profile_service import format_display_plate_number, normalize_plate_label_for_display
+        remaining_pub = max(0, front_n - existing_pub_count)
+        pub_indices = {p["index"] for p in ordered[:remaining_pub]}
+        projected_max = ongoing_start_num + max(0, len(ordered) - 1)
+        ongoing_groups: List[Dict[str, Any]] = []
+        for offset, p in enumerate(ordered):
+            plate_num = ongoing_start_num + offset
+            raw_title = (p.get("slide_title") or "").strip()
+            if not raw_title or raw_title.lower().startswith("curated plate"):
+                raw_title = _effective_header(p)
+            disp_badge = format_display_plate_number(plate_num, total=projected_max)
+            clean_title = raw_title or f"Archival Study ({disp_badge})"
+            p_idx = p["index"]
+            ongoing_groups.append({
+                "study_id": None,
+                "study_title": clean_title,
+                "study_number": disp_badge,
+                "is_front_matter": False,
+                "plate_indices": [p_idx],
+                "suggested_public": [p_idx] if p_idx in pub_indices else [],
+            })
+        return {
+            "engine_used": "ongoing_chronological",
+            "front_matter_count": front_n,
+            "toc_detected": False,
+            "existing_studies": [
+                {
+                    "id": e["id"],
+                    "title": e["title"],
+                    "study_number": normalize_plate_label_for_display(e["study_number"], total=projected_max),
+                }
+                for e in existing
+            ],
+            "groups": ongoing_groups,
+        }
 
     # Image-aware study-title inference: look at each plate's picture to derive the
     # study heading, robust to museum/WhatsApp photos where the heading is not the

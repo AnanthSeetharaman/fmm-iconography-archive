@@ -160,6 +160,7 @@ def _resolve_image_path(image_url: Optional[str]) -> Optional[Path]:
     candidates = [
         STORAGE_DIR / clean,
         STORAGE_DIR / "images" / clean,
+        Path(__file__).resolve().parent.parent / "frontend" / image_url.lstrip("/").split("?", 1)[0],
     ]
     for c in candidates:
         if c.exists() and c.is_file():

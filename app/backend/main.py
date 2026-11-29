@@ -3347,6 +3347,22 @@ def api_get_collections(request: Request, response: Response):
     series_list = []
     for row in series_rows:
         s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover, s_status = row
+        is_ongoing_ser = str(s_status or "ongoing").strip().lower() == "ongoing"
+        cov_order = (
+            "sl.is_public DESC, st.created_at DESC, st.study_number DESC, sl.slide_number ASC"
+            if is_ongoing_ser
+            else "st.id ASC, sl.slide_number ASC, sl.id ASC"
+        )
+        best_cov = conn.execute(f"""
+            SELECT sl.image_url
+            FROM studies st
+            JOIN study_slides sl ON sl.study_id = st.id
+            WHERE st.series_id = ? AND sl.image_url IS NOT NULL
+            ORDER BY {cov_order}
+            LIMIT 1;
+        """, (s_id,)).fetchone()
+        if best_cov and best_cov[0]:
+            cover = best_cov[0]
         theme_tag = "Foundational Studies"
         if s_id == 1 or s_slug == "panchaloha-primer":
             theme_tag = "Foundational Studies"
@@ -3492,7 +3508,7 @@ def api_get_series_plates(series_id: str, request: Request):
     can_access_all = user_role in ["admin", "curator"] or is_paid_sub
 
     ser = conn.execute("""
-        SELECT id, name, slug, scope
+        SELECT id, name, slug, scope, COALESCE(study_status, 'ongoing')
         FROM series
         WHERE CAST(id AS TEXT) = ? OR slug = ?
         LIMIT 1;
@@ -3502,14 +3518,21 @@ def api_get_series_plates(series_id: str, request: Request):
         conn.close()
         raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
 
-    s_id, s_name, s_slug, s_scope = ser
+    s_id, s_name, s_slug, s_scope, s_study_status = ser
+    is_ongoing = str(s_study_status or "ongoing").strip().lower() == "ongoing"
     # Active 7-Day Free Trial grants full viewing access across all series (PDF downloads remain limited to 1)
     can_access_volume = can_access_all or is_trial_sub
 
     ensure_editorial_columns(conn)
-    plates_raw = conn.execute("""
+    row_num_order = (
+        "st.created_at ASC, st.study_number ASC, sl.slide_number ASC, sl.id ASC"
+        if is_ongoing
+        else "st.id ASC, sl.slide_number ASC, sl.id ASC"
+    )
+    outer_display_order = "plate_number DESC" if is_ongoing else "plate_number ASC"
+    plates_raw = conn.execute(f"""
         SELECT 
-            ROW_NUMBER() OVER (ORDER BY st.id ASC, sl.slide_number ASC, sl.id ASC) as plate_number,
+            ROW_NUMBER() OVER (ORDER BY {row_num_order}) as plate_number,
             st.id as study_id,
             st.title as study_title,
             st.study_number,
@@ -3532,10 +3555,12 @@ def api_get_series_plates(series_id: str, request: Request):
         FROM studies st
         JOIN study_slides sl ON sl.study_id = st.id
         WHERE st.series_id = ?
-        ORDER BY plate_number ASC;
+        ORDER BY {outer_display_order};
     """, (s_id,)).fetchall()
 
+    from gitd_profile_service import format_display_plate_number, normalize_plate_label_for_display
     is_staff = user_role in ["admin", "curator"]
+    total_series_plates = len(plates_raw)
     plates = []
     for p in plates_raw:
         (
@@ -3548,8 +3573,12 @@ def api_get_series_plates(series_id: str, request: Request):
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_volume or is_plate_public
 
+        disp_plate_badge = format_display_plate_number(plate_num, total=total_series_plates)
+        disp_study_num = normalize_plate_label_for_display(st_num, total=total_series_plates) or (
+            disp_plate_badge if is_ongoing else f"Study {plate_num:03d}"
+        )
         clean_st_title = clean_archival_title(st_title or "")
-        display_title = clean_archival_title(sl_title or st_title or f"Plate {plate_num:02d}")
+        display_title = clean_archival_title(sl_title or st_title or disp_plate_badge)
         overview_val = (ed_overview or clean_archival_text(caption or "")).strip()
         plate_text_val = (ed_plate_text if ed_plate_text is not None else clean_archival_text(cleaned_text or "")).strip()
         rev_status = (ed_status or "reviewed").strip().lower()
@@ -3566,10 +3595,10 @@ def api_get_series_plates(series_id: str, request: Request):
         plates.append({
             "id": sl_id,
             "plate_number": plate_num,
-            "plate_badge": f"Plate {plate_num:02d}",
+            "plate_badge": disp_plate_badge,
             "study_id": st_id,
             "study_title": clean_st_title,
-            "study_number": st_num or f"Study {plate_num:02d}",
+            "study_number": disp_study_num,
             "series_id": s_id,
             "series_name": s_name,
             "series_slug": s_slug,
@@ -3602,6 +3631,7 @@ def api_get_series_plates(series_id: str, request: Request):
             "name": s_name,
             "slug": s_slug,
             "scope": s_scope,
+            "study_status": str(s_study_status or "ongoing").strip().lower(),
             "total_plates": len(plates),
             "public_plates": sum(1 for p in plates if p["is_public"]),
             "pdf_url": f"/api/series/{s_id}/pdf"
@@ -4040,23 +4070,29 @@ def api_download_series_pdf(series_id: str, request: Request):
     series = None
     try:
         ser_int = int(series_id)
-        series = conn.execute("SELECT id, name, slug FROM series WHERE id = ?", (ser_int,)).fetchone()
+        series = conn.execute("SELECT id, name, slug, COALESCE(study_status, 'ongoing') FROM series WHERE id = ?", (ser_int,)).fetchone()
     except ValueError:
         pass
     if not series:
-        series = conn.execute("SELECT id, name, slug FROM series WHERE slug = ?", (series_id,)).fetchone()
+        series = conn.execute("SELECT id, name, slug, COALESCE(study_status, 'ongoing') FROM series WHERE slug = ?", (series_id,)).fetchone()
 
     if not series:
         conn.close()
         raise HTTPException(status_code=404, detail="Series not found")
-    ser_id, ser_name, ser_slug = series[0], series[1], series[2]
+    ser_id, ser_name, ser_slug, ser_status = series[0], series[1], series[2], series[3]
+    is_ongoing_pdf = str(ser_status or "ongoing").strip().lower() == "ongoing"
 
-    rows = conn.execute("""
+    pdf_order = (
+        "s.created_at DESC, s.study_number DESC, ss.slide_number ASC"
+        if is_ongoing_pdf
+        else "s.study_number ASC, s.id ASC, ss.slide_number ASC"
+    )
+    rows = conn.execute(f"""
         SELECT ss.image_url
         FROM studies s
         JOIN study_slides ss ON ss.study_id = s.id
         WHERE s.series_id = ?
-        ORDER BY s.study_number ASC, s.id ASC, ss.slide_number ASC
+        ORDER BY {pdf_order}
     """, (ser_id,)).fetchall()
 
     if user_id and not is_staff:
@@ -4113,7 +4149,8 @@ def api_get_single_plate(plate_id: str, request: Request):
                    sl.overview, sl.plate_text, sl.additional_notes, sl.plate_references,
                    sl.iconographic_tags, sl.review_status, sl.content_version,
                    st.title AS study_title, st.study_number, st.access_level, st.created_at,
-                   ser.id AS series_id, ser.name AS series_name, ser.slug AS series_slug
+                   ser.id AS series_id, ser.name AS series_name, ser.slug AS series_slug,
+                   COALESCE(ser.study_status, 'ongoing') AS series_study_status
             FROM study_slides sl
             JOIN studies st ON st.id = sl.study_id
             LEFT JOIN series ser ON ser.id = st.series_id
@@ -4129,7 +4166,7 @@ def api_get_single_plate(plate_id: str, request: Request):
             ed_overview, ed_plate_text, ed_add_notes, ed_refs,
             ed_tags, ed_status, ed_ver,
             st_title, st_num, acc_lvl, st_created,
-            ser_id, ser_name, ser_slug
+            ser_id, ser_name, ser_slug, ser_status
         ) = row
 
         can_access = bool(is_staff or has_active_sub or is_pub or acc_lvl == "public" or st_id == "s_ganesa_001")
@@ -4141,18 +4178,42 @@ def api_get_single_plate(plate_id: str, request: Request):
         tags_list = parse_tags_json(ed_tags)
         pub_date = st_created.strftime("%d %b %Y") if hasattr(st_created, "strftime") else None
 
+        gitd_bundle = None
+        if can_access:
+            try:
+                from gitd_profile_service import get_plate_gitd_bundle
+                b = get_plate_gitd_bundle(conn, pid)
+                if b.get("has_gitd_data"):
+                    gitd_bundle = b
+            except Exception:
+                pass
+
+        from gitd_profile_service import format_display_plate_number, normalize_plate_label_for_display
+        is_ongoing_ser = str(ser_status or "ongoing").strip().lower() == "ongoing"
+        resolved_plate_num = sl_num or 1
+        if is_ongoing_ser and st_num:
+            m_pnum = re.search(r"(\d+)\s*$", str(st_num).strip())
+            if m_pnum:
+                resolved_plate_num = int(m_pnum.group(1))
+        disp_badge = format_display_plate_number(resolved_plate_num)
+        disp_study_num = normalize_plate_label_for_display(st_num) or (
+            disp_badge if is_ongoing_ser else "Study 001"
+        )
+
         return {
             "id": pid,
             "slide_id": pid,
             "study_id": st_id,
             "study_title": clean_archival_title(st_title or ""),
-            "study_number": st_num or "Study 01",
+            "study_number": disp_study_num,
             "series_id": ser_id,
             "series_name": ser_name or "Indian Iconography Archives",
             "series_slug": ser_slug or "archive",
-            "plate_number": sl_num or 1,
+            "series_study_status": str(ser_status or "ongoing").strip().lower(),
+            "plate_number": resolved_plate_num,
+            "plate_badge": disp_badge,
             "slide_number": sl_num or 1,
-            "title": clean_archival_title(sl_title or st_title or f"Plate {sl_num or 1:02d}"),
+            "title": clean_archival_title(sl_title or st_title or disp_badge),
             "image_url": img_url if can_access else None,
             "thumbnail_url": thumb_url or img_url,
             "overview": ov_val if can_access else ((ov_val[:160] + "...") if len(ov_val) > 160 else ov_val),
@@ -4166,6 +4227,7 @@ def api_get_single_plate(plate_id: str, request: Request):
             "published_date": pub_date,
             "is_public": bool(is_pub),
             "can_access": can_access,
+            "gitd": gitd_bundle,
         }
     finally:
         conn.close()
@@ -4687,6 +4749,7 @@ async def api_ocr_upload(
     file: Optional[UploadFile] = File(None),
     files: Optional[List[UploadFile]] = File(None),
     study_slug: str = Form("ganesa-variations-in-iconography"),
+    series_id: Optional[int] = Form(None),
     engine: str = Form("gcp_vision")
 ):
     """
@@ -4745,10 +4808,47 @@ async def api_ocr_upload(
             raw_ocr = "ICONOGRAPHY SAMPLE EXTRACTED TEXT"
             cleaned_ocr = clean_ocr_text(raw_ocr)
 
-        # 3. Layer 2 Entity Extraction & Structured Metadata
-        proposals = extract_candidate_proposals(cleaned_ocr)
-        structured_meta = extract_plate_structured_metadata(raw_ocr, f.filename)
+        # 2b. Persist to GCS bucket in production when storage_provider == 'gcs'
         rel_url = f"/storage/images/{study_slug}/{safe_filename}"
+        try:
+            _sc_conn = get_db()
+            _sp = dict(_sc_conn.execute(
+                "SELECT param_key, param_value FROM param_config WHERE param_group = 'storage';"
+            ).fetchall())
+            _sc_conn.close()
+            if _sp.get("storage_provider") == "gcs" and _sp.get("gcs_bucket_name"):
+                from google.cloud import storage as _gcs
+                import mimetypes as _mt
+                _bname = _sp["gcs_bucket_name"].strip()
+                _prefix = (_sp.get("gcs_images_prefix") or "images").strip("/")
+                _base = (_sp.get("gcs_public_base_url") or "https://storage.googleapis.com").rstrip("/")
+                _client = _gcs.Client(project=_sp.get("gcs_project_id") or None)
+                _blob = _client.bucket(_bname).blob(f"{_prefix}/{study_slug}/{safe_filename}")
+                _blob.upload_from_filename(str(file_path), content_type=_mt.guess_type(safe_filename)[0] or "image/jpeg")
+                rel_url = f"{_base}/{_bname}/{_prefix}/{study_slug}/{safe_filename}"
+        except Exception as _gcs_err:
+            print(f"[OCR Upload] GCS upload skipped/fallback to local: {_gcs_err}")
+
+        # 3. Series-Specific AI Processing Profile check (e.g. GITD V1.0 — God is in the Details)
+        from gitd_profile_service import get_active_profile_for_series, run_gitd_spatial_extraction
+        _pconn = get_db()
+        try:
+            active_prof = get_active_profile_for_series(_pconn, series_id=series_id, study_slug=study_slug, raw_ocr=raw_ocr)
+        finally:
+            _pconn.close()
+
+        inferred_title = None
+        if active_prof and active_prof.get("profile_id") == "GITD_V1":
+            gitd_ext = run_gitd_spatial_extraction(image_path=str(file_path), raw_ocr=raw_ocr)
+            cleaned_ocr = gitd_ext.get("verbatim_spatial_text") or cleaned_ocr
+            proposals = gitd_ext.get("suggested_tags") or extract_candidate_proposals(cleaned_ocr)
+            structured_meta = gitd_ext
+            obj_m = gitd_ext.get("object_metadata") or {}
+            inferred_title = obj_m.get("plate_title") or obj_m.get("divine_form") or obj_m.get("object_name")
+            engine_used = f"{engine_used} + GITD_V{active_prof.get('version', '1.0')}"
+        else:
+            proposals = extract_candidate_proposals(cleaned_ocr)
+            structured_meta = extract_plate_structured_metadata(raw_ocr, f.filename)
 
         results.append({
             "filename": safe_filename,
@@ -4759,7 +4859,13 @@ async def api_ocr_upload(
             "cleaned_ocr": cleaned_ocr,
             "word_count": len(cleaned_ocr.split()),
             "proposals": proposals,
-            "structured_metadata": structured_meta
+            "structured_metadata": structured_meta,
+            "inferred_title": inferred_title,
+            "active_profile": {
+                "profile_id": active_prof["profile_id"],
+                "name": active_prof["name"],
+                "version": active_prof["version"],
+            } if active_prof else None,
         })
 
     # Backward compatible return: single slide fields at root + uploaded_slides array
@@ -4773,6 +4879,8 @@ async def api_ocr_upload(
         "word_count": first_res["word_count"],
         "proposals": first_res["proposals"],
         "structured_metadata": first_res.get("structured_metadata"),
+        "inferred_title": first_res.get("inferred_title"),
+        "active_profile": first_res.get("active_profile"),
         "uploaded_slides": results,
         "total_uploaded": len(results)
     }
@@ -4847,6 +4955,8 @@ class ApproveSlideRequest(BaseModel):
     study_title: Optional[str] = None
     study_number: Optional[str] = None
     access_level: Optional[str] = "member_only"
+    series_id: Optional[int] = None
+    structured_metadata: Optional[Dict[str, Any]] = None
 
 class ApproveBatchRequest(BaseModel):
     slides: List[ApproveSlideRequest]
@@ -4854,7 +4964,7 @@ class ApproveBatchRequest(BaseModel):
 @app.post("/api/ocr/approve")
 def api_ocr_approve(req: ApproveSlideRequest, request: Request):
     """
-    Guarded route: Commits reviewed slide into DuckDB and returns the detailed 'List of Tables Impacted'.
+    Guarded route: Commits reviewed slide into the database and returns the detailed 'List of Tables Impacted'.
     """
     user = get_current_user_from_request(request)
     if not user:
@@ -4868,7 +4978,7 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
             detail="Forbidden: Only Curators or Administrators can commit changes to the archive taxonomy."
         )
 
-    return commit_curator_approval(
+    res = commit_curator_approval(
         study_id=req.study_id,
         slide_number=req.slide_number,
         slide_title=req.slide_title,
@@ -4880,13 +4990,18 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
         is_public=req.is_public,
         study_title=req.study_title,
         study_number=req.study_number,
-        access_level=req.access_level or "member_only"
+        access_level=req.access_level or "member_only",
+        series_id=req.series_id,
+        gitd_extraction=req.structured_metadata,
     )
+    _COLLECTIONS_CACHE.clear()
+    _HERO_SLIDES_CACHE.clear()
+    return res
 
 @app.post("/api/ocr/approve-batch")
 def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
     """
-    Guarded route: Commits multiple reviewed slides into DuckDB in batch for a study.
+    Guarded route: Commits multiple reviewed slides in batch for a study.
     """
     user = get_current_user_from_request(request)
     if not user:
@@ -4919,7 +5034,9 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
             is_public=s.is_public,
             study_title=s.study_title,
             study_number=s.study_number,
-            access_level=s.access_level or "member_only"
+            access_level=s.access_level or "member_only",
+            series_id=s.series_id,
+            gitd_extraction=s.structured_metadata,
         )
         committed_slides.append({
             "slide_id": res.get("slide_id"),
@@ -4947,6 +5064,8 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
     ]
 
     distinct_studies = {s.study_id for s in req.slides}
+    _COLLECTIONS_CACHE.clear()
+    _HERO_SLIDES_CACHE.clear()
     return {
         "status": "success",
         "message": f"Successfully ingested {len(committed_slides)} plate(s) across {len(distinct_studies)} study/studies.",
@@ -5025,6 +5144,209 @@ def api_ocr_enrich_format(req: EnrichOcrRequest, request: Request):
         "enriched_text": enriched_text,
         "cleanse_summary": summary
     }
+
+
+class UpdateOcrProfilePayload(BaseModel):
+    name: Optional[str] = None
+    version: Optional[str] = None
+    prompt_instructions: Optional[str] = None
+    config: Optional[Dict[str, Any]] = None
+
+
+class ReprocessGitdRequest(BaseModel):
+    plate_ids: Optional[List[str]] = None
+    mode: str = "preview"  # "preview" or "commit"
+    preserve_approved: bool = True
+
+
+@app.get("/api/ocr/profiles")
+def api_list_ocr_profiles(request: Request):
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+    from gitd_profile_service import list_ocr_profiles
+    conn = get_db()
+    try:
+        return {"status": "success", "profiles": list_ocr_profiles(conn)}
+    finally:
+        conn.close()
+
+
+@app.put("/api/ocr/profiles/{profile_id}")
+def api_update_ocr_profile(profile_id: str, payload: UpdateOcrProfilePayload, request: Request):
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required to edit processing profiles.")
+    from gitd_profile_service import update_ocr_profile
+    conn = get_db()
+    try:
+        updated = update_ocr_profile(conn, profile_id, payload.dict(exclude_unset=True), actor=user.get("email", "admin"))
+        return {"status": "success", "profile": updated}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    finally:
+        conn.close()
+
+
+@app.get("/api/ocr/series/{series_id}/plates")
+def api_list_series_plates_for_ocr(series_id: int, request: Request):
+    """Lists existing plates in a series for selective or full-series reprocessing in Visual OCR Studio (Section 22)."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+    from gitd_profile_service import (
+        ensure_gitd_schema_and_profile,
+        is_series_ongoing,
+        normalize_plate_label_for_display,
+    )
+    conn = get_db()
+    try:
+        ensure_gitd_schema_and_profile(conn)
+        ocr_list_order = (
+            "st.created_at DESC, st.study_number DESC, sl.slide_number ASC, sl.id ASC"
+            if is_series_ongoing(conn, int(series_id))
+            else "st.study_number ASC, sl.slide_number ASC, sl.id ASC"
+        )
+        rows = conn.execute(
+            f"""
+            SELECT sl.id, sl.study_id, st.title, sl.slide_number, sl.slide_title,
+                   sl.image_url, sl.iconographic_tags, sl.review_status,
+                   om.object_name, om.period_original, om.current_location_original,
+                   (SELECT COUNT(*) FROM plate_annotations pa WHERE pa.plate_id = sl.id) AS ann_cnt,
+                   st.study_number
+            FROM study_slides sl
+            JOIN studies st ON st.id = sl.study_id
+            LEFT JOIN plate_object_metadata om ON om.plate_id = sl.id
+            WHERE st.series_id = ?
+            ORDER BY {ocr_list_order};
+            """,
+            (series_id,),
+        ).fetchall()
+        total_cnt = len(rows)
+        plates = []
+        for r in rows:
+            plates.append({
+                "plate_id": r[0],
+                "study_id": r[1],
+                "study_title": r[2],
+                "study_number": normalize_plate_label_for_display(r[12], total=total_cnt),
+                "slide_number": r[3],
+                "slide_title": r[4],
+                "image_url": r[5],
+                "tags": parse_tags_json(r[6]),
+                "review_status": r[7] or "reviewed",
+                "object_name": r[8],
+                "period": r[9],
+                "current_location": r[10],
+                "annotations_count": int(r[11] or 0),
+            })
+        return {"status": "success", "series_id": series_id, "count": len(plates), "plates": plates}
+    finally:
+        conn.close()
+
+
+@app.post("/api/ocr/reprocess-gitd")
+def api_reprocess_gitd_series(payload: ReprocessGitdRequest, request: Request):
+    """
+    Section 22: Reprocess Series — God is in the Details (selective or full series).
+    Supports `mode='preview'` (compare existing vs newly extracted metadata/tags/notes)
+    and `mode='commit'` (apply changes, log audit trail, preserve permanent URLs & access levels).
+    """
+    import urllib.request
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+    from gitd_profile_service import (
+        GITD_SERIES_ID,
+        ensure_gitd_schema_and_profile,
+        run_gitd_spatial_extraction,
+        commit_gitd_plate_extraction,
+    )
+
+    conn = get_db()
+    try:
+        ensure_gitd_schema_and_profile(conn)
+        sql = """
+            SELECT sl.id, sl.study_id, sl.slide_title, sl.image_url,
+                   COALESCE(sl.extracted_ocr_text, sl.plate_text, ''), sl.iconographic_tags, sl.review_status,
+                   (SELECT COUNT(*) FROM study_slides s2 WHERE s2.study_id = sl.study_id) AS sibling_cnt
+            FROM study_slides sl
+            JOIN studies st ON st.id = sl.study_id
+            WHERE st.series_id = ?
+        """
+        params: List[Any] = [GITD_SERIES_ID]
+        if payload.plate_ids:
+            ph = ",".join(["?"] * len(payload.plate_ids))
+            sql += f" AND sl.id IN ({ph})"
+            params.extend(payload.plate_ids)
+        sql += " ORDER BY sl.slide_number ASC, sl.id ASC;"
+        rows = conn.execute(sql, params).fetchall()
+
+        items = []
+        for pid, st_id, cur_title, img_url, raw_ocr, cur_tags_raw, rev_st, sib_cnt in rows:
+            img_bytes = None
+            if img_url:
+                try:
+                    if str(img_url).startswith("http"):
+                        with urllib.request.urlopen(str(img_url), timeout=15) as resp:
+                            img_bytes = resp.read()
+                    else:
+                        rel_clean = str(img_url).lstrip("/")
+                        cand_p1 = BACKEND_DIR / rel_clean
+                        cand_p2 = FRONTEND_DIR / rel_clean
+                        for cp in (cand_p1, cand_p2):
+                            if cp.exists():
+                                img_bytes = cp.read_bytes()
+                                break
+                except Exception as _ie:
+                    print(f"[GITD Reprocess] image fetch warning for {pid}: {_ie}")
+
+            ext = run_gitd_spatial_extraction(image_bytes=img_bytes, raw_ocr=raw_ocr or "")
+            new_obj = ext.get("object_metadata") or {}
+            new_tags = [t["canonical_name"] for t in (ext.get("suggested_tags") or []) if t.get("approved") is not False]
+            old_tags = parse_tags_json(cur_tags_raw)
+
+            commit_info = None
+            if payload.mode == "commit":
+                commit_info = commit_gitd_plate_extraction(
+                    conn=conn,
+                    plate_id=pid,
+                    study_id=st_id,
+                    extraction=ext,
+                    actor=user.get("email", "admin"),
+                    run_type="reprocess_plate" if payload.plate_ids else "reprocess_series",
+                    preserve_approved=payload.preserve_approved,
+                    update_study_title=(int(sib_cnt or 1) == 1),
+                )
+
+            items.append({
+                "plate_id": pid,
+                "study_id": st_id,
+                "image_url": img_url,
+                "before": {
+                    "slide_title": cur_title,
+                    "tags": old_tags,
+                    "review_status": rev_st,
+                },
+                "after": {
+                    "object_metadata": new_obj,
+                    "annotations_count": len(ext.get("annotations") or []),
+                    "tags": new_tags,
+                    "added_tags": [t for t in new_tags if t not in old_tags],
+                    "removed_tags": [t for t in old_tags if t not in new_tags],
+                    "plate_notes_markdown": ext.get("plate_notes_markdown") or "",
+                },
+                "committed": commit_info,
+            })
+
+        return {
+            "status": "success",
+            "mode": payload.mode,
+            "processed_count": len(items),
+            "items": items,
+        }
+    finally:
+        conn.close()
 
 
 # ----------------------------------------------------------------------------

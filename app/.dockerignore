@@ -16,6 +16,7 @@ Thumbs.db
 scratch/
 backend/storage/images/*
 !backend/storage/images/god-is-in-the-details/
+backend/storage/pdf_cache/*
 *.exe
 minecraft*
 fmil*

@@ -56,6 +56,7 @@ app/backend/storage/images/
 app/backend/storage/student_proofs/
 app/backend/storage/pdf_cache/raw_images/
 app/backend/storage/pdf_cache/plates/
+app/backend/storage/pdf_cache/plates_wm1/
 
 
 # Credentials & Service Account Keys

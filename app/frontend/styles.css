@@ -1066,6 +1066,7 @@ select.form-input {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
 }
 
 .thumb-hit-indicator {
@@ -1202,6 +1203,7 @@ select.form-input {
   height: 40px;
   flex: 0 0 40px;
   object-fit: cover;
+  object-position: top center;
   border-radius: 4px;
   border: 1px solid var(--line);
 }
@@ -3240,14 +3242,14 @@ select,
   border-color: var(--accent);
 }
 
-/* Cover image — height-capped so cards stay compact */
+/* Cover image — height-capped and top-aligned so portrait plate headers & crowns stay visible */
 .col-card-img-wrap {
   width: 100%;
   height: 168px;
   position: relative;
   background: #151311;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   overflow: hidden;
 }
@@ -3256,6 +3258,8 @@ select,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
+  transform-origin: top center;
   transition: transform 0.4s ease;
 }
 
@@ -3435,6 +3439,7 @@ select,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
 }
 
 .study-modal-scores {
@@ -5695,6 +5700,7 @@ select,
   width: 100%;
   height: 140px;
   object-fit: cover;
+  object-position: top center;
   display: block;
   filter: brightness(0.95);
 }
@@ -14384,7 +14390,9 @@ textarea:focus-visible,
   }
 
   .uav-body[data-view-mode="split"] .uav-plate-pane {
-    min-height: 44vh;
+    height: 48dvh;
+    max-height: 48dvh;
+    min-height: 280px;
   }
 
   .uav-body[data-view-mode="split"] .uav-notes-pane {
@@ -14457,6 +14465,10 @@ textarea:focus-visible,
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
+  }
+
+  .uav-download-group > button:nth-child(3):last-child {
+    grid-column: 1 / -1;
   }
 
   .uav-dl-btn {
@@ -14577,6 +14589,7 @@ textarea:focus-visible,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
   display: block;
   filter: contrast(1.03) saturate(0.95);
   transition: transform 0.35s ease, filter 0.28s ease;
@@ -15851,6 +15864,7 @@ a.sr-v2-tag-chip {
   width: 100%;
   height: 175px;
   object-fit: cover;
+  object-position: top center;
   display: block;
 }
 
@@ -16583,6 +16597,7 @@ body.light-theme .rmap-legend {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
   display: block;
   transition: transform 0.25s ease;
 }
@@ -17225,5 +17240,414 @@ body.light-theme .rmap-legend {
 
   #settingsSaveBtn {
     width: 100%;
+  }
+}
+
+/* ============================================================================
+ * GITD V1.0 — SERIES-SPECIFIC OCR STUDIO, VIEWER DETAILS TABLE & HOTSPOTS
+ * ============================================================================ */
+.gitd-profile-banner {
+  margin-bottom: 16px;
+  padding: 15px 18px;
+  border-radius: var(--radius-md, 10px);
+  background: linear-gradient(135deg, rgba(235, 196, 111, 0.11), rgba(200, 157, 92, 0.05));
+  border: 1px solid rgba(235, 196, 111, 0.35);
+}
+
+.gitd-profile-banner-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.gitd-profile-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold, #ebc46f);
+}
+
+.gitd-profile-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.gitd-profile-title {
+  margin: 4px 0 3px;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 16.5px;
+  color: var(--ink, #f4efe6);
+}
+
+.gitd-profile-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-soft, #b8b1a3);
+  max-width: 720px;
+}
+
+.gitd-profile-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gitd-review-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gitd-review-card {
+  background: var(--paper-sunken, #14120f);
+  border: 1px solid var(--line, rgba(235, 196, 111, 0.18));
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.gitd-review-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold, #ebc46f);
+  margin-bottom: 10px;
+}
+
+.gitd-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  font-size: 12.5px;
+}
+
+.gitd-meta-grid label {
+  display: block;
+  font-size: 11px;
+  color: var(--muted, #8e877a);
+  margin-bottom: 2px;
+}
+
+.gitd-sub {
+  font-size: 11.5px;
+  color: var(--muted, #8e877a);
+  font-weight: 400;
+}
+
+.gitd-ann-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.gitd-ann-row {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--paper, #0e0d0b);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.gitd-ann-num {
+  font-family: monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold, #ebc46f);
+  padding-top: 2px;
+}
+
+.gitd-cat-pill {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(235, 196, 111, 0.14);
+  color: var(--gold, #ebc46f);
+  border: 1px solid rgba(235, 196, 111, 0.28);
+}
+
+.gitd-warn-pill {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+.gitd-tag-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.gitd-tag-table th,
+.gitd-tag-table td {
+  padding: 8px 9px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.gitd-tag-table th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.gitd-tag-table tr.is-unselected {
+  opacity: 0.52;
+}
+
+.gitd-state-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.gitd-state-badge.sel {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.gitd-state-badge.unsel {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--muted);
+}
+
+/* Unified Archival Viewer: Transform Layer, Feature Hotspots & Section 12 Table */
+.uav-transform-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  transition: transform 0.14s ease-out;
+}
+
+#uavPlateImg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.uav-hotspot-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.uav-hotspot-box {
+  position: absolute;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.uav-hotspot-box:hover {
+  border-color: rgba(235, 196, 111, 0.72);
+  background: rgba(235, 196, 111, 0.08);
+}
+
+.uav-hotspot-box.is-active {
+  border: 2px solid var(--gold, #ebc46f);
+  background: rgba(235, 196, 111, 0.16);
+  box-shadow: 0 0 0 3px rgba(235, 196, 111, 0.28), 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.uav-hotspot-banner {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  background: rgba(18, 16, 14, 0.92);
+  border: 1px solid rgba(235, 196, 111, 0.45);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+
+.uav-gitd-table {
+  border: 1px solid var(--line, rgba(235, 196, 111, 0.2));
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.uav-gitd-thead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 12px;
+  background: rgba(235, 196, 111, 0.1);
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--gold, #ebc46f);
+}
+
+.uav-gitd-detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.18s ease;
+}
+
+.uav-gitd-detail-row:last-child {
+  border-bottom: none;
+}
+
+.uav-gitd-detail-row.is-matched-ann {
+  background: rgba(235, 196, 111, 0.13);
+  box-shadow: inset 3px 0 0 var(--gold, #ebc46f);
+}
+
+.uav-gitd-cat-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+}
+
+.uav-gitd-cat-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(200, 157, 92, 0.16);
+  color: var(--gold, #ebc46f);
+}
+
+.uav-gitd-obs-text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink, #f4efe6);
+}
+
+.uav-gitd-tags-col {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+}
+
+.uav-ctx-chip {
+  font-size: 11.5px !important;
+  padding: 3px 9px !important;
+}
+
+.uav-zoom-detail-btn {
+  margin-left: auto;
+  border: 1px solid rgba(235, 196, 111, 0.35);
+  background: rgba(235, 196, 111, 0.08);
+  color: var(--gold, #ebc46f);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.uav-zoom-detail-btn:hover {
+  background: rgba(235, 196, 111, 0.2);
+}
+
+.uav-hotspot-banner-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.uav-hotspot-banner-sub {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+  .uav-body[data-view-mode="plate"] .uav-plate-pane {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .uav-plate-pane {
+    padding: 8px 10px 6px !important;
+  }
+
+  .uav-zoom-bar {
+    margin-top: 6px !important;
+    gap: 4px !important;
+  }
+
+  .uav-zoom-btn {
+    min-height: 36px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .gitd-meta-grid,
+  .uav-gitd-detail-row {
+    grid-template-columns: 1fr;
+  }
+
+  .uav-gitd-thead {
+    display: none;
+  }
+
+  .uav-hotspot-banner {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .uav-hotspot-banner-sub {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 11px;
+  }
+
+  .uav-hotspot-banner .uav-inline-action-btn {
+    min-height: 34px !important;
+    padding: 4px 9px !important;
+    font-size: 11.5px !important;
   }
 }

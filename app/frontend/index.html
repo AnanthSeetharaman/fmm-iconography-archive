@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=100">
+  <link rel="stylesheet" href="styles.css?v=106">
 </head>
 
 <body class="drm-protected">
@@ -1012,6 +1012,69 @@
             </div>
           </div>
 
+          <!-- SERIES-SPECIFIC AI PROCESSING PROFILE BANNER & REPROCESS CONSOLE (GITD V1.0) -->
+          <div id="ocrSeriesProfileBanner" class="gitd-profile-banner" style="display:none;">
+            <div class="gitd-profile-banner-top">
+              <div>
+                <div class="gitd-profile-kicker">
+                  <span class="gitd-profile-dot"></span>
+                  ACTIVE SERIES AI PROFILE &middot; <span id="ocrActiveProfileBadge">GITD V1.0</span>
+                </div>
+                <h4 class="gitd-profile-title" id="ocrActiveProfileTitle">GITD &mdash; God is in the Details</h4>
+                <p class="gitd-profile-desc" id="ocrActiveProfileDesc">
+                  Auto-applied on upload: Spatial OCR annotation segmentation &bull; strict object identification (no assumed dynasty) &bull; 21-category multi-concept classification &bull; categorised Plate Notes.
+                </p>
+              </div>
+              <div class="gitd-profile-actions">
+                <button type="button" class="btn-secondary" onclick="toggleOcrProfileEditor()" style="padding:7px 12px; font-size:12px;">
+                  Profile Instructions
+                </button>
+                <button type="button" class="btn-primary btn-gold" onclick="toggleGitdReprocessDrawer()" style="padding:7px 13px; font-size:12px;">
+                  Reprocess Existing GITD Plates
+                </button>
+              </div>
+            </div>
+
+            <!-- Inline Editable Version-Controlled Profile Instructions -->
+            <div id="ocrProfileEditorDrawer" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <span style="font-size:11.5px; font-weight:700; color:var(--ink);">Permanent Series Processing Prompt (<code id="ocrProfileEditId">GITD_V1</code> &middot; v<span id="ocrProfileEditVer">1.0</span>)</span>
+                <span style="font-size:11px; color:var(--muted);">Saving edits automatically increments the profile version.</span>
+              </div>
+              <textarea id="ocrProfileInstructionsInput" rows="9" spellcheck="false"
+                style="width:100%; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-family:Consolas, Monaco, monospace; font-size:12px; line-height:1.5; box-sizing:border-box;"></textarea>
+              <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:10px;">
+                <span id="ocrProfileSaveStatus" style="font-size:12px; color:var(--muted);"></span>
+                <button type="button" class="btn-secondary" onclick="toggleOcrProfileEditor(false)" style="padding:6px 12px; font-size:12px;">Close</button>
+                <button type="button" class="btn-primary btn-gold" onclick="saveOcrProfileInstructions()" style="padding:6px 14px; font-size:12px;">Save Profile Version</button>
+              </div>
+            </div>
+
+            <!-- Section 22: Selective & Full-Series Reprocessing Console -->
+            <div id="ocrGitdReprocessDrawer" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                <div>
+                  <strong style="font-size:13.5px; color:var(--ink);">Reprocess Series &mdash; God is in the Details</strong>
+                  <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                    Select individual plates or the entire series to apply GITD V1.0 spatial OCR, compare metadata &amp; tags, and refresh the hybrid search index while preserving permanent URLs.
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--ink-soft);">
+                    <input type="checkbox" id="gitdPreserveApprovedChk" checked />
+                    Preserve author-locked content
+                  </label>
+                  <button type="button" class="btn-secondary" onclick="runGitdSeriesReprocess('preview')" style="padding:6px 12px; font-size:12px;">Preview Changes</button>
+                  <button type="button" class="btn-primary btn-gold" onclick="runGitdSeriesReprocess('commit')" style="padding:6px 14px; font-size:12px;">Apply &amp; Re-index Selected</button>
+                </div>
+              </div>
+              <div id="gitdSeriesPlatesList" style="max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:8px; background:var(--paper);">
+                <div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">Loading GITD plates…</div>
+              </div>
+              <div id="gitdReprocessDiffOutput" style="margin-top:10px;"></div>
+            </div>
+          </div>
+
           <div class="upload-card-box" id="ocrDropzone" style="cursor:pointer;">
             <div class="upload-icon"><img src="assets/icons/silpa-camera.svg" class="fmm-icon"
                 style="width:44px; height:44px;" alt="Camera" /></div>
@@ -1063,7 +1126,7 @@
               <div class="stage-img-wrapper" style="position:relative; cursor:zoom-in;" onclick="openOcrLightbox()"
                 title="Click to zoom">
                 <img id="ocrPreviewImg" src="" alt="OCR Preview"
-                  style="max-height:300px; object-fit:contain; width:100%; border-radius:var(--radius-sm);">
+                  style="max-height:300px; object-fit:contain; object-position:top center; width:100%; border-radius:var(--radius-sm);">
               </div>
 
               <div
@@ -1082,10 +1145,18 @@
 
               <!-- TAB BAR -->
               <div class="ocr-tabbar">
+                <button type="button" class="ocr-tab" id="ocrTabGitdBtn" onclick="ocrSwitchTab('gitd')" style="display:none;">
+                  GITD V1 Review <span class="badge" style="font-size:10px; background:rgba(235,196,111,0.18); color:var(--gold,#ebc46f); border:1px solid rgba(235,196,111,0.35); margin-left:4px;">SPATIAL + TAGS</span>
+                </button>
                 <button type="button" class="ocr-tab active" id="ocrTabCleanBtn" onclick="ocrSwitchTab('clean')">Cleaned
                   IAST <span id="ocrCleanWordCount" class="ocr-tab-sub">0 words</span></button>
                 <button type="button" class="ocr-tab" id="ocrTabRawBtn" onclick="ocrSwitchTab('raw')">Raw Stream</button>
                 <button type="button" class="ocr-tab" id="ocrTabJsonBtn" onclick="ocrSwitchTab('json')">{ } Structured JSON <span id="ocrJsonTag" class="badge" style="font-size:10px; background:rgba(37,99,235,0.15); color:#2563eb; border:1px solid rgba(37,99,235,0.3); margin-left:4px;">RAW METADATA</span></button>
+              </div>
+
+              <!-- GITD V1 DEDICATED REVIEW PANEL (Section 17) -->
+              <div class="ocr-tabpanel" id="ocrPanelGitd" style="display:none;">
+                <div id="ocrGitdReviewContainer"></div>
               </div>
 
               <!-- TAB PANELS -->
@@ -2489,8 +2560,12 @@
           <div class="uav-pane-eyebrow">ORIGINAL ARCHIVAL PLATE</div>
           <div class="uav-stage" id="uavStage">
             <div class="uav-img-canvas" id="uavImgCanvas">
-              <img id="uavPlateImg" src="" alt="Original archival plate" draggable="false" />
+              <div class="uav-transform-layer" id="uavTransformLayer">
+                <img id="uavPlateImg" src="" alt="Original archival plate" draggable="false" />
+                <div id="uavHotspotLayer" class="uav-hotspot-layer" aria-live="polite"></div>
+              </div>
             </div>
+            <div id="uavActiveHotspotBanner" class="uav-hotspot-banner" style="display:none;"></div>
             <div class="uav-discreet-watermark" aria-hidden="true">Protected Archival Content</div>
           </div>
 
@@ -2511,6 +2586,15 @@
           <section class="uav-section" id="uavOverviewSec">
             <h4 class="uav-sec-heading">OVERVIEW</h4>
             <div class="uav-prose" id="uavOverviewBody"></div>
+          </section>
+
+          <!-- 1b. GITD Categorised Iconographic Details + Contextual Tags (Sections 12-14) -->
+          <section class="uav-section" id="uavGitdDetailsSec" style="display: none;">
+            <div class="uav-sec-head-row">
+              <h4 class="uav-sec-heading">ICONOGRAPHIC DETAILS &amp; ANNOTATIONS</h4>
+              <span id="uavGitdMetaBadge" style="font-size:11px; color:var(--bronze, #c89d5c); font-weight:600;"></span>
+            </div>
+            <div id="uavGitdDetailsBody"></div>
           </section>
 
           <!-- 2. Plate Text (with Copy Text copying ONLY this section) -->
@@ -3705,7 +3789,7 @@
   </div>
 
   <script src="relevance_map.js?v=10"></script>
-  <script src="app.js?v=133"></script>
+  <script src="app.js?v=140"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

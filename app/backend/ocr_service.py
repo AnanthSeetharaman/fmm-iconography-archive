@@ -5,6 +5,7 @@ import re
 import json
 import uuid
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 from database import get_db
@@ -530,8 +531,19 @@ def get_ocr_context() -> Dict[str, Any]:
                 "access_level": r[7] or "public"
             })
 
-        series_raw = conn.execute("SELECT id, name, slug FROM series ORDER BY sort_order ASC, name ASC").fetchall()
-        series = [{"id": r[0], "name": r[1], "slug": r[2]} for r in series_raw]
+        series_raw = conn.execute(
+            "SELECT id, name, slug, scope, COALESCE(study_status, 'ongoing') FROM series ORDER BY sort_order ASC, name ASC"
+        ).fetchall()
+        series = [
+            {
+                "id": r[0],
+                "name": r[1],
+                "slug": r[2],
+                "scope": r[3] or "",
+                "study_status": str(r[4] or "ongoing").strip().lower(),
+            }
+            for r in series_raw
+        ]
 
         categories = [
             {"code": "Mudra", "name": "Mudra / Hasta (Hand Gesture)"},
@@ -542,7 +554,13 @@ def get_ocr_context() -> Dict[str, Any]:
             {"code": "Form", "name": "Form (Murti Bheda)"},
             {"code": "Iconographic Element", "name": "Iconographic Element / Ornament"}
         ]
-        return {"studies": studies, "series": series, "categories": categories}
+        profiles = []
+        try:
+            from gitd_profile_service import list_ocr_profiles
+            profiles = list_ocr_profiles(conn)
+        except Exception as _pe:
+            print(f"[OCR Context] profiles load warning: {_pe}")
+        return {"studies": studies, "series": series, "categories": categories, "profiles": profiles}
     finally:
         conn.close()
 
@@ -571,25 +589,38 @@ def create_new_study(title: str, subtitle: Optional[str] = None, series_id: int 
         if existing_id:
             study_id = f"s_{uuid.uuid4().hex[:12]}"
 
-        count_studies = conn.execute("SELECT COUNT(*) FROM studies").fetchone()[0]
-        study_num = f"Study {count_studies + 1:03d}"
+        from gitd_profile_service import (
+            format_backend_plate_number,
+            format_display_plate_number,
+            is_series_ongoing,
+            next_ongoing_plate_number,
+        )
+        if is_series_ongoing(conn, int(series_id)):
+            next_num = next_ongoing_plate_number(conn, int(series_id))
+            study_num_db = format_backend_plate_number(next_num)
+            study_num_disp = format_display_plate_number(next_num)
+        else:
+            count_studies = conn.execute("SELECT COUNT(*) FROM studies WHERE series_id = ?", (series_id,)).fetchone()[0]
+            study_num_db = f"Study {count_studies + 1:04d}" if (count_studies + 1) > 999 else f"Study {count_studies + 1:03d}"
+            study_num_disp = study_num_db
         sub = subtitle or f"Iconographical research iconograph on {title}"
         summary = f"{title} — {sub}. Curated iconographic documentation in Indian Iconography Archives (A Digital Research Corpus by Five Metal Masonry)."
         study_vec = text_to_dense_vector(f"{title} {sub} {ser_row[1]}")
 
         car_tier = "free" if access_level == "public" else "scholar_pro"
+        now_ts = datetime.now(timezone.utc)
         conn.execute("""
             INSERT INTO studies (
                 id, series_id, slug, title, subtitle, study_number, summary_markdown,
-                access_level, total_slides, cover_image_url, required_tier, embedding
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, '/storage/images/default_cover.jpg', ?, ?)
-        """, (study_id, series_id, clean_slug, title, sub, study_num, summary, access_level, car_tier, study_vec))
+                access_level, total_slides, cover_image_url, required_tier, embedding, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, '/storage/images/default_cover.jpg', ?, ?, ?)
+        """, (study_id, series_id, clean_slug, title, sub, study_num_db, summary, access_level, car_tier, study_vec, now_ts))
 
         return {
             "id": study_id,
             "title": title,
             "slug": clean_slug,
-            "study_number": study_num,
+            "study_number": study_num_disp,
             "series_id": series_id,
             "series_name": ser_row[1],
             "total_slides": 0,
@@ -615,14 +646,16 @@ def create_new_series(name: str, scope: Optional[str] = None) -> Dict[str, Any]:
         ser_vec = text_to_dense_vector(f"{name} {scope_val}")
 
         conn.execute("""
-            INSERT INTO series (id, slug, name, scope, status, sort_order, embedding)
-            VALUES (?, ?, ?, ?, 'active', ?, ?)
+            INSERT INTO series (id, slug, name, scope, status, study_status, sort_order, embedding)
+            VALUES (?, ?, ?, ?, 'active', 'ongoing', ?, ?)
         """, (new_id, clean_slug, name.strip(), scope_val, new_id, ser_vec))
 
         return {
             "id": new_id,
             "name": name.strip(),
-            "slug": clean_slug
+            "slug": clean_slug,
+            "scope": scope_val,
+            "study_status": "ongoing",
         }
     finally:
         conn.close()
@@ -639,34 +672,55 @@ def commit_curator_approval(
     is_public: bool = False,
     study_title: Optional[str] = None,
     study_number: Optional[str] = None,
-    access_level: str = "member_only"
+    access_level: str = "member_only",
+    series_id: Optional[int] = None,
+    gitd_extraction: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Commits an approved slide and its edited proposals into DuckDB.
+    Commits an approved slide and its edited proposals into the database.
     Strictly verifies and populates foreign key relations across:
       studies -> study_slides (self-contained OCR + tags + embeddings)
       studies + taxonomy_terms -> study_taxonomy_mappings
       studies + study_slides + taxonomy_terms -> ai_metadata_proposals
       taxonomy_types -> taxonomy_terms -> term_aliases
+    Plus series-specific tables (plate_object_metadata, plate_annotations, plate_taxonomy,
+    ocr_processing_runs, search_documents) when GITD_V1 profile is active.
     """
     conn = get_db()
     slide_id = f"sl_{uuid.uuid4().hex[:12]}"
+    is_gitd = bool(
+        (isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "GITD_V1")
+        or series_id == 9
+    )
+    eff_series_id = int(series_id) if series_id else (9 if is_gitd else 1)
 
     # Check if study exists; auto-create if missing to avoid orphan FK.
-    # Uses caller-provided study_title/study_number/access_level so one bulk
-    # batch can create multiple distinct studies (series -> studies -> plates).
     study_row = conn.execute("SELECT id, total_slides FROM studies WHERE id = ?", (study_id,)).fetchone()
     if not study_row:
         clean_title = study_title or slide_title or "Curated Iconography Study"
         acc = access_level if access_level in ("public", "member_only", "scholar_tier", "premium") else "member_only"
-        stud_num = study_number or "Study 001"
+        raw_snum = (study_number or "").strip()
+        from gitd_profile_service import (
+            format_backend_plate_number,
+            is_series_ongoing,
+            next_ongoing_plate_number,
+        )
+        if is_series_ongoing(conn, eff_series_id):
+            if not raw_snum or re.match(r"^study\s*\d+$", raw_snum, flags=re.I):
+                stud_num = format_backend_plate_number(next_ongoing_plate_number(conn, eff_series_id))
+            else:
+                m_num = re.search(r"(\d+)\s*$", raw_snum)
+                stud_num = format_backend_plate_number(int(m_num.group(1))) if m_num else raw_snum
+        else:
+            stud_num = raw_snum or "Study 001"
         study_vec = text_to_dense_vector(f"{clean_title} {slide_title} {cleaned_ocr}")
         clean_slug = re.sub(r'[^a-z0-9]+', '-', study_id.lower()).strip('-')
         car_tier = "free" if acc == "public" else "scholar_pro"
+        now_ts = datetime.now(timezone.utc)
         conn.execute("""
-            INSERT INTO studies (id, series_id, slug, title, subtitle, study_number, summary_markdown, access_level, total_slides, cover_image_url, required_tier, embedding)
-            VALUES (?, 1, ?, ?, ?, ?, 'Curated Research Iconograph', ?, 0, ?, ?, ?)
-        """, (study_id, clean_slug, clean_title, f"Iconograph on {clean_title}", stud_num, acc, image_rel_url, car_tier, study_vec))
+            INSERT INTO studies (id, series_id, slug, title, subtitle, study_number, summary_markdown, access_level, total_slides, cover_image_url, required_tier, status, embedding, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'Curated Research Iconograph', ?, 0, ?, ?, 'published', ?, ?)
+        """, (study_id, eff_series_id, clean_slug, clean_title, f"Iconograph on {clean_title}", stud_num, acc, image_rel_url, car_tier, study_vec, now_ts))
 
     # Calculate actual sequential slide number
     cur_count = conn.execute("SELECT COUNT(*) FROM study_slides WHERE study_id = ?", (study_id,)).fetchone()[0]
@@ -791,6 +845,38 @@ def commit_curator_approval(
         ))
         mappings_count += 1
 
+    gitd_res = None
+    if isinstance(gitd_extraction, dict) and gitd_extraction.get("profile_id") == "GITD_V1":
+        try:
+            from gitd_profile_service import commit_gitd_plate_extraction
+            merged_ext = dict(gitd_extraction)
+            if approved_proposals:
+                merged_ext["suggested_tags"] = approved_proposals
+            if cleaned_ocr and cleaned_ocr.strip():
+                merged_ext["verbatim_spatial_text"] = cleaned_ocr.strip()
+            gitd_res = commit_gitd_plate_extraction(
+                conn=conn,
+                plate_id=slide_id,
+                study_id=study_id,
+                extraction=merged_ext,
+                actor="curator",
+                run_type="upload",
+                preserve_approved=False,
+                update_study_title=(not study_row),
+            )
+        except Exception as _ge:
+            print(f"[GITD Commit] warning: {_ge}")
+    else:
+        try:
+            from core_search_schema import reindex_plate_search_document
+            reindex_plate_search_document(conn, slide_id)
+            conn.commit()
+        except Exception:
+            try:
+                conn.commit()
+            except Exception:
+                pass
+
     conn.close()
 
     # Build List of Tables Impacted audit
@@ -835,6 +921,13 @@ def commit_curator_approval(
             "rows_impacted": new_aliases_count,
             "description": f"{new_aliases_count} phonetic and spelling aliases registered"
         })
+    if gitd_res and gitd_res.get("status") == "success":
+        tables_impacted.extend([
+            {"table_name": "plate_object_metadata", "operation": "UPSERT", "rows_impacted": 1, "description": "GITD primary sculptural identification metadata stored"},
+            {"table_name": "plate_annotations", "operation": "INSERT", "rows_impacted": gitd_res.get("annotations_count", 0), "description": "Independent spatial OCR annotations & hotspots stored"},
+            {"table_name": "plate_taxonomy", "operation": "UPSERT", "rows_impacted": len(gitd_res.get("tags_committed", [])), "description": "Evidence-backed Tier 1-3 taxonomy mappings indexed"},
+            {"table_name": "search_documents", "operation": "UPSERT", "rows_impacted": 1, "description": "Hybrid TSVECTOR + metadata search index refreshed"},
+        ])
 
     return {
         "status": "success",

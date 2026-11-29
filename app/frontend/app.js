@@ -17,6 +17,21 @@ function formatThumbUrl(url, width = 480) {
   return full;
 }
 
+// 3-digit plate display (001..999) across all studies, automatically expanding to 4+ digits at 1000+.
+function formatPlateNum(num, total = 0) {
+  const n = Math.max(1, Number(num) || 1);
+  const t = Math.max(0, Number(total) || 0);
+  const padW = (n > 999 || t > 999) ? Math.max(4, String(Math.max(n, t)).length) : 3;
+  return String(n).padStart(padW, "0");
+}
+
+function isSeriesOngoingObj(ser) {
+  if (!ser) return false;
+  const st = String(ser.study_status || "").trim().toLowerCase();
+  if (st) return st === "ongoing";
+  return Number(ser.id || ser.series_id) === 9;
+}
+
 
 // ============================================================================
 // PASSWORDLESS MAGIC LINK AUTHENTICATION (Clean & Secure)
@@ -2511,14 +2526,17 @@ async function loadOcrContext() {
     state.ocrStudies = data.studies || [];
     state.ocrSeries = data.series || [];
     state.ocrCategories = data.categories || [];
+    state.ocrProfiles = data.profiles || [];
     state.selectedStudyId = state.selectedStudyId || "1";
 
     const curSeries = state.ocrSeries.find(s => String(s.id) === String(state.selectedStudyId));
     if (curSeries) {
       state.selectedStudySlug = curSeries.slug;
+      state.selectedSeriesId = curSeries.id;
     } else if (state.ocrSeries.length > 0) {
       state.selectedStudyId = state.ocrSeries[0].id;
       state.selectedStudySlug = state.ocrSeries[0].slug;
+      state.selectedSeriesId = state.ocrSeries[0].id;
     }
 
     renderOcrStudySelect();
@@ -2559,11 +2577,16 @@ function renderNewStudySeriesSelect() {
 
 window.handleStudySelectChange = function (studyId) {
   state.selectedStudyId = studyId;
+  state.selectedSeriesId = parseInt(studyId, 10) || null;
   const found = (state.ocrSeries || []).find(s => String(s.id) === String(studyId));
   if (found) {
     state.selectedStudySlug = found.slug;
+    state.selectedSeriesId = found.id;
   }
   updateTargetStudyDisplay();
+  if (state.ocrPlates && state.ocrPlates.length > 0 && typeof inferStudyGroups === "function") {
+    inferStudyGroups();
+  }
 };
 
 function updateTargetStudyDisplay() {
@@ -2576,6 +2599,32 @@ function updateTargetStudyDisplay() {
     if (seriesLabel) seriesLabel.textContent = `Scope: ${found.scope || 'General'}`;
     if (countLabel) countLabel.textContent = `Status: ${found.status || 'Active'}`;
     if (displayLabel) displayLabel.textContent = `${found.name} (Series #${found.id})`;
+  }
+
+  // Auto-toggle Series-Specific AI Processing Profile banner (e.g. GITD V1.0 — Series #9)
+  const banner = document.getElementById("ocrSeriesProfileBanner");
+  if (banner) {
+    const prof = (state.ocrProfiles || []).find(
+      p => String(p.series_id) === String(state.selectedStudyId) || (found && p.series_slug === found.slug)
+    );
+    const isGitdSeries = prof || (found && (Number(found.id) === 9 || found.slug === "god-is-in-the-details"));
+    if (isGitdSeries) {
+      banner.style.display = "block";
+      const badgeEl = document.getElementById("ocrActiveProfileBadge");
+      const titleEl = document.getElementById("ocrActiveProfileTitle");
+      const verEl = document.getElementById("ocrProfileEditVer");
+      const idEl = document.getElementById("ocrProfileEditId");
+      const instEl = document.getElementById("ocrProfileInstructionsInput");
+      if (prof) {
+        if (badgeEl) badgeEl.textContent = `${prof.profile_id.replace("_V1", "")} V${prof.version || "1.0"}`;
+        if (titleEl) titleEl.textContent = `${prof.name} · ${prof.reference_examples_count || 1} Training Reference(s)`;
+        if (verEl) verEl.textContent = prof.version || "1.0";
+        if (idEl) idEl.textContent = prof.profile_id;
+        if (instEl && !instEl.dataset.dirty) instEl.value = prof.prompt_instructions || "";
+      }
+    } else {
+      banner.style.display = "none";
+    }
   }
 }
 
@@ -2756,6 +2805,7 @@ async function handleFileUpload(fileOrFiles) {
       fd.append("file", files[k]);
       fd.append("files", files[k]);
       fd.append("study_slug", studySlug);
+      if (state.selectedStudyId) fd.append("series_id", String(state.selectedStudyId));
       fd.append("engine", engine);
       try {
         const res = await fetch(`${API_BASE}/api/ocr/upload`, { method: "POST", body: fd, signal: controller.signal });
@@ -2763,6 +2813,10 @@ async function handleFileUpload(fileOrFiles) {
         if (!res.ok) throw new Error(data.detail || "Image rejected by server.");
         const p = (data.uploaded_slides && data.uploaded_slides[0]) ? data.uploaded_slides[0] : data;
         const cleaned = p.cleaned_ocr || "";
+        const mappedProps = (p.proposals || data.proposals || []).map(pr => ({
+          ...pr,
+          approved: pr.approved !== undefined ? !!pr.approved : pr.initial_state !== "unselected",
+        }));
         results[k] = {
           ok: true, plate: {
             image_url: p.image_url,
@@ -2770,9 +2824,11 @@ async function handleFileUpload(fileOrFiles) {
             cleaned_ocr: cleaned,
             word_count: p.word_count || (cleaned ? cleaned.split(/\s+/).length : 0),
             engine_used: p.engine_used || data.engine_used,
-            slide_title: (files[k].name || `Plate ${k + 1}`).replace(/\.[^.]+$/, ""),
-            proposals: (p.proposals || data.proposals || []).map(pr => ({ ...pr, approved: pr.approved !== false })),
-            structured_metadata: p.structured_metadata || data.structured_metadata || null
+            slide_title: p.inferred_title || data.inferred_title || (files[k].name || `Plate ${k + 1}`).replace(/\.[^.]+$/, ""),
+            proposals: mappedProps,
+            _initialProposals: JSON.parse(JSON.stringify(mappedProps)),
+            structured_metadata: p.structured_metadata || data.structured_metadata || null,
+            active_profile: p.active_profile || data.active_profile || null,
           }
         };
       } catch (err) {
@@ -2864,7 +2920,7 @@ function renderOcrBatchStrip() {
   thumbs.innerHTML = plates.map((p, idx) => `
     <div class="ocr-batch-thumb" onclick="showOcrPlate(${idx})" title="Plate ${idx + 1}"
          style="flex:0 0 auto; width:58px; height:58px; border-radius:var(--radius-sm); overflow:hidden; cursor:pointer; outline:1px solid var(--line); position:relative;">
-      <img src="${formatImageUrl(p.image_url)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" style="width:100%; height:100%; object-fit:cover;" alt="Plate ${idx + 1}" />
+      <img src="${formatImageUrl(p.image_url)}" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" style="width:100%; height:100%; object-fit:cover; object-position:top center;" alt="Plate ${idx + 1}" />
       <span style="position:absolute; bottom:0; right:0; background:rgba(0,0,0,0.6); color:#fff; font-size:9px; padding:1px 4px; border-top-left-radius:4px;">${idx + 1}</span>
     </div>
   `).join("");
@@ -2926,6 +2982,21 @@ function showOcrPlate(i) {
   updatePrecommitImpact(plate.proposals);
   updateOcrInferredStudy(i);
   renderDetailStudyControls(i);
+
+  const gitdTabBtn = document.getElementById("ocrTabGitdBtn");
+  const isGitdPlate = !!(plate.structured_metadata && plate.structured_metadata.profile_id === "GITD_V1");
+  if (gitdTabBtn) {
+    gitdTabBtn.style.display = isGitdPlate ? "inline-flex" : "none";
+  }
+  if (isGitdPlate && typeof window.renderOcrGitdReviewPanel === "function") {
+    window.renderOcrGitdReviewPanel(i);
+    if (!plate._gitdAutoShown) {
+      plate._gitdAutoShown = true;
+      ocrSwitchTab("gitd");
+    }
+  } else if (!isGitdPlate && document.getElementById("ocrPanelGitd")?.style.display === "block") {
+    ocrSwitchTab("clean");
+  }
 
   const jsonTextarea = document.getElementById("ocrStructuredJsonTextarea");
   if (jsonTextarea) {
@@ -3026,8 +3097,8 @@ window.renderDetailStudyControls = renderDetailStudyControls;
 
 // Detail-pane tab switching (Cleaned / Raw / Proposals).
 function ocrSwitchTab(which) {
-  const map = { clean: "ocrPanelClean", raw: "ocrPanelRaw", json: "ocrPanelJson" };
-  const btnMap = { clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", json: "ocrTabJsonBtn" };
+  const map = { gitd: "ocrPanelGitd", clean: "ocrPanelClean", raw: "ocrPanelRaw", json: "ocrPanelJson" };
+  const btnMap = { gitd: "ocrTabGitdBtn", clean: "ocrTabCleanBtn", raw: "ocrTabRawBtn", json: "ocrTabJsonBtn" };
   Object.keys(map).forEach(k => {
     const panel = document.getElementById(map[k]);
     const btn = document.getElementById(btnMap[k]);
@@ -3242,11 +3313,28 @@ async function inferStudyGroups() {
   const plates = state.ocrPlates || [];
   if (!plates.length) return;
 
+  const activeSeriesId = parseInt(state.selectedSeriesId || state.selectedStudyId, 10) || null;
+  const isNumericSeriesSel = /^\d+$/.test(String(state.selectedStudyId || ""));
+  const activeSeriesObj = (state.ocrSeries || []).find(s => Number(s.id) === activeSeriesId);
+  const isOngoingSel = isSeriesOngoingObj(activeSeriesObj) || activeSeriesId === 9;
+
   const buildFallback = () => {
     plates.forEach(p => { if (p.is_public === undefined) p.is_public = false; });
+    if (isOngoingSel) {
+      state.ocrGroups = plates.map((p, i) => ({
+        gid: `g${i + 1}`,
+        study_id: null,
+        study_title: (p && p.slide_title) || `Archival Study ${i + 1}`,
+        study_number: "",
+        access_level: "member_only",
+        is_front_matter: false,
+        plate_indices: [i]
+      }));
+      return;
+    }
     state.ocrGroups = [{
       gid: "g1",
-      study_id: state.selectedStudyId || null,
+      study_id: isNumericSeriesSel ? null : (state.selectedStudyId || null),
       study_title: (plates[0] && plates[0].slide_title) || "Curated Iconography Study",
       study_number: "Study 001",
       access_level: "member_only",
@@ -3257,14 +3345,17 @@ async function inferStudyGroups() {
 
   try {
     const payload = {
-      series_id: state.selectedSeriesId || null,
+      series_id: activeSeriesId,
       plates: plates.map((p, i) => ({
         index: i, slide_number: i + 1, slide_title: p.slide_title,
         raw_ocr: p.raw_ocr || "", cleaned_ocr: p.cleaned_ocr || "", image_url: p.image_url
       }))
     };
     const res = await fetch(`${API_BASE}/api/ocr/infer-groups`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
     });
     if (!res.ok) {
       const e = await res.json().catch(() => ({}));
@@ -3381,7 +3472,7 @@ function renderOcrWorkbench() {
       <div class="ocr-study-card">
         <div class="ocr-study-card-head">
           <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap;">
-            <input value="${escapeHtml(g.study_number || "")}" onchange="ocrSetGroupNumber('${g.gid}', this.value)" title="Study number" style="width:78px; font-size:11px; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:var(--paper); color:var(--ink);" />
+            <input value="${escapeHtml(g.study_number || "")}" onchange="ocrSetGroupNumber('${g.gid}', this.value)" title="Study number" style="width:96px; font-size:11px; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:var(--paper); color:var(--ink);" />
             ${attachedBadge} ${frontBadge}
           </div>
           <input value="${escapeHtml(g.study_title || "")}" onchange="ocrRenameGroup('${g.gid}', this.value)" title="Study title" style="width:100%; font-size:13px; font-weight:700; padding:5px 8px; border:1px solid var(--line); border-radius:4px; background:var(--paper); color:var(--ink); box-sizing:border-box;" />
@@ -3862,14 +3953,27 @@ async function handleCuratorApproval() {
   // every plate carries its per-plate is_public flag.
   let groups = (state.ocrGroups && state.ocrGroups.length) ? state.ocrGroups : null;
   if (!groups) {
+    const isNumericSeriesSel = /^\d+$/.test(String(state.selectedStudyId || ""));
+    const activeSid = parseInt(state.selectedSeriesId || state.selectedStudyId, 10) || null;
+    const activeSerObj = (state.ocrSeries || []).find(s => Number(s.id) === activeSid);
     const targetStudy = (state.ocrStudies || []).find(s => s.id === state.selectedStudyId);
-    groups = [{
-      study_id: state.selectedStudyId || "s_ganesa_001",
-      study_title: targetStudy ? targetStudy.title : "Curated Iconography Study",
-      study_number: "Study 001",
-      access_level: "member_only",
-      plate_indices: plates.map((_, i) => i)
-    }];
+    if (isSeriesOngoingObj(activeSerObj) || activeSid === 9) {
+      groups = plates.map((p, i) => ({
+        study_id: null,
+        study_title: (p && p.slide_title) || `Archival Study ${i + 1}`,
+        study_number: "",
+        access_level: "member_only",
+        plate_indices: [i]
+      }));
+    } else {
+      groups = [{
+        study_id: isNumericSeriesSel ? null : (state.selectedStudyId || "s_ganesa_001"),
+        study_title: targetStudy ? targetStudy.title : "Curated Iconography Study",
+        study_number: "Study 001",
+        access_level: "member_only",
+        plate_indices: plates.map((_, i) => i)
+      }];
+    }
   }
 
   const slides = [];
@@ -3893,17 +3997,24 @@ async function handleCuratorApproval() {
         cleaned_ocr: plate.cleaned_ocr,
         approved_proposals: approvedProposals.map(p => ({
           term_id: p.term_id,
-          canonical_name: p.canonical_name,
-          iast_name: p.iast_name,
+          canonical_name: p.canonical_name || p.candidate,
+          candidate: p.candidate || p.canonical_name,
+          iast_name: p.iast_name || p.canonical_name,
+          aliases: p.aliases || [],
           category: p.category,
+          relevance_level: p.relevance_level || "Material",
           confidence: p.confidence,
-          evidence_snippet: p.evidence_snippet
+          evidence_snippet: p.evidence_snippet || p.evidence_text,
+          evidence_text: p.evidence_text || p.evidence_snippet,
+          approved: true
         })),
         ocr_engine: plate.engine_used || engine,
         is_public: !!plate.is_public,
         study_title: g.study_title,
         study_number: g.study_number,
-        access_level: g.access_level || "member_only"
+        access_level: g.access_level || "member_only",
+        series_id: parseInt(state.selectedStudyId, 10) || undefined,
+        structured_metadata: plate.structured_metadata || null
       });
     });
   });
@@ -5745,8 +5856,8 @@ function renderCollectionsGrid(filterStatus) {
     const statusLabel = STATUS_LABELS[statusKey] || "Ongoing";
 
     card.innerHTML = `
-      <div class="col-card-img-wrap" style="cursor:pointer;">
-        <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+        <div class="col-card-img-wrap" style="cursor:pointer;">
+          <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" style="object-position:top center;" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row col-card-badge-row-end">
           <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
         </div>
@@ -5902,13 +6013,29 @@ window.loadSeriesDrilldown = async function (seriesId) {
     if (titleEl) titleEl.textContent = ser.name;
     if (scopeEl) scopeEl.textContent = ser.scope || "Curated iconographic documentation arranged in sequential order.";
     if (statsEl) {
-      statsEl.innerHTML = `
-        <span><strong>${ser.total_plates}</strong> Total Plates</span>
-        <span>·</span>
-        <span style="color:var(--accent); font-weight:600;">Plates 1–${ser.public_plates || 3} Open Access</span>
-        <span>·</span>
-        <span>Plates ${(ser.public_plates || 3) + 1}–${ser.total_plates} Scholar Access</span>
-      `;
+      const totCnt = Number(ser.total_plates) || plates.length;
+      const pubCnt = Number(ser.public_plates) || 3;
+      const fmtP = (n) => formatPlateNum(n, totCnt);
+      const isRevChrono = isSeriesOngoingObj(ser) || (plates.length > 1 && Number(plates[0].plate_number) > Number(plates[plates.length - 1].plate_number));
+      if (isRevChrono) {
+        const openStart = Math.max(1, totCnt - pubCnt + 1);
+        const scholEnd = Math.max(1, openStart - 1);
+        statsEl.innerHTML = `
+          <span><strong>${totCnt}</strong> Total Plates (Newest First)</span>
+          <span>·</span>
+          <span style="color:var(--accent); font-weight:600;">Plates ${fmtP(openStart)}–${fmtP(totCnt)} Open Access</span>
+          <span>·</span>
+          <span>Plates ${fmtP(1)}–${fmtP(scholEnd)} Scholar Access</span>
+        `;
+      } else {
+        statsEl.innerHTML = `
+          <span><strong>${totCnt}</strong> Total Plates</span>
+          <span>·</span>
+          <span style="color:var(--accent); font-weight:600;">Plates ${fmtP(1)}–${fmtP(pubCnt)} Open Access</span>
+          <span>·</span>
+          <span>Plates ${fmtP(Math.min(totCnt, pubCnt + 1))}–${fmtP(totCnt)} Scholar Access</span>
+        `;
+      }
     }
     if (actionsEl) {
       actionsEl.innerHTML = `
@@ -5931,7 +6058,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
 
       card.innerHTML = `
         <div class="col-card-img-wrap" style="cursor:pointer; overflow:hidden;">
-          <img src="${formatThumbUrl(p.image_url || p.thumbnail_url, 480)}" alt="${sanitizeHTML(p.title)}"${!canAccess ? ' style="filter:blur(5px) brightness(0.82); transform:scale(1.04);"' : ''} loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
+          <img src="${formatThumbUrl(p.image_url || p.thumbnail_url, 480)}" alt="${sanitizeHTML(p.title)}" style="object-position:top center; transform-origin:top center;${!canAccess ? ' filter:blur(5px) brightness(0.82); transform:scale(1.04);' : ''}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
           <div class="col-card-badge-row">
             <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${p.plate_badge}</span>
             ${isPublic
@@ -8844,7 +8971,7 @@ function buildLeafFaceHTML(plateIdx, isNotesPage) {
   }
 
   const plateNum = plate.plate_number || (plateIdx + 1);
-  const padNum = String(plateNum).padStart(2, "0");
+  const padNum = formatPlateNum(plateNum, plates.length);
 
   if (isNotesPage) {
     const canAccess = Boolean(plate.can_access);
@@ -9169,14 +9296,14 @@ function renderBookSpread() {
   const titleEl = document.getElementById("readerTomeTitle");
   const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
 
-  const padPlate = String(plate.plate_number || (currentBookPageIndex + 1)).padStart(2, '0');
+  const padPlate = formatPlateNum(plate.plate_number || (currentBookPageIndex + 1), totalPlates);
   const allBooksList = (loadedCollectionsData || []).filter(s => (s.total_plates || s.total_slides || 0) > 0);
   const bookIdx = allBooksList.findIndex(b => b.id === ser.id);
   const bookNumber = bookIdx >= 0 ? bookIdx + 1 : (ser.id || 1);
   if (volEl) volEl.textContent = `Book ${bookNumber}`;
   if (titleEl) titleEl.textContent = ser.name || "Iconographic Study";
   if (chapPillLabel) {
-    chapPillLabel.textContent = `Plate ${plate.plate_number || (currentBookPageIndex + 1)} of ${totalPlates} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
+    chapPillLabel.textContent = `Plate ${padPlate} of ${formatPlateNum(totalPlates, totalPlates)} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
   // Left Page: Plate Folio
@@ -11501,8 +11628,12 @@ window.checkAuthQueryParams = function () {
     const params = new URLSearchParams(window.location.search);
     const entryId = (params.get("entry") || "").trim();
     const highlightTerm = (params.get("highlight") || "").trim();
+    const annId = (params.get("ann") || "").trim();
     if (highlightTerm) {
       _uavState.highlightTerm = highlightTerm;
+    }
+    if (annId) {
+      _uavState.highlightAnnotationId = annId;
     }
     if (entryId) {
       setTimeout(() => {
@@ -11664,9 +11795,12 @@ function _buildEntryCitation(plate, seriesObj) {
   const permUrl = entryId ? `${origin}/?entry=${encodeURIComponent(entryId)}` : origin;
   const accessed = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
+  const plateLabel = plate.plate_badge || `Plate ${formatPlateNum(plateNum)}`;
   const locatorParts = [seriesName];
-  if (studyNum) locatorParts.push(studyNum.replace(/•/g, "·"));
-  locatorParts.push(`Plate ${String(plateNum).padStart(2, "0")}`);
+  if (studyNum && !/^plate\s+\d+$/i.test(studyNum)) {
+    locatorParts.push(studyNum.replace(/•/g, "·"));
+  }
+  locatorParts.push(plateLabel);
 
   let cit = `Five Metal Masonry. “${rawTitle}.” ${locatorParts.join(", ")}. Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry.`;
   if (pubDate) cit += ` ${pubDate}.`;
@@ -11675,10 +11809,14 @@ function _buildEntryCitation(plate, seriesObj) {
 }
 
 function _applyUavTransform() {
+  const layer = document.getElementById("uavTransformLayer");
   const img = document.getElementById("uavPlateImg");
   const pct = document.getElementById("uavZoomPct");
+  const target = layer || img;
+  if (target) {
+    target.style.transform = `translate(${_uavState.panX}px, ${_uavState.panY}px) scale(${_uavState.zoom})`;
+  }
   if (img) {
-    img.style.transform = `translate(${_uavState.panX}px, ${_uavState.panY}px) scale(${_uavState.zoom})`;
     img.style.cursor = _uavState.zoom > 1 ? (_uavState.isDragging ? "grabbing" : "grab") : "default";
   }
   if (pct) pct.textContent = `${Math.round(_uavState.zoom * 100)}%`;
@@ -11689,6 +11827,7 @@ window.uavResetZoom = function () {
   _uavState.panX = 0;
   _uavState.panY = 0;
   _applyUavTransform();
+  if (typeof window.uavClearHotspotHighlight === "function") window.uavClearHotspotHighlight();
 };
 
 window.uavAdjustZoom = function (delta) {
@@ -11712,6 +11851,9 @@ window.setArchivalViewerMode = function (mode) {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
+  if (typeof window.syncUavHotspotLayerBounds === "function") {
+    setTimeout(() => window.syncUavHotspotLayerBounds(), 40);
+  }
 };
 
 window.toggleUavFullscreen = function () {
@@ -11742,7 +11884,7 @@ window.closeArchivalViewer = function () {
 
 async function _ensurePlateEditorialHydrated(plate) {
   const pid = plate.id || plate.slide_id;
-  if (!pid || (plate.plate_text && plate.iconographic_tags && plate.iconographic_tags.length)) {
+  if (!pid || (plate.plate_text && plate.iconographic_tags && plate.iconographic_tags.length && plate.gitd !== undefined)) {
     return plate;
   }
   try {
@@ -11774,8 +11916,9 @@ async function _renderCurrentUavPlate() {
   uavResetZoom();
   const plate = await _ensurePlateEditorialHydrated(rawPlate);
 
+  const pNumVal = Number(plate.plate_number) || (_uavState.index + 1);
   const serName = (plate.series_name || _uavState.series?.name || "ICONOGRAPHIC DOCUMENTATION").toUpperCase();
-  const stNum = (plate.study_number || `PLATE ${String(plate.plate_number || (_uavState.index + 1)).padStart(2, "0")}`).toUpperCase();
+  const stNum = (plate.plate_badge || `Plate ${formatPlateNum(pNumVal, total)}`).toUpperCase();
   const kickerEl = document.getElementById("uavKicker");
   const titleEl = document.getElementById("uavTitle");
   if (kickerEl) kickerEl.textContent = `${serName} · ${stNum}`;
@@ -11783,8 +11926,14 @@ async function _renderCurrentUavPlate() {
 
   const imgEl = document.getElementById("uavPlateImg");
   if (imgEl) {
+    imgEl.onload = () => {
+      if (typeof window.syncUavHotspotLayerBounds === "function") window.syncUavHotspotLayerBounds();
+    };
     imgEl.src = formatImageUrl(plate.image_url || plate.thumbnail_url || "");
     imgEl.alt = plate.title || "Original archival plate";
+    if (imgEl.complete && typeof window.syncUavHotspotLayerBounds === "function") {
+      setTimeout(() => window.syncUavHotspotLayerBounds(), 20);
+    }
   }
 
   // 1. Overview
@@ -11798,6 +11947,11 @@ async function _renderCurrentUavPlate() {
     } else {
       ovSec.style.display = "none";
     }
+  }
+
+  // 1b. GITD Categorised Iconographic Details + Contextual Tags + Hotspot Zoom (Sections 12-14)
+  if (typeof window.renderUavGitdDetails === "function") {
+    window.renderUavGitdDetails(plate);
   }
 
   // 2. Plate Text (Copy Text copies ONLY this transcription; highlight searched term when arriving from Relevance Map)
@@ -11815,12 +11969,13 @@ async function _renderCurrentUavPlate() {
     }
   }
 
-  // 3. Additional Notes (Reviewed material ONLY; hide completely when empty)
+  // 3. Additional Notes (Reviewed material ONLY; hide when GITD structured details table is already shown to avoid duplicate display)
   const anSec = document.getElementById("uavAdditionalNotesSec");
   const anBody = document.getElementById("uavAdditionalNotesBody");
   const anTxt = (plate.additional_notes || "").trim();
+  const hasGitdStructured = !!(plate.gitd && plate.gitd.has_gitd_data && Array.isArray(plate.gitd.annotations) && plate.gitd.annotations.length);
   if (anSec && anBody) {
-    if (anTxt) {
+    if (anTxt && !hasGitdStructured) {
       anBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(anTxt), _uavState.highlightTerm);
       anSec.style.display = "block";
     } else {
@@ -11872,11 +12027,11 @@ async function _renderCurrentUavPlate() {
   const nextBtn = document.getElementById("uavNextBtn");
   const indEl = document.getElementById("uavPlateIndicator");
   const serBtn = document.getElementById("uavDownloadSeriesPdfBtn");
-  const pNum = plate.plate_number || (_uavState.index + 1);
+  const pNum = Number(plate.plate_number) || (_uavState.index + 1);
   if (indEl) {
     indEl.textContent = total > 1
-      ? `Plate ${String(pNum).padStart(2, "0")} of ${String(total).padStart(2, "0")}`
-      : `Plate ${String(pNum).padStart(2, "0")}`;
+      ? `Plate ${formatPlateNum(pNum, total)} of ${formatPlateNum(total, total)}`
+      : `Plate ${formatPlateNum(pNum, total)}`;
   }
   if (prevBtn) prevBtn.disabled = _uavState.index <= 0;
   if (nextBtn) nextBtn.disabled = _uavState.index >= total - 1;
@@ -12346,5 +12501,463 @@ window.loadAdminSearchAnalytics = async function () {
     `;
   } catch (err) {
     container.innerHTML = `<div style="padding:14px; color:var(--danger); font-size:13px;">Could not load analytics: ${sanitizeHTML(err.message)}</div>`;
+  }
+};
+
+// ============================================================================
+// GITD V1.0 — SERIES-SPECIFIC VISUAL OCR STUDIO, REPROCESSING & VIEWER HOTSPOTS
+// ============================================================================
+window.toggleOcrProfileEditor = function (forceState) {
+  const el = document.getElementById("ocrProfileEditorDrawer");
+  if (!el) return;
+  const open = typeof forceState === "boolean" ? forceState : el.style.display === "none";
+  el.style.display = open ? "block" : "none";
+};
+
+window.saveOcrProfileInstructions = async function () {
+  const statusEl = document.getElementById("ocrProfileSaveStatus");
+  const instEl = document.getElementById("ocrProfileInstructionsInput");
+  const idEl = document.getElementById("ocrProfileEditId");
+  const profId = (idEl?.textContent || "GITD_V1").trim();
+  if (!instEl) return;
+  if (statusEl) { statusEl.textContent = "Saving profile version…"; statusEl.style.color = "var(--muted)"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/profiles/${encodeURIComponent(profId)}`, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt_instructions: instEl.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    const updated = data.profile;
+    state.ocrProfiles = (state.ocrProfiles || []).map(p => p.profile_id === profId ? updated : p);
+    instEl.dataset.dirty = "";
+    updateTargetStudyDisplay();
+    if (statusEl) {
+      statusEl.textContent = `✓ Saved as v${updated.version}`;
+      statusEl.style.color = "var(--gold, #ebc46f)";
+    }
+  } catch (err) {
+    if (statusEl) { statusEl.textContent = `Error: ${err.message}`; statusEl.style.color = "var(--danger)"; }
+  }
+};
+
+window.toggleGitdReprocessDrawer = async function () {
+  const drawer = document.getElementById("ocrGitdReprocessDrawer");
+  if (!drawer) return;
+  const open = drawer.style.display === "none";
+  drawer.style.display = open ? "block" : "none";
+  if (open) await window.loadGitdSeriesPlatesForReprocess();
+};
+
+window.loadGitdSeriesPlatesForReprocess = async function () {
+  const listEl = document.getElementById("gitdSeriesPlatesList");
+  if (!listEl) return;
+  listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">Loading God is in the Details plates…</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/series/9/plates`, { credentials: "include" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    const plates = data.plates || [];
+    if (!plates.length) {
+      listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">No plates found in God is in the Details yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 6px 8px; border-bottom:1px solid var(--line); margin-bottom:6px; font-size:12px;">
+        <label style="display:inline-flex; align-items:center; gap:6px; font-weight:600; cursor:pointer;">
+          <input type="checkbox" checked onchange="document.querySelectorAll('.gitd-reproc-chk').forEach(c => c.checked = this.checked)" />
+          Select All (${plates.length} plates)
+        </label>
+        <span style="color:var(--muted);">Permanent URLs &amp; access levels preserved</span>
+      </div>
+      ${plates.map(p => `
+        <label style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 8px; border-bottom:1px dashed var(--line); font-size:12.5px; cursor:pointer;">
+          <span style="display:inline-flex; align-items:center; gap:8px;">
+            <input type="checkbox" class="gitd-reproc-chk" value="${_escHtml(p.plate_id)}" checked />
+            ${p.study_number ? `<span style="color:var(--accent); font-weight:700; font-size:11.5px;">${_escHtml(p.study_number)}</span> &middot;` : ""}
+            <strong>${_escHtml(p.slide_title || p.plate_id)}</strong>
+            <code style="font-size:11px; color:var(--muted);">${_escHtml(p.plate_id)}</code>
+          </span>
+          <span style="font-size:11.5px; color:var(--muted); white-space:nowrap;">
+            ${p.annotations_count || 0} ann &middot; ${(p.tags || []).length} tags
+          </span>
+        </label>
+      `).join("")}
+    `;
+  } catch (err) {
+    listEl.innerHTML = `<div style="padding:12px; color:var(--danger); font-size:12.5px;">Failed to load plates: ${_escHtml(err.message)}</div>`;
+  }
+};
+
+window.runGitdSeriesReprocess = async function (mode) {
+  const outEl = document.getElementById("gitdReprocessDiffOutput");
+  const chks = Array.from(document.querySelectorAll(".gitd-reproc-chk:checked")).map(c => c.value);
+  const preserve = !!document.getElementById("gitdPreserveApprovedChk")?.checked;
+  if (!chks.length) {
+    if (typeof showToast === "function") showToast("Select at least one GITD plate to reprocess.");
+    return;
+  }
+  if (outEl) {
+    outEl.innerHTML = `<div style="padding:14px; color:var(--gold, #ebc46f); font-size:12.5px;">Running GITD V1.0 ${mode === "commit" ? "reprocessing & search re-indexing" : "comparison preview"} on ${chks.length} plate(s)…</div>`;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/reprocess-gitd`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plate_ids: chks, mode, preserve_approved: preserve }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    const items = data.items || [];
+    if (outEl) {
+      outEl.innerHTML = `
+        <div style="background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:12.5px;">
+          <div style="font-weight:700; color:${mode === "commit" ? "#16a34a" : "var(--gold,#ebc46f)"}; margin-bottom:8px;">
+            ${mode === "commit" ? `✓ Reprocessed & re-indexed ${items.length} GITD plate(s)` : `Preview Comparison (${items.length} plate(s))`}
+          </div>
+          ${items.map(it => {
+            const obj = it.after?.object_metadata || {};
+            return `
+              <div style="padding:8px 0; border-top:1px solid var(--line);">
+                <div><strong>${_escHtml(it.plate_id)}</strong>: <span style="color:var(--muted);">${_escHtml(it.before?.slide_title || "")}</span> &rarr; <strong style="color:var(--gold,#ebc46f);">${_escHtml(obj.plate_title || obj.divine_form || "")}</strong> (${_escHtml(obj.period_original || "period n/a")} &middot; ${_escHtml(obj.current_location_original || "location n/a")})</div>
+                <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+                  Spatial annotations: <b>${it.after?.annotations_count || 0}</b> &middot;
+                  Added tags: <span style="color:#16a34a;">${_escHtml((it.after?.added_tags || []).join(", ") || "none")}</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+    if (mode === "commit") await window.loadGitdSeriesPlatesForReprocess();
+  } catch (err) {
+    if (outEl) outEl.innerHTML = `<div style="padding:12px; color:var(--danger); font-size:12.5px;">Reprocess error: ${_escHtml(err.message)}</div>`;
+  }
+};
+
+window.renderOcrGitdReviewPanel = function (plateIdx) {
+  const container = document.getElementById("ocrGitdReviewContainer");
+  const plate = (state.ocrPlates || [])[plateIdx];
+  if (!container || !plate || !plate.structured_metadata) return;
+  const sm = plate.structured_metadata;
+  const obj = sm.object_metadata || {};
+  const loc = obj.current_location || {};
+  const anns = sm.annotations || [];
+  const props = plate.proposals || [];
+  const selCount = props.filter(p => p.approved !== false).length;
+
+  container.innerHTML = `
+    <div class="gitd-review-wrap">
+      <div class="gitd-review-card">
+        <div class="gitd-review-eyebrow">1 · OBJECT IDENTIFICATION METADATA (STRICT EVIDENCE ONLY)</div>
+        <div class="gitd-meta-grid">
+          <div><label>Sculpture / Divine Form</label><strong>${_escHtml(obj.plate_title || obj.divine_form || "—")}</strong></div>
+          <div><label>Period (Stated / Normalised)</label><strong>${_escHtml(obj.period_original || "Not stated")}</strong> <span class="gitd-sub">${obj.year_start ? `(${obj.year_start}–${obj.year_end} CE)` : ""}</span></div>
+          <div><label>Current Location</label><strong>${_escHtml(obj.current_location_original || loc.institution || "Not stated")}</strong> <span class="gitd-sub">${_escHtml([loc.city, loc.state].filter(Boolean).join(", "))}</span></div>
+          <div><label>Dynasty / Provenance</label><strong>${_escHtml(obj.dynasty || "Not explicitly stated (null)")}</strong></div>
+        </div>
+      </div>
+
+      <div class="gitd-review-card">
+        <div class="gitd-review-eyebrow">2 · SPATIAL OCR ANNOTATIONS (${anns.length} INDEPENDENT OBSERVATIONS)</div>
+        <div class="gitd-ann-list">
+          ${anns.map((a, idx) => `
+            <div class="gitd-ann-row">
+              <span class="gitd-ann-num">${String(idx + 1).padStart(2, "0")}</span>
+              <div style="flex:1;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong>${_escHtml(a.feature_name || `Observation ${idx + 1}`)}</strong>
+                  <span class="gitd-cat-pill">${_escHtml(a.primary_category || "Sculptural Detail")}</span>
+                  ${(a.uncertain_words && a.uncertain_words.length) ? `<span class="gitd-warn-pill">Review OCR: ${_escHtml(a.uncertain_words.join(", "))}</span>` : ""}
+                </div>
+                <div style="font-size:12.5px; color:var(--ink-soft); margin-top:3px;">${_escHtml(a.original_text || "")}</div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="gitd-review-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <div class="gitd-review-eyebrow" style="margin-bottom:2px;">3 · REVIEW GENERATED TAXONOMY TAGS (SELECTED: ${selCount} OF ${props.length})</div>
+            <div style="font-size:11.5px; color:var(--muted);">Uncheck unsupported candidates before committing to the Knowledge Graph.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="sample-btn" onclick="gitdResetProposals(${plateIdx})" style="font-size:11.5px; padding:4px 10px;">Reset</button>
+            <button type="button" class="sample-btn" onclick="gitdCopySelectedTags(${plateIdx})" style="font-size:11.5px; padding:4px 10px;">Copy Selected Tags</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="gitd-tag-table">
+            <thead>
+              <tr>
+                <th>Select</th>
+                <th>Candidate</th>
+                <th>Category / Role</th>
+                <th>Supporting Evidence</th>
+                <th>State</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${props.map((pr, pIdx) => {
+                const checked = pr.approved !== false;
+                const roleMap = { Primary: "Tier 1 · Primary", Material: "Tier 2 · Material", Supporting: "Tier 3 · Supporting" };
+                const roleLbl = roleMap[pr.relevance_level] || pr.relevance_level || "Tier 2";
+                return `
+                  <tr class="${checked ? "" : "is-unselected"}">
+                    <td><input type="checkbox" ${checked ? "checked" : ""} onchange="gitdToggleProposal(${plateIdx}, ${pIdx}, this.checked)" /></td>
+                    <td><strong>${_escHtml(pr.canonical_name || pr.candidate || "")}</strong></td>
+                    <td>${_escHtml(pr.category || "")} <span class="gitd-sub">/ ${_escHtml(roleLbl)}</span></td>
+                    <td style="font-size:12px; color:var(--ink-soft);">${_escHtml(pr.evidence_text || pr.evidence_snippet || "—")}</td>
+                    <td><span class="gitd-state-badge ${checked ? "sel" : "unsel"}">${checked ? (pr.term_id ? "Selected" : "Review New Term") : "Excluded"}</span></td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+window.gitdToggleProposal = function (plateIdx, propIdx, checked) {
+  const plate = (state.ocrPlates || [])[plateIdx];
+  if (!plate || !plate.proposals || !plate.proposals[propIdx]) return;
+  plate.proposals[propIdx].approved = !!checked;
+  renderProposals(plate.proposals);
+  updatePrecommitImpact(plate.proposals);
+  window.renderOcrGitdReviewPanel(plateIdx);
+};
+
+window.gitdResetProposals = function (plateIdx) {
+  const plate = (state.ocrPlates || [])[plateIdx];
+  if (!plate || !plate._initialProposals) return;
+  plate.proposals = JSON.parse(JSON.stringify(plate._initialProposals));
+  renderProposals(plate.proposals);
+  updatePrecommitImpact(plate.proposals);
+  window.renderOcrGitdReviewPanel(plateIdx);
+  if (typeof showToast === "function") showToast("Tag selections reset to initial GITD V1 defaults.");
+};
+
+window.gitdCopySelectedTags = function (plateIdx) {
+  const plate = (state.ocrPlates || [])[plateIdx];
+  if (!plate || !plate.proposals) return;
+  const list = plate.proposals.filter(p => p.approved !== false).map(p => p.canonical_name || p.candidate).filter(Boolean);
+  navigator.clipboard.writeText(list.join("; ")).then(() => {
+    if (typeof showToast === "function") showToast(`Copied ${list.length} selected tags.`);
+  }).catch(() => {});
+};
+
+// Unified Archival Viewer: Categorised GITD Details + Contextual Tags + Hotspot Zoom (Sections 12, 13, 14)
+window.syncUavHotspotLayerBounds = function () {
+  const img = document.getElementById("uavPlateImg");
+  const hsLayer = document.getElementById("uavHotspotLayer");
+  if (!img || !hsLayer) return;
+  const w = img.clientWidth;
+  const h = img.clientHeight;
+  if (w > 0 && h > 0) {
+    hsLayer.style.width = `${w}px`;
+    hsLayer.style.height = `${h}px`;
+  }
+};
+window.addEventListener("resize", () => {
+  if (typeof window.syncUavHotspotLayerBounds === "function") window.syncUavHotspotLayerBounds();
+});
+
+window.uavClearHotspotHighlight = function () {
+  const hsLayer = document.getElementById("uavHotspotLayer");
+  const banner = document.getElementById("uavActiveHotspotBanner");
+  if (hsLayer) {
+    hsLayer.querySelectorAll(".uav-hotspot-box.is-active").forEach(el => el.classList.remove("is-active"));
+  }
+  if (banner) {
+    banner.style.display = "none";
+    banner.innerHTML = "";
+  }
+};
+
+window.uavZoomToAnnotationHotspot = function (annId, zoomIn) {
+  const plate = (_uavState.plates || [])[_uavState.index];
+  const anns = plate?.gitd?.annotations || [];
+  const ann = anns.find(a => a.annotation_id === annId);
+  if (!ann) return;
+
+  // Highlight annotation row in right-hand notes pane
+  document.querySelectorAll(".uav-gitd-detail-row").forEach(r => {
+    r.classList.toggle("is-matched-ann", r.dataset.annId === annId);
+  });
+  const activeRow = document.querySelector(`.uav-gitd-detail-row[data-ann-id="${CSS.escape(annId)}"]`);
+  if (activeRow) activeRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  const bbox = ann.feature_bounding_box;
+  const hsLayer = document.getElementById("uavHotspotLayer");
+  const banner = document.getElementById("uavActiveHotspotBanner");
+  if (hsLayer) {
+    hsLayer.querySelectorAll(".uav-hotspot-box").forEach(el => {
+      el.classList.toggle("is-active", el.dataset.annId === annId);
+    });
+  }
+  if (!bbox || bbox.length !== 4) return;
+
+  // Switch to Plate view on mobile portrait (<= 768px) or Split View on desktop/tablet when user clicks Zoom to Detail from Notes
+  const isMobilePortrait = window.innerWidth <= 768;
+  if (zoomIn && _uavState.mode === "notes") {
+    window.setArchivalViewerMode(isMobilePortrait ? "plate" : "split");
+  }
+
+  const applyZoomAndBanner = () => {
+    window.syncUavHotspotLayerBounds();
+    if (hsLayer) {
+      hsLayer.querySelectorAll(".uav-hotspot-box").forEach(el => {
+        el.classList.toggle("is-active", el.dataset.annId === annId);
+      });
+    }
+    const [bx, by, bw, bh] = bbox;
+    const cx = bx + bw / 2;
+    const cy = by + bh / 2;
+    const img = document.getElementById("uavPlateImg");
+    const stage = document.getElementById("uavStage");
+    if (zoomIn && img) {
+      const rectW = img.clientWidth || 340;
+      const rectH = img.clientHeight || 430;
+      const stageW = stage ? stage.clientWidth : rectW;
+      const stageH = stage ? stage.clientHeight : rectH;
+      const targetZoom = isMobilePortrait ? 2.0 : 2.15;
+      const rawPanX = (0.5 - cx) * rectW * targetZoom;
+      const rawPanY = (0.5 - cy) * rectH * targetZoom;
+      const maxPanX = Math.max(0, (rectW * targetZoom - stageW) / 2);
+      const maxPanY = Math.max(0, (rectH * targetZoom - stageH) / 2);
+      _uavState.zoom = targetZoom;
+      _uavState.panX = Math.round(Math.max(-maxPanX, Math.min(maxPanX, rawPanX)));
+      _uavState.panY = Math.round(Math.max(-maxPanY, Math.min(maxPanY, rawPanY)));
+      _applyUavTransform();
+    }
+
+    if (banner) {
+      const safeAid = _escHtml(annId).replace(/'/g, "\\'");
+      const alreadyZoomed = _uavState.zoom > 1.05;
+      banner.innerHTML = `
+        <div class="uav-hotspot-banner-text">
+          <strong style="color:var(--gold,#ebc46f);">Matched Feature &mdash; ${_escHtml(ann.feature_name || ann.primary_category || "Detail")}</strong>
+          <div class="uav-hotspot-banner-sub">${_escHtml(ann.original_text || "")}</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          ${isMobilePortrait ? `<button type="button" class="uav-inline-action-btn" onclick="setArchivalViewerMode('notes')">&larr; Notes</button>` : (!alreadyZoomed ? `<button type="button" class="uav-inline-action-btn" onclick="uavZoomToAnnotationHotspot('${safeAid}', true)">Zoom to Detail</button>` : "")}
+          <button type="button" class="uav-inline-action-btn" onclick="uavResetZoom()">Reset</button>
+        </div>
+      `;
+      banner.style.display = "flex";
+    }
+  };
+
+  if (zoomIn) {
+    requestAnimationFrame(() => requestAnimationFrame(applyZoomAndBanner));
+  } else {
+    applyZoomAndBanner();
+  }
+};
+
+window.renderUavGitdDetails = function (plate) {
+  const sec = document.getElementById("uavGitdDetailsSec");
+  const body = document.getElementById("uavGitdDetailsBody");
+  const metaBadge = document.getElementById("uavGitdMetaBadge");
+  const hsLayer = document.getElementById("uavHotspotLayer");
+  window.uavClearHotspotHighlight();
+  if (hsLayer) hsLayer.innerHTML = "";
+  if (!sec || !body) return;
+
+  const gitd = plate && plate.gitd;
+  if (!gitd || !gitd.has_gitd_data || !Array.isArray(gitd.annotations) || !gitd.annotations.length) {
+    body.innerHTML = "";
+    sec.style.display = "none";
+    return;
+  }
+
+  const obj = gitd.object_metadata || {};
+  const metaParts = [obj.period_original, obj.institution || obj.current_location_original, obj.state].filter(Boolean);
+  if (metaBadge) metaBadge.textContent = metaParts.join(" · ");
+
+  const hlTerm = (_uavState.highlightTerm || "").trim().toLowerCase();
+  const hlAnnId = (_uavState.highlightAnnotationId || "").trim();
+  let matchedAnnIdToFocus = null;
+
+  // Render subtle hotspot markers on #uavHotspotLayer for annotations that have validated feature_bounding_box
+  if (hsLayer) {
+    gitd.annotations.forEach(a => {
+      const b = a.feature_bounding_box;
+      if (Array.isArray(b) && b.length === 4) {
+        const div = document.createElement("div");
+        div.className = "uav-hotspot-box";
+        div.dataset.annId = a.annotation_id;
+        div.title = `${a.feature_name}: ${a.original_text}`;
+        div.style.left = `${(b[0] * 100).toFixed(2)}%`;
+        div.style.top = `${(b[1] * 100).toFixed(2)}%`;
+        div.style.width = `${(b[2] * 100).toFixed(2)}%`;
+        div.style.height = `${(b[3] * 100).toFixed(2)}%`;
+        div.onclick = (ev) => {
+          ev.stopPropagation();
+          window.uavZoomToAnnotationHotspot(a.annotation_id, true);
+        };
+        hsLayer.appendChild(div);
+      }
+    });
+    window.syncUavHotspotLayerBounds();
+  }
+
+  const rowsHtml = gitd.annotations.map(a => {
+    const plainCheck = `${a.feature_name || ""} ${a.original_text || ""} ${(a.contextual_tags || []).join(" ")}`.toLowerCase();
+    const normCheck = plainCheck.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const hlNorm = hlTerm.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const isHit = (hlAnnId && a.annotation_id === hlAnnId) || (hlNorm && hlNorm.length >= 3 && normCheck.includes(hlNorm));
+    if (isHit && !matchedAnnIdToFocus) matchedAnnIdToFocus = a.annotation_id;
+
+    const tagChips = (a.contextual_tags || []).filter(Boolean).map(tg => {
+      const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tg) : `/?view=map&q=${encodeURIComponent(tg)}`;
+      const safeTg = _escHtml(tg).replace(/'/g, "\\'");
+      return `<a href="${href}" target="_blank" rel="noopener" class="uav-tag-chip uav-ctx-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')">${_escHtml(tg)}</a>`;
+    }).join("");
+
+    const hasBbox = Array.isArray(a.feature_bounding_box) && a.feature_bounding_box.length === 4;
+    const safeAid = _escHtml(a.annotation_id).replace(/'/g, "\\'");
+    const detailHtml = _applyHighlightHtml(_escHtml(a.original_text || ""), _uavState.highlightTerm);
+
+    return `
+      <div class="uav-gitd-detail-row ${isHit ? "is-matched-ann" : ""}" data-ann-id="${_escHtml(a.annotation_id)}">
+        <div class="uav-gitd-detail-col">
+          <div class="uav-gitd-cat-line">
+            <span class="uav-gitd-cat-badge">${_escHtml(a.primary_category || "Detail")}</span>
+            <strong>${_escHtml(a.feature_name || "")}</strong>
+            ${hasBbox ? `<button type="button" class="uav-zoom-detail-btn" onclick="uavZoomToAnnotationHotspot('${safeAid}', true)">&#128269; Zoom to Detail</button>` : ""}
+          </div>
+          <div class="uav-gitd-obs-text">${detailHtml}</div>
+        </div>
+        <div class="uav-gitd-tags-col">
+          ${tagChips || `<span style="font-size:11px; color:var(--muted);">${_escHtml(a.primary_category || "")}</span>`}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  body.innerHTML = `
+    <div class="uav-gitd-table">
+      <div class="uav-gitd-thead">
+        <div>Iconographic details</div>
+        <div>Contextual tags</div>
+      </div>
+      ${rowsHtml}
+    </div>
+  `;
+  sec.style.display = "block";
+
+  if (matchedAnnIdToFocus) {
+    setTimeout(() => {
+      window.uavZoomToAnnotationHotspot(matchedAnnIdToFocus, false);
+    }, 180);
   }
 };

@@ -348,6 +348,49 @@ def core_hybrid_search(
         for r in pt_rows:
             pt_by_plate.setdefault(r[0], []).append(r[1:])
 
+        def _jload(val, default):
+            if val is None:
+                return default
+            if isinstance(val, (list, dict)):
+                return val
+            if isinstance(val, str):
+                try:
+                    return json.loads(val)
+                except Exception:
+                    return default
+            return default
+
+        # 5b. Bulk fetch spatial plate_annotations (GITD & series profiles) for annotation-level retrieval
+        anns_by_plate: Dict[str, List[Dict[str, Any]]] = {}
+        try:
+            ann_rows = conn.execute("""
+                SELECT plate_id, annotation_id, feature_name, original_text,
+                       primary_category, taxonomy_terms_json, features_json, feature_bounding_box_json
+                FROM plate_annotations
+                ORDER BY plate_id, annotation_order ASC;
+            """).fetchall()
+            for ar in ann_rows:
+                anns_by_plate.setdefault(ar[0], []).append({
+                    "annotation_id": ar[1],
+                    "feature_name": ar[2] or "",
+                    "original_text": ar[3] or "",
+                    "primary_category": ar[4] or "",
+                    "taxonomy_terms": _jload(ar[5], []),
+                    "features": _jload(ar[6], []),
+                    "feature_bbox": _jload(ar[7], None),
+                })
+        except Exception as _ae:
+            print(f"[Search] plate_annotations load warning: {_ae}")
+
+        def _tok_match(tok: str, text_norm: str) -> bool:
+            if re.search(rf"\b{re.escape(tok)}\b", text_norm):
+                return True
+            if len(tok) >= 4 and tok.endswith("s") and re.search(rf"\b{re.escape(tok[:-1])}\b", text_norm):
+                return True
+            if len(tok) >= 3 and not tok.endswith("s") and re.search(rf"\b{re.escape(tok + 's')}\b", text_norm):
+                return True
+            return False
+
         # 6. Score every candidate plate using Section 10 weights
         matched_plates_by_study: Dict[str, List[Dict[str, Any]]] = {}
         q_tokens = [w for w in q_plain.split() if len(w) >= 2 and w not in STOP_WORDS]
@@ -440,6 +483,21 @@ def core_hybrid_search(
                         matched_in.append("Textual Reference")
                     match_cues.append("Textual Reference")
 
+                # (f) Multi-concept / combined metadata + feature match (e.g. "Sivakami Keyura", "Floral arm ornament", "11th-century Thanjavur bronzes")
+                if len(q_tokens) >= 2:
+                    prim_p = _norm_plain(prim_txt or "")
+                    combined_verified_p = _norm_plain(
+                        f"{clean_title_for_match} {prim_txt or ''} {mat_txt or ''} {sup_txt or ''} {al_txt or ''} {plate_txt or ''} {rev_notes or ''}"
+                    )
+                    if all(_tok_match(tok, combined_verified_p) for tok in q_tokens):
+                        has_subj_tok = any(_tok_match(tok, title_p) or _tok_match(tok, prim_p) for tok in q_tokens)
+                        comb_w = 88.0 if has_subj_tok else 76.0
+                        score = max(score, comb_w)
+                        cue_lbl = "Subject & Feature" if has_subj_tok else "Combined Metadata & Features"
+                        if cue_lbl not in matched_in:
+                            matched_in.append(cue_lbl)
+                        match_cues.append(f"{cue_lbl}: {q_raw[:50]}")
+
                 if score <= 0.0:
                     continue
             else:
@@ -503,10 +561,44 @@ def core_hybrid_search(
                 if len(related_terms) >= 10:
                     break
 
+            # Resolve best-matching spatial annotation (Section 13 & 14) if this plate has GITD annotations
+            matched_ann_obj = None
+            plate_anns = anns_by_plate.get(pid) or []
+            if plate_anns:
+                best_ann_score = 0.0
+                exp_Ids = q_tax.get("expanded_ids") or set()
+                if gateway_tax_ctx and gateway_tax_ctx.get("term_ids"):
+                    exp_Ids = set(exp_Ids) | set(gateway_tax_ctx["term_ids"])
+                exp_phrases_norm = [_norm_plain(p) for p in (q_tax.get("expanded_phrases") or []) if p]
+                for ann in plate_anns:
+                    a_sc = 0.0
+                    a_blob = _norm_plain(
+                        f"{ann['feature_name']} {ann['original_text']} {ann['primary_category']} "
+                        + " ".join(str(f.get("term") or "") for f in ann.get("features") or [])
+                    )
+                    if exp_Ids and any(t in exp_Ids for t in (ann.get("taxonomy_terms") or [])):
+                        a_sc += 12.0
+                    for f in ann.get("features") or []:
+                        if f.get("term_id") in exp_Ids:
+                            a_sc += 12.0
+                    if q_plain and q_plain in a_blob:
+                        a_sc += 10.0
+                    for ph_n in exp_phrases_norm:
+                        if ph_n and len(ph_n) >= 3 and re.search(rf"\b{re.escape(ph_n)}\b", a_blob):
+                            a_sc += 6.0
+                    for tok in q_tokens:
+                        if _tok_match(tok, a_blob):
+                            a_sc += 3.0
+                    if a_sc > best_ann_score:
+                        best_ann_score = a_sc
+                        matched_ann_obj = ann
+
             # Build matching excerpt (only from public plates or if caller has full access!)
             allow_text = bool(is_pub or can_access_all)
             if allow_text:
-                if evidence_snippets:
+                if matched_ann_obj and matched_ann_obj.get("original_text"):
+                    snip = matched_ann_obj["original_text"]
+                elif evidence_snippets:
                     snip = evidence_snippets[0]
                 elif q_raw:
                     snip = _extract_snippet(plate_txt or "", q_tax["expanded_phrases"] or [q_raw])
@@ -528,6 +620,10 @@ def core_hybrid_search(
                 "approved_tags": approved_tags[:6],
                 "related_terms": related_terms[:8],
                 "snippet": snip,
+                "matched_annotation_id": matched_ann_obj["annotation_id"] if (allow_text and matched_ann_obj) else None,
+                "matched_annotation": matched_ann_obj["original_text"] if (allow_text and matched_ann_obj) else None,
+                "matched_feature": matched_ann_obj["feature_name"] if (allow_text and matched_ann_obj) else None,
+                "matched_feature_bbox": matched_ann_obj["feature_bbox"] if (allow_text and matched_ann_obj) else None,
             })
 
         if not matched_plates_by_study:
@@ -611,6 +707,10 @@ def core_hybrid_search(
                     "hit_detail": (", ".join(h["match_cues"][:2]) if h else ""),
                     "snippet": (h["snippet"] if h else ((sl_pt[:140] + "…") if (can_view and sl_pt) else "Member-only archival plate.")),
                     "matched_snippet": (h["snippet"] if h else None),
+                    "matched_annotation_id": (h.get("matched_annotation_id") if h else None),
+                    "matched_annotation": (h.get("matched_annotation") if h else None),
+                    "matched_feature": (h.get("matched_feature") if h else None),
+                    "matched_feature_bbox": (h.get("matched_feature_bbox") if h else None),
                 })
 
             # For monolithic Dictionary of Iconography, surface only the matched plates cleanly
@@ -647,13 +747,15 @@ def core_hybrid_search(
                 for h in hits[:12]
             ]
 
+            from gitd_profile_service import normalize_plate_label_for_display
+            disp_study_num = normalize_plate_label_for_display(study_num)
             needs_sub = acc_lvl in ("scholar_tier", "premium", "member_only")
             results.append({
                 "study_id": sid,
                 "slug": slug,
                 "title": title,
                 "subtitle": subtitle,
-                "study_number": study_num,
+                "study_number": disp_study_num,
                 "series_id": ser_id,
                 "series_name": ser_name,
                 "access_level": acc_lvl,
@@ -668,6 +770,10 @@ def core_hybrid_search(
                 "approved_tags": agg_tags[:6],
                 "requires_subscription": needs_sub,
                 "matched_corpus_snippet": best_hit["snippet"],
+                "matched_annotation_id": best_hit.get("matched_annotation_id"),
+                "matched_annotation": best_hit.get("matched_annotation"),
+                "matched_feature": best_hit.get("matched_feature"),
+                "matched_feature_bbox": best_hit.get("matched_feature_bbox"),
                 "matched_slide_number": best_hit["slide_number"],
                 "matched_plate_id": best_hit["plate_id"],
                 "matching_plates_count": len(hits),
@@ -690,11 +796,13 @@ def core_hybrid_search(
 
         # Build flat server-redacted map_nodes payload for Visual Search & Relevance Map (Section 11)
         from urllib.parse import quote as _url_quote
+        from gitd_profile_service import normalize_plate_label_for_display
         highlight_q = _url_quote(center_label or q_raw or "")
         map_nodes: List[Dict[str, Any]] = []
         study_meta_by_id = {r["study_id"]: r for r in results}
         for srow in study_rows:
             sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary = srow
+            disp_study_num = normalize_plate_label_for_display(study_num)
             hits = sorted(matched_plates_by_study.get(sid, []), key=lambda x: (-x["relevance_score"], x["slide_number"]))
             sl_lookup = {sl[0]: sl for sl in slides_by_study.get(sid, [])}
             for h in hits:
@@ -707,7 +815,7 @@ def core_hybrid_search(
                 map_nodes.append({
                     "study_id": sid,
                     "study_title": title,
-                    "study_number": study_num or "",
+                    "study_number": disp_study_num or "",
                     "plate_id": pid,
                     "slide_number": h["slide_number"],
                     "plate_title": sl_title,
@@ -723,7 +831,15 @@ def core_hybrid_search(
                     "access_level": "open_access" if sl_pub else "member_only",
                     "can_access": can_view,
                     "thumbnail_url": sl_img if can_view else None,
-                    "study_url": f"/?entry={_url_quote(pid)}" + (f"&highlight={highlight_q}" if highlight_q else ""),
+                    "study_url": (
+                        f"/?entry={_url_quote(pid)}"
+                        + (f"&highlight={highlight_q}" if highlight_q else "")
+                        + (f"&ann={_url_quote(h['matched_annotation_id'])}" if h.get("matched_annotation_id") else "")
+                    ),
+                    "matched_annotation_id": h.get("matched_annotation_id"),
+                    "matched_annotation": h.get("matched_annotation"),
+                    "matched_feature": h.get("matched_feature"),
+                    "matched_feature_bbox": h.get("matched_feature_bbox"),
                     "related_terms": h.get("related_terms", []),
                 })
         map_nodes.sort(key=lambda n: (-n["relevance_score"], n["plate_title"], n["plate_id"]))

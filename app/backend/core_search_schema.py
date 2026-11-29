@@ -464,6 +464,11 @@ def reindex_plate_search_document(conn, plate_id: str) -> bool:
 
     (pid, st_id, ser_id, ser_name, st_num, sl_num, is_pub,
      sl_title, st_title, overview, plate_txt, rev_notes, plate_refs) = row
+    try:
+        from gitd_profile_service import normalize_plate_label_for_display
+        st_num = normalize_plate_label_for_display(st_num)
+    except Exception:
+        pass
 
     # Collect ONLY Approved tags at Levels 1-3 (never Incidental or Rejected!)
     tag_rows = conn.execute("""
@@ -506,12 +511,79 @@ def reindex_plate_search_document(conn, plate_id: str) -> bool:
     extra_refs = " ".join(f"{r[0]} {r[1]} {r[2]}".strip() for r in ref_rows)
     all_refs = f"{plate_refs} {extra_refs}".strip()
 
+    # Include structured plate_object_metadata (GITD & series profiles — strictly omitting null fields!)
+    meta_tokens: List[str] = []
+    try:
+        om = conn.execute(
+            """
+            SELECT object_name, divine_form, period_original, century, year_start, year_end,
+                   current_location_original, institution, city, state, country, object_type, dynasty, provenance
+            FROM plate_object_metadata WHERE plate_id = ? LIMIT 1;
+            """,
+            (pid,),
+        ).fetchone()
+        if om:
+            (o_name, d_form, p_orig, cent, y_s, y_e, loc_orig, inst, city, state, country, o_type, dyn, prov) = om
+            for v in (o_name, d_form):
+                if v and v not in primary_terms:
+                    primary_terms.append(v)
+            for v in (p_orig, inst, city, state, country, loc_orig, o_type, dyn, prov):
+                if v:
+                    meta_tokens.append(str(v))
+            if o_type and "bronze" in str(o_type).lower():
+                meta_tokens.append("bronzes bronze sculpture")
+            if cent:
+                meta_tokens.append(f"{cent}th century")
+            if y_s and y_e:
+                meta_tokens.append(f"{y_s}-{y_e} CE")
+    except Exception:
+        pass
+
+    # Include structured plate_annotations & multi-concept descriptive features
+    ann_texts: List[str] = []
+    ann_feature_terms: List[str] = []
+    try:
+        a_rows = conn.execute(
+            """
+            SELECT feature_name, original_text, primary_category, secondary_categories_json, features_json
+            FROM plate_annotations WHERE plate_id = ? ORDER BY annotation_order ASC;
+            """,
+            (pid,),
+        ).fetchall()
+        for f_name, orig_txt, prim_cat, sec_cats_raw, feats_raw in a_rows:
+            if orig_txt:
+                ann_texts.append(orig_txt)
+            if f_name:
+                ann_feature_terms.append(f_name)
+            if prim_cat:
+                ann_feature_terms.append(prim_cat)
+            if sec_cats_raw:
+                try:
+                    ann_feature_terms.extend([str(c) for c in json.loads(sec_cats_raw) if c])
+                except Exception:
+                    pass
+            if feats_raw:
+                try:
+                    for ft in json.loads(feats_raw):
+                        if ft.get("term"):
+                            ann_feature_terms.append(str(ft["term"]))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    if meta_tokens:
+        material_terms.extend(meta_tokens)
+    if ann_feature_terms:
+        supporting_terms.extend(ann_feature_terms)
+
     title_combined = f"{sl_title} {st_title}".strip() if sl_title != st_title else sl_title
     prim_str = " | ".join(primary_terms)
     mat_str = " | ".join(material_terms)
     sup_str = " | ".join(supporting_terms)
     al_str = " | ".join(aliases_list)
-    body_str = f"{overview}\n{plate_txt}".strip()
+    ann_joined = "\n".join(ann_texts)
+    body_str = "\n".join(filter(None, [overview, plate_txt, ann_joined if ann_joined not in (plate_txt or "") else ""])).strip()
 
     from embedding_service import strip_diacritics as _strip_d
     def _dual(txt: str) -> str:
@@ -582,7 +654,13 @@ def reindex_plate_search_document(conn, plate_id: str) -> bool:
               AND t.taxonomy_type_id NOT IN (6, 19);
         """, (pid,)).fetchall()
         matched_parents = {r[4] for r in display_rows if r[4]}
-        abstract_roots = {"t_divine_forms_group", "t_mudra_group", "t_asana_group", "t_ayudha_group", "t_vahana_group", "t_anatomy_group"}
+        abstract_roots = {
+            "t_divine_forms_group", "t_mudra_group", "t_asana_group",
+            "t_ayudha_group", "t_vahana_group", "t_anatomy_group",
+            "t_abharana_group", "t_neck_ornaments", "t_arm_ornaments",
+            "t_wrist_ornaments", "t_finger_ornaments", "t_waist_ornaments",
+            "t_ear_ornaments", "t_decorative_motifs",
+        }
         ordered_labels = []
         for lvl in ("primary", "material", "supporting"):
             for tid, rlvl, cname, ttype, parent_id in display_rows:
