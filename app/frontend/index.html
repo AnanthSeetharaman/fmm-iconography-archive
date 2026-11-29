@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=84">
+  <link rel="stylesheet" href="styles.css?v=96">
 </head>
 
 <body class="drm-protected">
@@ -136,6 +136,7 @@
           Settings
           <span class="badge">Admin</span>
         </button>
+        <button class="nav-tab-btn" data-tab="why_archives">Why the Archives?</button>
         <button class="nav-tab-btn" data-tab="about">About</button>
         <button class="nav-tab-btn" data-tab="member">Membership</button>
         <a class="nav-explore-bronzes-btn" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
@@ -261,6 +262,11 @@
               Browse Iconographic Studies
             </button>
           </div>
+          <div class="hero-why-wrap">
+            <button type="button" class="hero-why-link" onclick="switchTab('why_archives')">
+              What makes the Archives unique? <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
         </div>
 
         <!-- Static Taxonomy-Driven Visual Gateway: The Language of Iconography -->
@@ -269,7 +275,7 @@
           <div class="visual-gateway-grid" id="visualGatewayGrid" role="list">
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_divine_forms" data-taxonomy-ids="t_divine_forms_group" onclick="selectGatewayCategory('gw_divine_forms', 'Divine Forms', ['t_divine_forms_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/01_divine_forms.jpg?v=2" alt="Close-up of a Chola-style Panchaloha bronze Siva sculpture showing the face, third eye, ear ornaments, and jatamakuta crown" width="640" height="480" loading="eager" decoding="async" />
+                <img src="assets/gateway/01_divine_forms.jpg?v=3" alt="Close-up of a Chola-style Panchaloha bronze Siva sculpture showing the face, third eye, ear ornaments, and jatamakuta crown" width="640" height="480" loading="eager" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Divine Forms</span>
@@ -279,7 +285,7 @@
 
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_asana_sthana" data-taxonomy-ids="t_asana_group" onclick="selectGatewayCategory('gw_asana_sthana', 'Asana &amp; Sthana', ['t_asana_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/02_asana_sthana.jpg?v=2" alt="Full-figure South Indian Panchaloha bronze Apsara sculpture standing in a graceful tribhanga three-bend stance" width="640" height="480" loading="eager" decoding="async" />
+                <img src="assets/gateway/02_asana_sthana.jpg?v=3" alt="Full-figure South Indian Panchaloha bronze Apsara sculpture standing in a graceful tribhanga three-bend stance" width="640" height="480" loading="eager" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Asana &amp; Sthana</span>
@@ -289,7 +295,7 @@
 
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_mudra_hasta" data-taxonomy-ids="t_mudra_group" onclick="selectGatewayCategory('gw_mudra_hasta', 'Mudra &amp; Hasta', ['t_mudra_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/03_mudra_hasta.jpg?v=2" alt="Detail of a Panchaloha bronze Nataraja sculpture displaying the raised abhaya hasta palm, dola hasta, and ritual hand gestures" width="640" height="480" loading="eager" decoding="async" />
+                <img src="assets/gateway/03_mudra_hasta.jpg?v=3" alt="Detail of a Panchaloha bronze Nataraja sculpture displaying the raised abhaya hasta palm, dola hasta, and ritual hand gestures" width="640" height="480" loading="eager" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Mudra &amp; Hasta</span>
@@ -299,7 +305,7 @@
 
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_ayudha_attributes" data-taxonomy-ids="t_ayudha_group" onclick="selectGatewayCategory('gw_ayudha_attributes', 'Ayudha &amp; Attributes', ['t_ayudha_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/04_ayudha_attributes.jpg?v=2" alt="Close-up of handcrafted Panchaloha bronze Chakra (discus) and Sankha (conch) sacred attributes" width="640" height="480" loading="lazy" decoding="async" />
+                <img src="assets/gateway/04_ayudha_attributes.jpg?v=3" alt="Close-up of handcrafted Panchaloha bronze Chakra (discus) and Sankha (conch) sacred attributes" width="640" height="480" loading="lazy" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Ayudha &amp; Attributes</span>
@@ -309,7 +315,7 @@
 
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_abharana" data-taxonomy-ids="t_abharana_group" onclick="selectGatewayCategory('gw_abharana', 'Abharana', ['t_abharana_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/05_abharana.jpg?v=2" alt="Close-up of traditional angada armlet and bahu valaya ornamentation on a handcrafted Panchaloha bronze sculpture" width="640" height="480" loading="lazy" decoding="async" />
+                <img src="assets/gateway/05_abharana.jpg?v=3" alt="Close-up of traditional angada armlet and bahu valaya ornamentation on a handcrafted Panchaloha bronze sculpture" width="640" height="480" loading="lazy" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Abharana</span>
@@ -319,7 +325,7 @@
 
             <button type="button" class="vg-tile" role="listitem" data-tile-id="gw_vahana" data-taxonomy-ids="t_vahana_group" onclick="selectGatewayCategory('gw_vahana', 'Vahana', ['t_vahana_group'])">
               <div class="vg-tile-media">
-                <img src="assets/gateway/06_vahana.jpg?v=2" alt="Detailed studio photograph of a South Indian Panchaloha bronze Vrsabha (Nandi) bull mount sculpture" width="640" height="480" loading="lazy" decoding="async" />
+                <img src="assets/gateway/06_vahana.jpg?v=3" alt="Detailed studio photograph of a South Indian Panchaloha bronze Vrsabha (Nandi) bull mount sculpture" width="640" height="480" loading="lazy" decoding="async" />
               </div>
               <div class="vg-tile-copy">
                 <span class="vg-tile-title">Vahana</span>
@@ -331,9 +337,15 @@
 
         <!-- Search the Archives -->
         <div class="search-box-card home-search-section">
-          <div class="home-search-head">
-            <h2 class="home-search-title">Search the Archives</h2>
-            <p class="home-search-sub">Discover iconographic details across studies, illustrations and archival records.</p>
+          <div class="home-search-head home-search-head-row">
+            <div>
+              <h2 class="home-search-title">Search the Archives</h2>
+              <p class="home-search-sub">Discover iconographic details across studies, illustrations and archival records.</p>
+            </div>
+            <div class="search-view-switcher" role="group" aria-label="Search display mode">
+              <button type="button" id="mainViewToggleListBtn" data-view-mode="list" class="svs-btn active" aria-pressed="true" onclick="window.RelevanceMap && window.RelevanceMap.setViewMode('list')">☰ List View</button>
+              <button type="button" id="mainViewToggleMapBtn" data-view-mode="map" class="svs-btn" aria-pressed="false" onclick="window.RelevanceMap && window.RelevanceMap.setViewMode('map')">✦ <span class="svs-label-full">Visual Search &amp; Relevance Map</span><span class="svs-label-short">Relevance Map</span></button>
+            </div>
           </div>
 
           <div class="search-input-group">
@@ -399,8 +411,14 @@
           <h2 class="section-lead-title" id="resultsLeadTitle">Search Results</h2>
           <span class="section-lead-sub" id="resultsCountLabel"></span>
         </div>
-        <div class="ranking-notice">
-          <strong>Archival Ranking</strong>: Relevance &middot; Iconographic Affinity &middot; Text Match
+        <div class="search-header-right">
+          <div class="search-view-switcher" role="group" aria-label="Search results view mode">
+            <button type="button" id="viewToggleListBtn" data-view-mode="list" class="svs-btn active" aria-pressed="true" onclick="window.RelevanceMap && window.RelevanceMap.setViewMode('list')">☰ List View</button>
+            <button type="button" id="viewToggleMapBtn" data-view-mode="map" class="svs-btn" aria-pressed="false" onclick="window.RelevanceMap && window.RelevanceMap.setViewMode('map')">✦ <span class="svs-label-full">Visual Search &amp; Relevance Map</span><span class="svs-label-short">Relevance Map</span></button>
+          </div>
+          <div class="ranking-notice">
+            <strong>Archival Ranking</strong>: Relevance &middot; Iconographic Affinity &middot; Text Match
+          </div>
         </div>
       </div>
 
@@ -1394,6 +1412,369 @@
   <!-- ==================================================================== -->
   <!-- SCREEN 5: ABOUT THE ARCHIVE (Authentic Five Metal Masonry)            -->
   <!-- ==================================================================== -->
+  <!-- ==================================================================== -->
+  <!-- SCREEN: WHY THE ARCHIVES? (9-SECTION SPECIFICATION)                  -->
+  <!-- ==================================================================== -->
+  <section class="screen-pane" id="tab-why_archives" aria-labelledby="whyHeroHeading">
+    <div class="why-page-container">
+
+      <!-- 01 · Hero Heading & Introductory Statement -->
+      <header class="why-hero-card">
+        <div class="why-eyebrow">RESEARCH &middot; VISUALISATION &middot; KNOWLEDGE DISCOVERY</div>
+        <h1 class="why-hero-title" id="whyHeroHeading">Knowledge, Distilled. Visually Presented. Easily Discovered.</h1>
+        <p class="why-hero-sub">
+          A distinctive approach to the study of traditional Indian iconography — bringing together research, visual documentation and intelligent search to make complex knowledge more accessible.
+        </p>
+      </header>
+
+      <!-- 02 · The Origins — Why the Archives? (Inline Editorial Split) -->
+      <section class="why-section why-split-section" aria-labelledby="whyOriginsHeading">
+        <div class="why-split-text">
+          <div class="why-section-kicker">01 &middot; THE ORIGINS</div>
+          <h2 class="why-section-title" id="whyOriginsHeading">Why the Archives?</h2>
+          <div class="why-prose">
+            <p>When I began my journey into Indian iconography, I often found myself navigating a vast and scattered body of knowledge — books, scholarly articles, research papers, traditional texts, field documentation and insights gained through interactions with scholars, sthapatis and practising artisans.</p>
+            <p>While the wealth of information was remarkable, accessing, correlating and comprehending it often required considerable time and effort.</p>
+            <p>This led to a simple thought: could this knowledge be brought together, distilled into its essential elements and presented in a concise, visually engaging and easily comprehensible format, without losing its scholarly context?</p>
+            <p>What began as a personal endeavour to study and understand Indian iconography gradually evolved into a series of illustrated studies shared through social media.</p>
+            <p>The Indian Iconography Archives is a natural progression of that journey — bringing these studies together within a structured, searchable and continually expanding digital research corpus.</p>
+          </div>
+        </div>
+        <aside class="why-origins-aside">
+          <figure class="why-inline-figure why-origins-figure">
+            <img src="assets/why_origins_museum_study.jpg" alt="Close-up museum study of a classical South Indian bronze Naṭarāja sculpture during iconographic field research" loading="lazy" decoding="async" />
+            <figcaption>In-person museum &amp; field documentation of South Indian bronzes — the origin of the Five Metal Masonry research corpus.</figcaption>
+          </figure>
+          <blockquote class="why-pullquote">
+            &ldquo;Distilling scattered iconographic scholarship into concise, illustrated studies — without losing its scholarly context.&rdquo;
+          </blockquote>
+        </aside>
+      </section>
+
+      <!-- 03 · Knowledge, Visually Presented (Inline Text + Compact 3-Stage Visuals) -->
+      <section class="why-section why-split-section why-split-wide-visual" aria-labelledby="whyVisualHeading">
+        <div class="why-split-text">
+          <div class="why-section-kicker">02 &middot; WHAT MAKES THE ARCHIVES UNIQUE</div>
+          <h2 class="why-section-title" id="whyVisualHeading">Knowledge, Visually Presented</h2>
+          <div class="why-prose">
+            <p>The distinctive feature of the Archives lies in its approach to presenting knowledge.</p>
+            <p>Drawing upon traditional texts, scholarly literature, field research, photographic documentation and insights from practitioners, extensive information is distilled into concise, structured visual studies.</p>
+            <p>Simple line drawings, iconographic illustrations, annotated photographs and carefully selected textual explanations form the foundation of these archival plates.</p>
+            <p>The emphasis is on clarity, precision and visual comprehension — presenting essential information without overwhelming the reader, while retaining references for further study.</p>
+            <p class="why-scholarly-note">The Archives is not intended to replace traditional texts or scholarly literature, but to serve as an accessible gateway to their study and understanding.</p>
+          </div>
+        </div>
+
+        <div class="why-split-visual">
+          <div class="why-triptych" role="list" aria-label="From extensive research to accessible visual knowledge">
+            <figure class="why-triptych-card" role="listitem">
+              <div class="why-triptych-media">
+                <img src="assets/why_01_research.jpg" alt="On-site temple field research documenting carved relief friezes" loading="lazy" decoding="async" />
+              </div>
+              <figcaption class="why-triptych-cap">
+                <div class="why-triptych-step">Research</div>
+                <div class="why-triptych-desc">Texts, scholarship &amp; field studies</div>
+              </figcaption>
+            </figure>
+            <figure class="why-triptych-card" role="listitem">
+              <div class="why-triptych-media">
+                <img src="assets/why_02_distillation.jpg" alt="Hand-drawing iconographic line illustrations alongside scholarly reference volumes" loading="lazy" decoding="async" />
+              </div>
+              <figcaption class="why-triptych-cap">
+                <div class="why-triptych-step">Distillation</div>
+                <div class="why-triptych-desc">Analysis &amp; visual interpretation</div>
+              </figcaption>
+            </figure>
+            <figure class="why-triptych-card" role="listitem">
+              <div class="why-triptych-media">
+                <img src="assets/why_03_presentation.jpg" alt="Finished illustrated archival plate presentation by Five Metal Masonry" loading="lazy" decoding="async" />
+              </div>
+              <figcaption class="why-triptych-cap">
+                <div class="why-triptych-step">Presentation</div>
+                <div class="why-triptych-desc">Concise illustrated studies</div>
+              </figcaption>
+            </figure>
+          </div>
+          <p class="why-figure-caption">FROM EXTENSIVE RESEARCH TO ACCESSIBLE VISUAL KNOWLEDGE — studio documentation, iconographic analysis and authored archival plates from Five Metal Masonry.</p>
+        </div>
+      </section>
+
+      <!-- 04 · From Research to Visual Knowledge (Horizontal Split Workflow) -->
+      <section class="why-section" aria-labelledby="whyMethodHeading">
+        <div class="why-section-kicker">03 &middot; RESEARCH METHODOLOGY</div>
+        <h2 class="why-section-title" id="whyMethodHeading">From Research to Visual Knowledge</h2>
+        <p class="why-section-intro">Every archival plate is the culmination of a disciplined scholarly workflow — synthesising four primary streams of traditional and academic knowledge into structured, searchable visual documentation.</p>
+
+        <div class="why-workflow-horizontal" role="region" aria-label="Research methodology workflow from four input categories to Knowledge Discovery">
+          <div class="why-inputs-grid">
+            <div class="why-input-card">
+              <div class="why-input-title">Traditional Texts</div>
+              <div class="why-input-scope">Śilpa Śāstra and other textual traditions</div>
+            </div>
+            <div class="why-input-card">
+              <div class="why-input-title">Scholarly Literature</div>
+              <div class="why-input-scope">Books, articles and research papers</div>
+            </div>
+            <div class="why-input-card">
+              <div class="why-input-title">Field Research</div>
+              <div class="why-input-scope">Temples, museums and sculptural documentation</div>
+            </div>
+            <div class="why-input-card">
+              <div class="why-input-title">Traditional Knowledge</div>
+              <div class="why-input-scope">Scholars, sthapatis and artisans</div>
+            </div>
+          </div>
+
+          <div class="why-flow-connector" aria-hidden="true">
+            <span class="why-arrow-desktop">&rarr;</span>
+            <span class="why-arrow-mobile">&darr;</span>
+          </div>
+
+          <div class="why-stages-stack">
+            <div class="why-stage-bar">
+              <div class="why-stage-name">Study, Analysis &amp; Correlation</div>
+              <div class="why-stage-desc">Understanding and organising information from multiple sources</div>
+            </div>
+            <div class="why-flow-arrow" aria-hidden="true">&darr;</div>
+            <div class="why-stage-bar">
+              <div class="why-stage-name">Knowledge Distillation &amp; Visualisation</div>
+              <div class="why-stage-desc">Concise explanations, line drawings, illustrations and annotated photographs</div>
+            </div>
+            <div class="why-flow-arrow" aria-hidden="true">&darr;</div>
+            <div class="why-stage-bar">
+              <div class="why-stage-name">Archival Plates &amp; Iconographic Studies</div>
+              <div class="why-stage-desc">Structured, indexed and searchable research material</div>
+            </div>
+            <div class="why-flow-arrow" aria-hidden="true">&darr;</div>
+            <div class="why-stage-bar why-stage-highlight">
+              <div class="why-stage-name">Knowledge Discovery</div>
+              <div class="why-stage-desc">Explore, correlate and retrieve information across the Archives</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05 · The Anatomy of an Archival Plate (Annotated Real Plate) -->
+      <section class="why-section" aria-labelledby="whyAnatomyHeading">
+        <div class="why-section-kicker">04 &middot; ARCHIVAL DESIGN</div>
+        <h2 class="why-section-title" id="whyAnatomyHeading">The Anatomy of an Archival Plate</h2>
+        <div class="why-prose why-prose-2col">
+          <p>Every archival plate is designed as a compact visual reference — combining iconographic information, illustrations and source references in a format that facilitates quick understanding, systematic study and further research.</p>
+          <p>Not every plate follows the same template; different studies employ distinct visual methods suited to their subject — from line drawings and proportional iconometric grids to dynastic timelines and photographic bronze studies.</p>
+        </div>
+
+        <div class="why-anatomy-showcase" role="region" aria-label="Annotated anatomy of an authored archival plate (Apsaras)">
+          <div class="why-anatomy-col why-anatomy-left">
+            <div class="why-callout">
+              <div class="why-callout-label">Study series</div>
+              <div class="why-callout-text">Identifies the thematic study and archival sequence (e.g. Mythics &middot; Plate 01).</div>
+            </div>
+            <div class="why-callout">
+              <div class="why-callout-label">Concise description</div>
+              <div class="why-callout-text">Distilled narrative explaining origin, character and canonical meaning without jargon overload.</div>
+            </div>
+            <div class="why-callout">
+              <div class="why-callout-label">Iconographic details</div>
+              <div class="why-callout-text">Key ornaments, postures, attributes and textual traits indexed for cross-series retrieval.</div>
+            </div>
+          </div>
+
+          <div class="why-anatomy-plate-frame">
+            <img src="https://storage.googleapis.com/fmm-iconography-media/images/mythics/Mythics%20Archive%20-%204.png"
+                 alt="Actual authored archival plate: Mythics #1 — Apsaras, showing study series header, subject title, concise description, original line drawing, iconographic details and source references"
+                 loading="lazy" decoding="async" />
+            <button type="button" class="why-anatomy-open-btn" onclick="openArchivalViewerByPlateId('pl_mythics_004', 'auto')">
+              Inspect This Plate in Viewer &rarr;
+            </button>
+          </div>
+
+          <div class="why-anatomy-col why-anatomy-right">
+            <div class="why-callout">
+              <div class="why-callout-label">Subject title</div>
+              <div class="why-callout-text">Canonical IAST iconographic heading mapped to searchable Sanskrit and English aliases.</div>
+            </div>
+            <div class="why-callout">
+              <div class="why-callout-label">Visual reference</div>
+              <div class="why-callout-text">Original hand-rendered line drawing or curated bronze study illustrating canonical form.</div>
+            </div>
+            <div class="why-callout">
+              <div class="why-callout-label">Source references</div>
+              <div class="why-callout-text">Classical texts (such as <em>Śilparatna</em>) and modern scholarship supporting further study.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 & 07 · Knowledge Discovery — Three Primary Modes -->
+      <section class="why-section" aria-labelledby="whyDiscoveryHeading">
+        <div class="why-section-kicker">05 &middot; KNOWLEDGE DISCOVERY</div>
+        <h2 class="why-section-title" id="whyDiscoveryHeading">Beyond Visual Documentation — Knowledge Discovery</h2>
+        <div class="why-prose why-prose-2col">
+          <p>The value of a research corpus lies not only in the knowledge it contains, but also in how effectively that knowledge can be discovered and retrieved. The Archives brings together individual studies through structured indexing, controlled iconographic terminology, cross-referencing and relevance-based search.</p>
+          <p>This enables visitors to move beyond individual study series and discover relationships between divinities, sculptural forms, postures, gestures, attributes, ornaments, textual references and other iconographic elements. Three complementary modes of knowledge discovery facilitate different approaches to learning, exploration and research.</p>
+        </div>
+
+        <div class="why-modes-grid">
+        <!-- Mode 01: Direct Discovery — Search the Archives -->
+        <div class="why-mode-card">
+          <div class="why-mode-head">
+            <div class="why-eyebrow">01 &middot; DIRECT DISCOVERY</div>
+            <h3 class="why-mode-title">Search the Archives</h3>
+            <p class="why-mode-desc">Locate specific iconographic information across the entire research corpus through structured taxonomy, extracted plate text, alternative spellings and contextual search.</p>
+          </div>
+          <div class="why-mode-demo-box">
+            <div class="why-demo-query-bar">
+              <span class="why-demo-query-label">Example query:</span>
+              <button type="button" class="why-demo-query-chip" onclick="whyGoToSearch('Makara-kuṇḍala')">Makara-kuṇḍala</button>
+              <button type="button" class="why-demo-query-chip" onclick="whyGoToSearch('Sūrya')">Sūrya</button>
+              <button type="button" class="why-demo-query-chip" onclick="whyGoToSearch('Śilparatna')">Śilparatna</button>
+            </div>
+            <div class="why-demo-results-list">
+              <div class="why-demo-row"><strong>Makara-kuṇḍala</strong> <span>&middot; Ābharaṇa &middot; Primary subject</span></div>
+              <div class="why-demo-row"><strong>Ornaments of Śiva</strong> <span>&middot; Thematic study &middot; Materially discussed</span></div>
+              <div class="why-demo-row"><strong>Apsaras</strong> <span>&middot; Mythics &middot; Supporting ornament reference</span></div>
+            </div>
+          </div>
+          <div class="why-mode-foot">
+            <span class="why-mode-purpose"><strong>Purpose:</strong> When you know what you are looking for.</span>
+            <button type="button" class="btn-primary" onclick="whyGoToSearch('')">Search the Archives &rarr;</button>
+          </div>
+        </div>
+
+        <!-- Mode 02: Visual Exploration — The Language of Iconography -->
+        <div class="why-mode-card">
+          <div class="why-mode-head">
+            <div class="why-eyebrow">02 &middot; VISUAL EXPLORATION</div>
+            <h3 class="why-mode-title">The Language of Iconography</h3>
+            <p class="why-mode-desc">Explore the fundamental elements of Indian iconography through a visual gateway that enables discovery across multiple study series.</p>
+          </div>
+          <div class="why-gateway-grid" role="list" aria-label="The Language of Iconography visual gateway categories">
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_divine_forms', 'Divine Forms', ['t_divine_forms_group'])">
+              <img src="assets/gateway/01_divine_forms.jpg?v=3" alt="Divine Forms bronze detail" loading="lazy" decoding="async" />
+              <span>Divine Forms</span>
+            </button>
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_asana_sthana', 'Āsana & Sthāna', ['t_asana_group'])">
+              <img src="assets/gateway/02_asana_sthana.jpg?v=3" alt="Āsana and Sthāna bronze posture" loading="lazy" decoding="async" />
+              <span>Āsana &amp; Sthāna</span>
+            </button>
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_mudra_hasta', 'Mudrā & Hasta', ['t_mudra_group'])">
+              <img src="assets/gateway/03_mudra_hasta.jpg?v=3" alt="Mudrā and Hasta bronze hand gesture" loading="lazy" decoding="async" />
+              <span>Mudrā &amp; Hasta</span>
+            </button>
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_ayudha_attributes', 'Āyudha & Attributes', ['t_ayudha_group'])">
+              <img src="assets/gateway/04_ayudha_attributes.jpg?v=3" alt="Āyudha sacred weapons and attributes" loading="lazy" decoding="async" />
+              <span>Āyudha &amp; Attributes</span>
+            </button>
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_abharana', 'Ābharaṇa', ['t_abharana_group'])">
+              <img src="assets/gateway/05_abharana.jpg?v=3" alt="Ābharaṇa bronze ornamentation" loading="lazy" decoding="async" />
+              <span>Ābharaṇa</span>
+            </button>
+            <button type="button" class="why-gw-tile" role="listitem" onclick="whyGoToGateway('gw_vahana', 'Vāhana', ['t_vahana_group'])">
+              <img src="assets/gateway/06_vahana.jpg?v=3" alt="Vāhana sacred bronze mount" loading="lazy" decoding="async" />
+              <span>Vāhana</span>
+            </button>
+          </div>
+          <div class="why-mode-foot">
+            <span class="why-mode-purpose"><strong>Purpose:</strong> When you wish to explore a particular dimension of iconography.</span>
+            <button type="button" class="btn-secondary" onclick="whyGoToGateway()">Explore the Language of Iconography &rarr;</button>
+          </div>
+        </div>
+
+        <!-- Mode 03: Associative Discovery — Visual Search & Relevance Map -->
+        <div class="why-mode-card">
+          <div class="why-mode-head">
+            <div class="why-eyebrow">03 &middot; ASSOCIATIVE DISCOVERY</div>
+            <h3 class="why-mode-title">Visual Search &amp; Relevance Map</h3>
+            <p class="why-mode-desc">Discover relationships between a searched concept and relevant archival material through an interactive visual map, where proximity represents relative relevance.</p>
+          </div>
+          <div class="why-constellation-preview" role="img" aria-label="Illustrative radial relevance constellation centered on Vīṇā with surrounding relevance tiers">
+            <svg viewBox="0 0 640 310" class="why-mini-svg">
+              <circle cx="320" cy="155" r="56" fill="none" stroke="rgba(235,196,111,0.18)" stroke-dasharray="3 4"/>
+              <circle cx="320" cy="155" r="96" fill="none" stroke="rgba(235,196,111,0.14)" stroke-dasharray="3 4"/>
+              <circle cx="320" cy="155" r="136" fill="none" stroke="rgba(235,196,111,0.10)" stroke-dasharray="3 4"/>
+              <line x1="320" y1="155" x2="320" y2="86" stroke="#EBC46F" stroke-dasharray="2 3" opacity="0.45"/>
+              <line x1="320" y1="155" x2="232" y2="155" stroke="#EBC46F" stroke-dasharray="2 3" opacity="0.45"/>
+              <line x1="320" y1="155" x2="424" y2="118" stroke="#BDA16D" stroke-dasharray="2 3" opacity="0.4"/>
+              <line x1="320" y1="155" x2="215" y2="78" stroke="#92A7AD" stroke-dasharray="2 3" opacity="0.35"/>
+              <line x1="320" y1="155" x2="438" y2="225" stroke="#92A7AD" stroke-dasharray="2 3" opacity="0.35"/>
+              <line x1="320" y1="155" x2="178" y2="230" stroke="#85858D" stroke-dasharray="2 3" opacity="0.3"/>
+              <!-- Center Hub -->
+              <circle cx="320" cy="155" r="36" fill="#d4b062" stroke="#f3d792" stroke-width="1.4"/>
+              <text x="320" y="146" text-anchor="middle" fill="#241d11" font-size="7.5" font-weight="700" letter-spacing="0.8">SEARCH TERM</text>
+              <text x="320" y="164" text-anchor="middle" fill="#141009" font-family="Georgia,serif" font-size="14" font-weight="700">Vīṇā</text>
+              <!-- Sample Nodes -->
+              <g transform="translate(320 80)"><circle r="17" fill="#141210" stroke="#EBC46F" stroke-width="1.6"/><text y="4" text-anchor="middle" fill="#EBC46F" font-size="9.5" font-weight="700">96%</text><text y="-22" text-anchor="middle" fill="#ece6db" font-size="10.5">Vīṇā</text></g>
+              <g transform="translate(230 155)"><circle r="17" fill="#141210" stroke="#EBC46F" stroke-width="1.6"/><text y="4" text-anchor="middle" fill="#EBC46F" font-size="9.5" font-weight="700">92%</text><text y="29" text-anchor="middle" fill="#ece6db" font-size="10.5">Vīṇādhara</text></g>
+              <g transform="translate(424 118)"><circle r="16" fill="#141210" stroke="#BDA16D" stroke-width="1.6"/><text y="4" text-anchor="middle" fill="#BDA16D" font-size="9.5" font-weight="700">84%</text><text y="28" text-anchor="middle" fill="#ece6db" font-size="10.5">Sarasvatī</text></g>
+              <g transform="translate(215 78)"><circle r="15" fill="#141210" stroke="#92A7AD" stroke-width="1.5"/><text y="4" text-anchor="middle" fill="#92A7AD" font-size="9" font-weight="700">62%</text><text y="-20" text-anchor="middle" fill="#ece6db" font-size="10">Kinnara</text></g>
+              <g transform="translate(438 225)"><circle r="15" fill="#141210" stroke="#92A7AD" stroke-width="1.5"/><text y="4" text-anchor="middle" fill="#92A7AD" font-size="9" font-weight="700">56%</text><text y="27" text-anchor="middle" fill="#ece6db" font-size="10">Apsaras</text></g>
+              <g transform="translate(178 230)"><circle r="14" fill="#141210" stroke="#85858D" stroke-width="1.4"/><text y="4" text-anchor="middle" fill="#85858D" font-size="8.5" font-weight="700">28%</text><text y="26" text-anchor="middle" fill="#b8b1a3" font-size="9.5">Sculptural Details</text></g>
+            </svg>
+          </div>
+          <p class="why-figure-caption">Illustrative constellation showing how proximity communicates relative relevance. Launch the live map below to explore actual indexed corpus results.</p>
+          <div class="why-mode-foot">
+            <span class="why-mode-purpose"><strong>Purpose:</strong> When you wish to discover connections, explore associations and follow a research trail.</span>
+            <button type="button" class="btn-primary" onclick="whyGoToVisualSearch('t_vina', 'Vīṇā')">Experience Visual Search &rarr;</button>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- 08 · What Makes the Archives Distinctive (Six Defining Characteristics) -->
+      <section class="why-section" aria-labelledby="whyDistinctiveHeading">
+        <div class="why-section-kicker">06 &middot; CORE PRINCIPLES</div>
+        <h2 class="why-section-title" id="whyDistinctiveHeading">What Makes the Archives Distinctive</h2>
+        <div class="why-six-grid">
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#9670;</div>
+            <h3>Research-driven</h3>
+            <p>Drawing upon traditional texts, scholarship, field research and practitioners&rsquo; knowledge.</p>
+          </div>
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#9672;</div>
+            <h3>Visually Presented</h3>
+            <p>Simple line drawings, illustrations and photographic documentation.</p>
+          </div>
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#9635;</div>
+            <h3>Concise &amp; Structured</h3>
+            <p>Extensive information distilled into accessible visual reference material.</p>
+          </div>
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#10022;</div>
+            <h3>Reference-oriented</h3>
+            <p>Source references that encourage further reading and independent study.</p>
+          </div>
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#9737;</div>
+            <h3>Intelligently Searchable</h3>
+            <p>Structured indexing, cross-referencing and relevance-based retrieval.</p>
+          </div>
+          <div class="why-pillar-card">
+            <div class="why-pillar-icon" aria-hidden="true">&#8734;</div>
+            <h3>Continually Evolving</h3>
+            <p>A growing research corpus enriched through ongoing study and documentation.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 09 · Begin Your Exploration + Overarching Positioning -->
+      <section class="why-positioning-banner" aria-labelledby="whyPositioningHeading">
+        <div class="why-eyebrow">Digital Research Corpus by Five Metal Masonry</div>
+        <h2 class="why-positioning-title" id="whyPositioningHeading">Research. Distil. Visualise. Discover.</h2>
+        <p class="why-positioning-copy">
+          Extensive research, distilled into concise visual studies. Traditional knowledge, systematically documented and preserved. A growing research corpus, designed for intuitive exploration, precise search and meaningful knowledge discovery.
+        </p>
+        <div class="why-cta-row">
+          <button type="button" class="btn-primary" onclick="whyGoToSearch('')">Search the Archives</button>
+          <button type="button" class="btn-secondary" onclick="switchTab('collections')">Browse Iconographic Studies</button>
+          <button type="button" class="btn-secondary" onclick="whyGoToVisualSearch('t_vina', 'Vīṇā')">Experience Visual Search</button>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
   <section class="screen-pane" id="tab-about">
     <div class="about-editorial-shell">
 
@@ -1877,6 +2258,7 @@
             <li><a href="#search" onclick="switchTab('search'); return false;">Archive</a></li>
             <li><a href="#collections" onclick="switchTab('collections'); return false;">Iconographic Studies</a></li>
             <li><a href="#book_view" onclick="switchTab('book_view'); return false;">Book View</a></li>
+            <li><a href="#why_archives" onclick="switchTab('why_archives'); return false;">Why the Archives?</a></li>
             <li><a href="#about" onclick="switchTab('about'); return false;">About the Archives</a></li>
             <li><a href="#member" onclick="switchTab('member'); return false;">Membership</a></li>
           </ul>
@@ -2838,6 +3220,7 @@
       </div>
 
       <button type="button" class="mobile-drawer-link" data-tab="book_view" onclick="mobileNavGo('book_view')">Book View</button>
+      <button type="button" class="mobile-drawer-link" data-tab="why_archives" onclick="mobileNavGo('why_archives')">Why the Archives?</button>
       <button type="button" class="mobile-drawer-link" data-tab="about" onclick="mobileNavGo('about')">About</button>
       <button type="button" class="mobile-drawer-link" data-tab="member" onclick="mobileNavGo('member')">Membership</button>
 
@@ -3231,7 +3614,8 @@
     </div>
   </div>
 
-  <script src="app.js?v=118"></script>
+  <script src="relevance_map.js?v=10"></script>
+  <script src="app.js?v=124"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

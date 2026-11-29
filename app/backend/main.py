@@ -2436,6 +2436,37 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
 # 1. SCHOLAR SEARCH & DISCOVERY ENDPOINTS
 # ----------------------------------------------------------------------------
 
+@app.get("/api/taxonomy/lookup")
+def api_taxonomy_lookup():
+    """Returns active controlled taxonomy terms & alias lookup for direct tag-to-Relevance-Map URL resolution."""
+    from embedding_service import strip_diacritics
+    conn = get_db()
+    try:
+        rows = conn.execute("""
+            SELECT t.id, t.canonical_name, COALESCE(t.iast_name, '')
+            FROM taxonomy_terms t
+            WHERE COALESCE(t.is_active, TRUE) = TRUE;
+        """).fetchall()
+        by_name: Dict[str, Dict[str, str]] = {}
+        by_id: Dict[str, str] = {}
+        for tid, cname, iast in rows:
+            if not cname:
+                continue
+            by_id[tid] = cname
+            entry = {"term_id": tid, "name": cname}
+            by_name[cname.strip().lower()] = entry
+            asc = strip_diacritics(cname).strip().lower()
+            if asc and asc not in by_name:
+                by_name[asc] = entry
+            if iast:
+                ia_l = iast.strip().lower()
+                if ia_l not in by_name:
+                    by_name[ia_l] = entry
+        return {"by_name": by_name, "by_id": by_id}
+    finally:
+        conn.close()
+
+
 @app.get("/api/search")
 def api_search(
     request: Request,

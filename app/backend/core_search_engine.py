@@ -443,25 +443,64 @@ def core_hybrid_search(
                 if score <= 0.0:
                     continue
             else:
-                # Taxonomy / facet browse without text query
-                primary_hits = sum(1 for _, rl, *_ in plate_tags if (rl or "").lower() == "primary")
-                score = W_PRIMARY_TAXONOMY if primary_hits else W_MATERIAL_CONCEPT
+                # Taxonomy / facet browse without text query — calibrate score to the matched term's relevance_level!
+                exp_set = set(gateway_tax_ctx.get("term_ids", [])) if gateway_tax_ctx else set()
+                root_set = set(gateway_tax_ctx.get("root_ids", [])) if gateway_tax_ctx else set()
+                matched_levels = []
+                matched_direct = False
+                for tid, rlvl, ev_txt, cname, gname in plate_tags:
+                    if not exp_set or tid in exp_set:
+                        rl = (rlvl or "").lower()
+                        matched_levels.append(rl)
+                        if tid in root_set:
+                            matched_direct = True
+                        if ev_txt and len(evidence_snippets) < 2:
+                            evidence_snippets.append(ev_txt)
+                        if cname and len(match_cues) < 3:
+                            match_cues.append(f"{rlvl} Taxonomy: {cname}")
+                if "primary" in matched_levels:
+                    score = 96.0 if matched_direct else 92.0
+                elif "material" in matched_levels:
+                    score = 82.0 if matched_direct else 76.0
+                elif "supporting" in matched_levels:
+                    score = 58.0 if matched_direct else 50.0
+                else:
+                    score = 45.0
                 if gateway_tax_ctx and gateway_tax_ctx.get("root_labels"):
                     matched_in.append(gateway_tax_ctx["root_labels"][0])
-                    match_cues.append(f"Taxonomy: {', '.join(gateway_tax_ctx['root_labels'][:2])}")
                 elif subject_group:
                     matched_in.append(subject_group)
                 else:
                     matched_in.append("Archival Collection")
 
-            # Build approved display tags (Levels 1-2 + matched Level 3, max 6)
+            # Calibrated 4-tier normalized relevance percentage (Section 3 — stable, never renormalized per subset)
+            norm_pct = int(max(1, min(100, round(score))))
+            if norm_pct >= 90:
+                rel_tier = 1
+                match_type = "primary_subject"
+            elif norm_pct >= 70:
+                rel_tier = 2
+                match_type = "material_concept"
+            elif norm_pct >= 40:
+                rel_tier = 3
+                match_type = "supporting_mention"
+            else:
+                rel_tier = 4
+                match_type = "indirect_reference"
+
+            # Build approved display tags + related term objects (with controlled term_id for Concept Discovery!)
             approved_tags: List[str] = []
+            related_terms: List[Dict[str, str]] = []
+            seen_rel_tids: Set[str] = set()
             for lvl in ("primary", "material", "supporting"):
                 for tid, rlvl, _, cname, _ in plate_tags:
-                    if (rlvl or "").lower() == lvl and cname not in approved_tags:
-                        if lvl in ("primary", "material") or tid in q_tax["expanded_ids"] or len(approved_tags) < 4:
-                            approved_tags.append(cname)
-                if len(approved_tags) >= 6:
+                    if (rlvl or "").lower() == lvl and tid not in seen_rel_tids:
+                        if lvl in ("primary", "material") or tid in q_tax["expanded_ids"] or len(related_terms) < 8:
+                            seen_rel_tids.add(tid)
+                            related_terms.append({"term_id": tid, "name": cname})
+                            if cname not in approved_tags and len(approved_tags) < 6:
+                                approved_tags.append(cname)
+                if len(related_terms) >= 10:
                     break
 
             # Build matching excerpt (only from public plates or if caller has full access!)
@@ -481,9 +520,13 @@ def core_hybrid_search(
                 "slide_number": int(sl_num or 1),
                 "is_public": bool(is_pub),
                 "score": round(score, 1),
+                "relevance_score": norm_pct,
+                "relevance_tier": rel_tier,
+                "match_type": match_type,
                 "matched_in": matched_in[:4],
                 "match_cues": match_cues[:4],
                 "approved_tags": approved_tags[:6],
+                "related_terms": related_terms[:8],
                 "snippet": snip,
             })
 
@@ -493,10 +536,13 @@ def core_hybrid_search(
                 _log_search_analytics(conn, q_raw, ",".join(taxonomy_ids or []), 0, latency_ms)
             resp = {
                 "query": query,
+                "center_label": q_raw or (gateway_tax_ctx["root_labels"][0] if gateway_tax_ctx and gateway_tax_ctx.get("root_labels") else ""),
                 "total_results": 0,
+                "total_matching_plates": 0,
                 "limit": limit,
                 "offset": offset,
                 "results": [],
+                "map_nodes": [],
                 "latency_ms": latency_ms,
             }
             if gateway_tax_ctx:
@@ -630,6 +676,59 @@ def core_hybrid_search(
                 "slides": slides_list,
             })
 
+        # Resolve clean center label for Visual Search & Relevance Map
+        center_label = q_raw
+        if not center_label and gateway_tax_ctx and gateway_tax_ctx.get("root_labels"):
+            center_label = gateway_tax_ctx["root_labels"][0]
+        elif q_tax["direct_ids"]:
+            first_tid = next(iter(q_tax["direct_ids"]))
+            cn = q_tax["term_meta"].get(first_tid, {}).get("canonical_name")
+            if cn and _norm_plain(cn) == _norm_plain(q_raw):
+                center_label = cn
+        if not center_label:
+            center_label = subject_group or textual_source or "Archive"
+
+        # Build flat server-redacted map_nodes payload for Visual Search & Relevance Map (Section 11)
+        from urllib.parse import quote as _url_quote
+        highlight_q = _url_quote(center_label or q_raw or "")
+        map_nodes: List[Dict[str, Any]] = []
+        study_meta_by_id = {r["study_id"]: r for r in results}
+        for srow in study_rows:
+            sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary = srow
+            hits = sorted(matched_plates_by_study.get(sid, []), key=lambda x: (-x["relevance_score"], x["slide_number"]))
+            sl_lookup = {sl[0]: sl for sl in slides_by_study.get(sid, [])}
+            for h in hits:
+                pid = h["plate_id"]
+                sl = sl_lookup.get(pid)
+                sl_title = (sl[2] if sl and sl[2] else title) or title
+                sl_img = sl[3] if sl else None
+                sl_pub = bool(h["is_public"])
+                can_view = bool(sl_pub or can_access_all)
+                map_nodes.append({
+                    "study_id": sid,
+                    "study_title": title,
+                    "study_number": study_num or "",
+                    "plate_id": pid,
+                    "slide_number": h["slide_number"],
+                    "plate_title": sl_title,
+                    "series_id": ser_id,
+                    "series": ser_name or "",
+                    "search_term": center_label,
+                    "relevance_score": h["relevance_score"],
+                    "relevance_tier": h["relevance_tier"],
+                    "match_type": h["match_type"],
+                    "matched_in": h["matched_in"],
+                    "match_cues": h["match_cues"],
+                    "matched_excerpt": h["snippet"] if can_view else None,
+                    "access_level": "open_access" if sl_pub else "member_only",
+                    "can_access": can_view,
+                    "thumbnail_url": sl_img if can_view else None,
+                    "study_url": f"/?entry={_url_quote(pid)}" + (f"&highlight={highlight_q}" if highlight_q else ""),
+                    "related_terms": h.get("related_terms", []),
+                })
+        map_nodes.sort(key=lambda n: (-n["relevance_score"], n["plate_title"], n["plate_id"]))
+        total_matching_plates = len(map_nodes)
+
         results.sort(key=lambda x: (-x["rank_score"], x["title"]))
         total_count = len(results)
         paginated = results[offset : offset + limit]
@@ -640,11 +739,14 @@ def core_hybrid_search(
 
         resp_payload: Dict[str, Any] = {
             "query": query,
+            "center_label": center_label,
             "total_results": total_count,
+            "total_matching_plates": total_matching_plates,
             "limit": limit,
             "offset": offset,
             "latency_ms": latency_ms,
             "results": paginated,
+            "map_nodes": map_nodes[:250],
         }
         if gateway_tax_ctx:
             resp_payload["active_taxonomy"] = {

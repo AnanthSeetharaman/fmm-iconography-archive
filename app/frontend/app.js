@@ -1816,6 +1816,22 @@ async function runScholarSearch(options = {}) {
     const data = await res.json();
     state.searchResults = data.results || [];
 
+    // Feed identical ranked result set & access context into Visual Search & Relevance Map
+    if (window.RelevanceMap) {
+      const openAsMap = !!window.__openNextSearchAsMap;
+      const skipHist = !!window.__skipNextMapHistory;
+      window.__openNextSearchAsMap = false;
+      window.__skipNextMapHistory = false;
+      window.RelevanceMap.updateFromSearchResponse(data, {
+        query: query || "",
+        taxonomyIds: hasActiveTax ? activeTax.taxonomyIds.join(",") : "",
+        label: hasActiveTax ? activeTax.title : (data.center_label || query || ""),
+        seriesId: seriesId || "",
+        openAsMap,
+        skipHistoryPush: skipHist,
+      });
+    }
+
     const distinctSeries = new Set((state.searchResults || []).map(r => r.series_name).filter(Boolean)).size;
     if (countLabel) {
       const studyWord = data.total_results === 1 ? "study" : "studies";
@@ -1851,6 +1867,85 @@ async function runScholarSearch(options = {}) {
     resultsContainer.innerHTML = `<div style="color:var(--danger); padding:20px;">Search request failed: ${err.message}</div>`;
   }
 }
+
+window.whyGoToSearch = function (queryStr) {
+  switchTab("search");
+  setTimeout(() => {
+    const input = document.getElementById("scholarSearchInput");
+    if (input) {
+      if (queryStr) {
+        input.value = queryStr;
+        if (window.RelevanceMap) window.RelevanceMap.setViewMode("list");
+        runScholarSearch({ isExplicit: false });
+      } else {
+        input.focus();
+      }
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, 80);
+};
+
+window.whyGoToGateway = function (tileId, title, taxonomyIds) {
+  switchTab("search");
+  setTimeout(() => {
+    if (tileId && Array.isArray(taxonomyIds) && typeof selectGatewayCategory === "function") {
+      selectGatewayCategory(tileId, title, taxonomyIds);
+    } else {
+      const gw = document.getElementById("visualGatewayPanel");
+      if (gw) gw.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, 80);
+};
+
+window.whyGoToVisualSearch = function (termId, label) {
+  switchTab("search");
+  setTimeout(() => {
+    if (typeof window.__runRelevanceMapSearch === "function") {
+      window.__runRelevanceMapSearch({
+        q: termId ? "" : (label || "Vīṇā"),
+        taxonomyIds: termId || "",
+        label: label || "Vīṇā",
+        openAsMap: true,
+      });
+    }
+  }, 80);
+};
+
+window.handleIconographicTagClick = function (e, tagName) {
+  if (e && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+    return true; // allow Cmd/Ctrl+click to open in a new tab
+  }
+  if (e) e.preventDefault();
+  if (window.RelevanceMap && typeof window.RelevanceMap.openTagInPopup === "function") {
+    window.RelevanceMap.openTagInPopup(tagName);
+  }
+  return false;
+};
+
+window.__runRelevanceMapSearch = async function ({ q = "", taxonomyIds = "", label = "", openAsMap = true, skipHistoryPush = false } = {}) {
+  const input = document.getElementById("scholarSearchInput");
+  if (input) input.value = q || "";
+  const acBox = document.getElementById("searchAutocompleteDropdown");
+  if (acBox) acBox.style.display = "none";
+  if (taxonomyIds) {
+    state.activeTaxonomy = {
+      title: label || taxonomyIds,
+      taxonomyIds: String(taxonomyIds).split(",").map(s => s.trim()).filter(Boolean),
+    };
+    if (typeof renderActiveGatewayBanner === "function") renderActiveGatewayBanner();
+  } else {
+    state.activeTaxonomy = null;
+    if (typeof renderActiveGatewayBanner === "function") renderActiveGatewayBanner();
+  }
+  window.__openNextSearchAsMap = !!openAsMap;
+  window.__skipNextMapHistory = !!skipHistoryPush;
+  if (state.activeTab && state.activeTab !== "search" && typeof switchTab === "function") {
+    switchTab("search");
+  }
+  await runScholarSearch({ isExplicit: false });
+  const headerEl = document.getElementById("featuredStudiesHeader");
+  if (headerEl) headerEl.scrollIntoView({ behavior: "smooth", block: "start" });
+};
 
 function renderSearchResults(studies) {
   const resultsContainer = document.getElementById("scholarResultsContainer");
@@ -1943,7 +2038,11 @@ function renderSearchResults(studies) {
         ${(study.approved_tags && study.approved_tags.length) ? `
           <div class="sr-v2-tags-row">
             <span class="sr-v2-meta-lbl">Tags:</span>
-            ${study.approved_tags.map(tg => `<button type="button" class="sr-v2-tag-chip" onclick="runTopicSearch('${sanitizeHTML(tg).replace(/'/g, "\\'")}')">${sanitizeHTML(tg)}</button>`).join("")}
+            ${study.approved_tags.map(tg => {
+              const mapHref = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tg) : `/?view=map&q=${encodeURIComponent(tg)}`;
+              const safeTg = sanitizeHTML(tg).replace(/'/g, "\\'");
+              return `<a href="${mapHref}" class="sr-v2-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')" aria-label="Open Visual Search &amp; Relevance Map for ${sanitizeHTML(tg)}">${sanitizeHTML(tg)}</a>`;
+            }).join("")}
           </div>
         ` : ""}
         <div class="sr-v2-actions-row">
@@ -10969,12 +11068,47 @@ window.checkAuthQueryParams = function () {
   try {
     const params = new URLSearchParams(window.location.search);
     const entryId = (params.get("entry") || "").trim();
+    const highlightTerm = (params.get("highlight") || "").trim();
+    if (highlightTerm) {
+      _uavState.highlightTerm = highlightTerm;
+    }
     if (entryId) {
       setTimeout(() => {
         if (typeof window.openArchivalViewerByPlateId === "function") {
           window.openArchivalViewerByPlateId(entryId, "auto");
         }
       }, 250);
+      return;
+    }
+
+    // Direct Visual Search & Relevance Map route (supports new-tab tag clicks & browser refresh)
+    const viewMode = (params.get("view") || "").trim().toLowerCase();
+    const qParam = (params.get("q") || "").trim();
+    const taxParam = (params.get("taxonomy_ids") || "").trim();
+    const labelParam = (params.get("label") || "").trim();
+    if (viewMode === "map" && (qParam || taxParam)) {
+      if (window.RelevanceMap) {
+        window.RelevanceMap.restoreFiltersFromUrl();
+      }
+      setTimeout(async () => {
+        if (window.RelevanceMap) {
+          await window.RelevanceMap.ensureTaxonomyLookup();
+        }
+        let resolvedLabel = labelParam || qParam;
+        if (!resolvedLabel && taxParam && window.RelevanceMap) {
+          const lu = await window.RelevanceMap.ensureTaxonomyLookup();
+          const firstTid = taxParam.split(",")[0].trim();
+          if (lu && lu.by_id && lu.by_id[firstTid]) resolvedLabel = lu.by_id[firstTid];
+        }
+        if (typeof window.__runRelevanceMapSearch === "function") {
+          window.__runRelevanceMapSearch({
+            q: qParam,
+            taxonomyIds: taxParam,
+            label: resolvedLabel,
+            openAsMap: true,
+          });
+        }
+      }, 220);
     }
   } catch (_) {}
 };
@@ -11014,6 +11148,37 @@ function _resolveDefaultUavMode(requested) {
   if (w >= 960) return "split";
   if (w >= 640 && isLandscape) return "split";
   return "plate";
+}
+
+function _applyHighlightHtml(htmlStr, term) {
+  const cleanTerm = String(term || "").trim();
+  if (!cleanTerm || cleanTerm.length < 2 || !htmlStr) return htmlStr;
+  try {
+    const strip = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    const baseTerm = strip(cleanTerm).replace(/\s*\([^)]*\)\s*/g, "").trim();
+    if (baseTerm.length < 2) return htmlStr;
+    // Build a diacritic-tolerant regex for Latin characters
+    const escRe = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pat = Array.from(baseTerm).map(ch => /[a-zA-Z]/.test(ch) ? `${escRe(ch)}[\u0300-\u036f]*` : escRe(ch)).join("");
+    const rx = new RegExp(`(${pat})`, "gi");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = htmlStr;
+    const walker = document.createTreeWalker(tmp, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) textNodes.push(node);
+    for (const tn of textNodes) {
+      const nfd = tn.nodeValue.normalize("NFKD");
+      if (!rx.test(nfd)) continue;
+      rx.lastIndex = 0;
+      const span = document.createElement("span");
+      span.innerHTML = nfd.replace(rx, '<mark class="uav-search-highlight">$1</mark>').normalize("NFC");
+      tn.parentNode.replaceChild(span, tn);
+    }
+    return tmp.innerHTML;
+  } catch (_) {
+    return htmlStr;
+  }
 }
 
 function _renderCleanScholarlyHtml(rawText) {
@@ -11203,14 +11368,14 @@ async function _renderCurrentUavPlate() {
     }
   }
 
-  // 2. Plate Text (Copy Text copies ONLY this transcription)
+  // 2. Plate Text (Copy Text copies ONLY this transcription; highlight searched term when arriving from Relevance Map)
   const ptSec = document.getElementById("uavPlateTextSec");
   const ptBody = document.getElementById("uavPlateTextBody");
   const ptTxt = (plate.plate_text || plate.cleaned_text || "").trim();
   _uavState.currentPlateTextPlain = ptTxt;
   if (ptSec && ptBody) {
     if (ptTxt) {
-      ptBody.innerHTML = _renderCleanScholarlyHtml(ptTxt);
+      ptBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(ptTxt), _uavState.highlightTerm);
       ptSec.style.display = "block";
     } else {
       ptBody.innerHTML = "<p class='uav-muted-note'>No transcribed text recorded on this plate.</p>";
@@ -11224,7 +11389,7 @@ async function _renderCurrentUavPlate() {
   const anTxt = (plate.additional_notes || "").trim();
   if (anSec && anBody) {
     if (anTxt) {
-      anBody.innerHTML = _renderCleanScholarlyHtml(anTxt);
+      anBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(anTxt), _uavState.highlightTerm);
       anSec.style.display = "block";
     } else {
       anBody.innerHTML = "";
@@ -11246,15 +11411,17 @@ async function _renderCurrentUavPlate() {
     }
   }
 
-  // 5. Iconographic Tags (Clickable -> Archive Search)
+  // 5. Iconographic Tags (Opens Visual Search & Relevance Map in a popup overlay, preserving viewer state!)
   const tgSec = document.getElementById("uavTagsSec");
   const tgGrid = document.getElementById("uavTagsGrid");
   const tags = Array.isArray(plate.iconographic_tags) ? plate.iconographic_tags.filter(Boolean) : [];
   if (tgSec && tgGrid) {
     if (tags.length > 0) {
-      tgGrid.innerHTML = tags.map((tag) =>
-        `<button type="button" class="uav-tag-chip" onclick="handleUavTagClick('${_escHtml(tag).replace(/'/g, "\\'")}')">${_escHtml(tag)}</button>`
-      ).join("");
+      tgGrid.innerHTML = tags.map((tag) => {
+        const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tag) : `/?view=map&q=${encodeURIComponent(tag)}`;
+        const safeTag = _escHtml(tag).replace(/'/g, "\\'");
+        return `<a href="${href}" class="uav-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTag}')" aria-label="Open Visual Search &amp; Relevance Map for ${_escHtml(tag)}">${_escHtml(tag)}</a>`;
+      }).join("");
       tgSec.style.display = "block";
     } else {
       tgGrid.innerHTML = "";
@@ -11297,7 +11464,10 @@ window.openArchivalViewer = function ({ plates = [], index = 0, series = null, i
   _renderCurrentUavPlate();
 };
 
-window.openArchivalViewerByPlateId = async function (plateId, initialMode = "auto") {
+window.openArchivalViewerByPlateId = async function (plateId, initialMode = "auto", highlightTerm = "") {
+  if (highlightTerm !== undefined && highlightTerm !== null) {
+    _uavState.highlightTerm = String(highlightTerm || "").trim();
+  }
   if (!plateId) return;
   try {
     const res = await fetch(`${API_BASE}/api/plates/${encodeURIComponent(plateId)}`, { credentials: "same-origin" });
