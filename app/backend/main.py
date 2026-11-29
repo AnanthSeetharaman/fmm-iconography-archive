@@ -3327,13 +3327,17 @@ def api_get_collections(request: Request, response: Response):
         response.headers["Cache-Control"] = "private, max-age=120" if user else "public, max-age=180"
         return cached_entry["payload"]
 
+    ensure_editorial_columns(conn)
     series_rows = conn.execute("""
         SELECT s.id, s.name, s.slug, s.scope,
                count(distinct st.id) as total_studies,
-               count(sl.id) as total_plates,
+               count(sl.id) as total_slides,
                sum(case when sl.is_public = true then 1 else 0 end) as public_plates,
                min(sl.image_url) as cover_image_url,
-               COALESCE(s.study_status, 'ongoing') as study_status
+               COALESCE(s.study_status, 'ongoing') as study_status,
+               sum(case when COALESCE(sl.is_front_matter, false) = false then 1 else 0 end) as content_plates,
+               sum(case when COALESCE(sl.is_front_matter, false) = true then 1 else 0 end) as front_matter_plates,
+               sum(case when sl.is_public = true and COALESCE(sl.is_front_matter, false) = false then 1 else 0 end) as public_content_plates
         FROM series s
         JOIN studies st ON st.series_id = s.id
         JOIN study_slides sl ON sl.study_id = st.id
@@ -3346,7 +3350,10 @@ def api_get_collections(request: Request, response: Response):
 
     series_list = []
     for row in series_rows:
-        s_id, s_name, s_slug, s_scope, tot_st, tot_pl, pub_pl, cover, s_status = row
+        s_id, s_name, s_slug, s_scope, tot_st, tot_sl, pub_pl, cover, s_status, cnt_pl, fm_pl, pub_cnt_pl = row
+        tot_pl = int(cnt_pl or 0) if int(cnt_pl or 0) > 0 else int(tot_sl or 0)
+        fm_pl = int(fm_pl or 0)
+        pub_cnt_pl = int(pub_cnt_pl or 0)
         is_ongoing_ser = str(s_status or "ongoing").strip().lower() == "ongoing"
         cov_order = (
             "sl.is_public DESC, st.created_at DESC, st.study_number DESC, sl.slide_number ASC"
@@ -3398,8 +3405,11 @@ def api_get_collections(request: Request, response: Response):
             "study_status": (s_status or "ongoing").lower(),
             "total_studies": tot_st,
             "total_plates": tot_pl,
-            "total_slides": tot_pl,
+            "content_plates": tot_pl,
+            "front_matter_plates": fm_pl,
+            "total_slides": int(tot_sl or tot_pl),
             "public_plates": pub_pl or 0,
+            "public_content_plates": pub_cnt_pl,
             "cover_image_url": cover or "/assets/shilpa_shastra_iconography.jpg",
             "can_access": can_access_all or (pub_pl and pub_pl > 0),
             "is_series": True,
@@ -3529,10 +3539,10 @@ def api_get_series_plates(series_id: str, request: Request):
         if is_ongoing
         else "st.id ASC, sl.slide_number ASC, sl.id ASC"
     )
-    outer_display_order = "plate_number DESC" if is_ongoing else "plate_number ASC"
+    outer_display_order = "seq_num DESC" if is_ongoing else "seq_num ASC"
     plates_raw = conn.execute(f"""
         SELECT 
-            ROW_NUMBER() OVER (ORDER BY {row_num_order}) as plate_number,
+            ROW_NUMBER() OVER (ORDER BY {row_num_order}) as seq_num,
             st.id as study_id,
             st.title as study_title,
             st.study_number,
@@ -3551,32 +3561,70 @@ def api_get_series_plates(series_id: str, request: Request):
             sl.plate_references,
             sl.iconographic_tags,
             sl.review_status,
-            sl.content_version
+            sl.content_version,
+            COALESCE(sl.is_front_matter, FALSE) as is_front_matter,
+            sl.front_matter_label
         FROM studies st
         JOIN study_slides sl ON sl.study_id = st.id
         WHERE st.series_id = ?
         ORDER BY {outer_display_order};
     """, (s_id,)).fetchall()
 
-    from gitd_profile_service import format_display_plate_number, normalize_plate_label_for_display
+    from gitd_profile_service import (
+        format_display_plate_number,
+        normalize_plate_label_for_display,
+        to_roman_lower,
+    )
     is_staff = user_role in ["admin", "curator"]
-    total_series_plates = len(plates_raw)
+    total_fm_plates = sum(1 for r in plates_raw if (not is_ongoing and bool(r[20])))
+    total_content_plates = len(plates_raw) - total_fm_plates
+    eff_total_plates = total_content_plates if total_content_plates > 0 else len(plates_raw)
+
     plates = []
+    fm_seq_counter = 0
+    content_seq_counter = 0
     for p in plates_raw:
         (
-            plate_num, st_id, st_title, st_num, st_created,
+            seq_num, st_id, st_title, st_num, st_created,
             sl_id, sl_num, sl_title, img_url, thumb_url,
             caption, cleaned_text, is_pub,
-            ed_overview, ed_plate_text, ed_add_notes, ed_refs, ed_tags, ed_status, ed_ver
+            ed_overview, ed_plate_text, ed_add_notes, ed_refs, ed_tags, ed_status, ed_ver,
+            raw_is_fm, raw_fm_label
         ) = p
 
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_volume or is_plate_public
+        is_fm = (not is_ongoing) and bool(raw_is_fm)
 
-        disp_plate_badge = format_display_plate_number(plate_num, total=total_series_plates)
-        disp_study_num = normalize_plate_label_for_display(st_num, total=total_series_plates) or (
-            disp_plate_badge if is_ongoing else f"Study {plate_num:03d}"
-        )
+        if is_ongoing:
+            plate_num = int(seq_num)
+            disp_plate_badge = format_display_plate_number(plate_num, total=eff_total_plates)
+            disp_study_num = normalize_plate_label_for_display(st_num, total=eff_total_plates) or disp_plate_badge
+            fm_idx = None
+            fm_rom = None
+            fm_tot_rom = None
+            fm_lbl = None
+        elif is_fm:
+            fm_seq_counter += 1
+            plate_num = None
+            fm_idx = fm_seq_counter
+            fm_rom = to_roman_lower(fm_seq_counter)
+            fm_tot_rom = to_roman_lower(total_fm_plates)
+            fm_lbl = (raw_fm_label or "").strip() or f"Front Matter {fm_rom}"
+            disp_plate_badge = fm_lbl
+            disp_study_num = f"Front Matter {fm_rom}"
+        else:
+            content_seq_counter += 1
+            plate_num = content_seq_counter
+            disp_plate_badge = format_display_plate_number(plate_num, total=eff_total_plates)
+            disp_study_num = normalize_plate_label_for_display(st_num, total=eff_total_plates) or disp_plate_badge
+            if disp_study_num.lower().startswith("index"):
+                disp_study_num = disp_plate_badge
+            fm_idx = None
+            fm_rom = None
+            fm_tot_rom = None
+            fm_lbl = None
+
         clean_st_title = clean_archival_title(st_title or "")
         display_title = clean_archival_title(sl_title or st_title or disp_plate_badge)
         overview_val = (ed_overview or clean_archival_text(caption or "")).strip()
@@ -3596,6 +3644,11 @@ def api_get_series_plates(series_id: str, request: Request):
             "id": sl_id,
             "plate_number": plate_num,
             "plate_badge": disp_plate_badge,
+            "is_front_matter": is_fm,
+            "front_matter_label": fm_lbl,
+            "front_matter_index": fm_idx,
+            "front_matter_roman": fm_rom,
+            "front_matter_total_roman": fm_tot_rom,
             "study_id": st_id,
             "study_title": clean_st_title,
             "study_number": disp_study_num,
@@ -3632,8 +3685,12 @@ def api_get_series_plates(series_id: str, request: Request):
             "slug": s_slug,
             "scope": s_scope,
             "study_status": str(s_study_status or "ongoing").strip().lower(),
-            "total_plates": len(plates),
+            "total_plates": eff_total_plates,
+            "content_plates": total_content_plates,
+            "front_matter_plates": total_fm_plates,
+            "total_slides": len(plates),
             "public_plates": sum(1 for p in plates if p["is_public"]),
+            "public_content_plates": sum(1 for p in plates if p["is_public"] and not p["is_front_matter"]),
             "pdf_url": f"/api/series/{s_id}/pdf"
         },
         "plates": plates,
@@ -4150,7 +4207,9 @@ def api_get_single_plate(plate_id: str, request: Request):
                    sl.iconographic_tags, sl.review_status, sl.content_version,
                    st.title AS study_title, st.study_number, st.access_level, st.created_at,
                    ser.id AS series_id, ser.name AS series_name, ser.slug AS series_slug,
-                   COALESCE(ser.study_status, 'ongoing') AS series_study_status
+                   COALESCE(ser.study_status, 'ongoing') AS series_study_status,
+                   COALESCE(sl.is_front_matter, FALSE) AS is_front_matter,
+                   sl.front_matter_label
             FROM study_slides sl
             JOIN studies st ON st.id = sl.study_id
             LEFT JOIN series ser ON ser.id = st.series_id
@@ -4166,7 +4225,8 @@ def api_get_single_plate(plate_id: str, request: Request):
             ed_overview, ed_plate_text, ed_add_notes, ed_refs,
             ed_tags, ed_status, ed_ver,
             st_title, st_num, acc_lvl, st_created,
-            ser_id, ser_name, ser_slug, ser_status
+            ser_id, ser_name, ser_slug, ser_status,
+            raw_is_fm, raw_fm_label
         ) = row
 
         can_access = bool(is_staff or has_active_sub or is_pub or acc_lvl == "public" or st_id == "s_ganesa_001")
@@ -4188,17 +4248,47 @@ def api_get_single_plate(plate_id: str, request: Request):
             except Exception:
                 pass
 
-        from gitd_profile_service import format_display_plate_number, normalize_plate_label_for_display
-        is_ongoing_ser = str(ser_status or "ongoing").strip().lower() == "ongoing"
-        resolved_plate_num = sl_num or 1
-        if is_ongoing_ser and st_num:
-            m_pnum = re.search(r"(\d+)\s*$", str(st_num).strip())
-            if m_pnum:
-                resolved_plate_num = int(m_pnum.group(1))
-        disp_badge = format_display_plate_number(resolved_plate_num)
-        disp_study_num = normalize_plate_label_for_display(st_num) or (
-            disp_badge if is_ongoing_ser else "Study 001"
+        from gitd_profile_service import (
+            format_display_plate_number,
+            normalize_plate_label_for_display,
+            to_roman_lower,
         )
+        is_ongoing_ser = str(ser_status or "ongoing").strip().lower() == "ongoing"
+        is_fm_slide = (not is_ongoing_ser) and bool(raw_is_fm)
+
+        if is_fm_slide:
+            resolved_plate_num = None
+            disp_badge = (raw_fm_label or "").strip() or "Front Matter"
+            disp_study_num = st_num or disp_badge
+        elif is_ongoing_ser:
+            resolved_plate_num = sl_num or 1
+            if st_num:
+                m_pnum = re.search(r"(\d+)\s*$", str(st_num).strip())
+                if m_pnum:
+                    resolved_plate_num = int(m_pnum.group(1))
+            disp_badge = format_display_plate_number(resolved_plate_num)
+            disp_study_num = normalize_plate_label_for_display(st_num) or disp_badge
+        else:
+            # Completed series content plate: compute 1-based rank among non-front-matter slides
+            rank_row = conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM study_slides sl2
+                JOIN studies st2 ON st2.id = sl2.study_id
+                WHERE st2.series_id = ?
+                  AND COALESCE(sl2.is_front_matter, FALSE) = FALSE
+                  AND (
+                      st2.id < ?
+                      OR (st2.id = ? AND (sl2.slide_number < ? OR (sl2.slide_number = ? AND sl2.id <= ?)))
+                  )
+                """,
+                (ser_id, st_id, st_id, sl_num or 1, sl_num or 1, pid),
+            ).fetchone()
+            resolved_plate_num = int(rank_row[0] or 1) if rank_row else (sl_num or 1)
+            disp_badge = format_display_plate_number(resolved_plate_num)
+            disp_study_num = normalize_plate_label_for_display(st_num) or disp_badge
+            if disp_study_num.lower().startswith("index"):
+                disp_study_num = disp_badge
 
         return {
             "id": pid,
@@ -4210,6 +4300,8 @@ def api_get_single_plate(plate_id: str, request: Request):
             "series_name": ser_name or "Indian Iconography Archives",
             "series_slug": ser_slug or "archive",
             "series_study_status": str(ser_status or "ongoing").strip().lower(),
+            "is_front_matter": is_fm_slide,
+            "front_matter_label": (raw_fm_label or "").strip() or None if is_fm_slide else None,
             "plate_number": resolved_plate_num,
             "plate_badge": disp_badge,
             "slide_number": sl_num or 1,
@@ -4957,6 +5049,8 @@ class ApproveSlideRequest(BaseModel):
     access_level: Optional[str] = "member_only"
     series_id: Optional[int] = None
     structured_metadata: Optional[Dict[str, Any]] = None
+    is_front_matter: bool = False
+    front_matter_label: Optional[str] = None
 
 class ApproveBatchRequest(BaseModel):
     slides: List[ApproveSlideRequest]
@@ -4993,6 +5087,8 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
         access_level=req.access_level or "member_only",
         series_id=req.series_id,
         gitd_extraction=req.structured_metadata,
+        is_front_matter=req.is_front_matter,
+        front_matter_label=req.front_matter_label,
     )
     _COLLECTIONS_CACHE.clear()
     _HERO_SLIDES_CACHE.clear()
@@ -5037,6 +5133,8 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
             access_level=s.access_level or "member_only",
             series_id=s.series_id,
             gitd_extraction=s.structured_metadata,
+            is_front_matter=s.is_front_matter,
+            front_matter_label=s.front_matter_label,
         )
         committed_slides.append({
             "slide_id": res.get("slide_id"),

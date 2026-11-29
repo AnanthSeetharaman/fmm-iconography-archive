@@ -197,8 +197,14 @@ _CANONICAL_TEXT_SOURCES: List[Tuple[str, str]] = [
 ]
 
 
+_EDITORIAL_COLS_ENSURED = False
+
+
 def ensure_editorial_columns(conn) -> None:
-    """Adds structured editorial & review workflow columns to study_slides safely."""
+    """Adds structured editorial, front-matter, and review workflow columns to study_slides safely."""
+    global _EDITORIAL_COLS_ENSURED
+    if _EDITORIAL_COLS_ENSURED:
+        return
     alter_stmts = [
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS plate_text TEXT;",
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS overview TEXT;",
@@ -209,12 +215,15 @@ def ensure_editorial_columns(conn) -> None:
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS review_status VARCHAR DEFAULT 'reviewed';",
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS last_reviewed_at TIMESTAMP;",
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS content_version INTEGER DEFAULT 1;",
+        "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS is_front_matter BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS front_matter_label VARCHAR;",
     ]
     for stmt in alter_stmts:
         try:
             conn.execute(stmt)
         except Exception:
             pass
+    _EDITORIAL_COLS_ENSURED = True
 
 
 def _is_border_noise_line(line: str) -> bool:

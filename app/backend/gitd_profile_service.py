@@ -1966,3 +1966,135 @@ def next_gitd_plate_number(conn) -> int:
     """Backwards-compatible alias for Series #9 (God is in the Details)."""
     return next_ongoing_plate_number(conn, GITD_SERIES_ID)
 
+
+def to_roman_lower(n: int) -> str:
+    """Formats a 1-based front-matter folio index in book-style lowercase Roman numerals (i, ii, iii, iv...)."""
+    vals = [
+        (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+        (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
+    ]
+    out: List[str] = []
+    rem = max(1, int(n))
+    for v, sym in vals:
+        while rem >= v:
+            out.append(sym)
+            rem -= v
+    return "".join(out)
+
+
+def to_roman_upper(n: int) -> str:
+    return to_roman_lower(n).upper()
+
+
+def infer_completed_front_matter_labels(ordered_plates: List[Dict[str, Any]]) -> List[Optional[str]]:
+    """
+    For a Completed monograph/study (Title, Brief description, Table of Contents [1..X cards]),
+    identifies all introductory front-matter slides up through the last Table of Contents slide
+    (plus any immediately adjacent Overview/Scope slide) so actual study content plates begin
+    at Plate 001 right after the front matter.
+
+    Returns a list parallel to `ordered_plates`:
+      - Front-matter string label (e.g. 'Title Page', 'Overview', 'Contents', 'Contents I'..'Contents IV')
+      - None for content plates (which get numbered Plate 001, Plate 002, ...).
+    """
+    n = len(ordered_plates)
+    if n == 0:
+        return []
+
+    toc_flags: List[bool] = []
+    intro_flags: List[bool] = []
+    explicit_fm: List[bool] = []
+
+    toc_re = re.compile(
+        r"\b(table\s+of\s+contents|alphabetical\s+index|contents\s*(?:part|\(|i\b|1\b|:|\n|$))\b",
+        flags=re.I,
+    )
+    intro_re = re.compile(
+        r"\b(introduction|foundations|scope|overview|brief\s+description|foreword|preface|about\s+this\s+series|alphabetical\s+reference)\b",
+        flags=re.I,
+    )
+
+    for idx, p in enumerate(ordered_plates):
+        if bool(p.get("is_front_matter")) or bool(p.get("vision_is_front_matter")):
+            explicit_fm.append(True)
+        else:
+            explicit_fm.append(False)
+        title = str(p.get("slide_title") or p.get("vision_title") or "").strip()
+        blob = f"{title}\n{p.get('raw_ocr') or ''}\n{p.get('cleaned_ocr') or ''}"
+        is_toc = bool(toc_re.search(blob)) or ("table of contents" in blob.lower())
+        is_intro = bool(intro_re.search(title)) or (idx < 4 and bool(intro_re.search(blob)))
+        toc_flags.append(is_toc)
+        intro_flags.append(is_intro)
+
+    # Find last ToC or explicit front-matter slide in the introductory prefix (first half / up to 25 slides)
+    scan_limit = min(n - 1, max(3, min(25, n - 1))) if n > 1 else 0
+    last_fm_idx = -1
+    for idx in range(scan_limit):
+        if toc_flags[idx] or explicit_fm[idx]:
+            last_fm_idx = idx
+
+    # Include an immediately following Overview/Scope slide if placed right after ToC (as in Dictionary of Iconography)
+    if last_fm_idx >= 0 and (last_fm_idx + 1) < (n - 1) and intro_flags[last_fm_idx + 1]:
+        last_fm_idx += 1
+
+    # Fallback when OCR text on Title/Description/ToC slides was graphic-only: check contiguous leading intro slides
+    if last_fm_idx < 0 and n > 2:
+        idx = 0
+        while idx < min(6, n - 1) and (idx == 0 or intro_flags[idx] or explicit_fm[idx]):
+            if idx > 0 or intro_flags[0] or explicit_fm[0]:
+                last_fm_idx = idx
+            idx += 1
+
+    if last_fm_idx < 0:
+        return [None] * n
+
+    # Build clean book-style labels for indices 0..last_fm_idx
+    toc_indices = [i for i in range(last_fm_idx + 1) if toc_flags[i] and i > 0]
+    labels: List[Optional[str]] = [None] * n
+    toc_counter = 0
+    seen_overview = False
+    for i in range(last_fm_idx + 1):
+        custom_lbl = str(ordered_plates[i].get("front_matter_label") or "").strip()
+        if custom_lbl:
+            labels[i] = custom_lbl
+        elif i == 0 and not toc_flags[i]:
+            labels[i] = "Title Page"
+        elif i in toc_indices:
+            toc_counter += 1
+            labels[i] = "Contents" if len(toc_indices) == 1 else f"Contents {to_roman_upper(toc_counter)}"
+        elif not seen_overview:
+            seen_overview = True
+            labels[i] = "Overview"
+        else:
+            toc_counter += 1
+            labels[i] = "Contents" if (last_fm_idx - 1) <= 1 else f"Contents {to_roman_upper(toc_counter)}"
+    return labels
+
+
+def next_completed_content_plate_number(conn, series_id: int) -> int:
+    """Returns next 1-based content plate number (excluding front-matter slides) for a Completed series."""
+    sid = int(series_id)
+    cnt_row = conn.execute(
+        """
+        SELECT COUNT(*)
+        FROM study_slides sl
+        JOIN studies st ON st.id = sl.study_id
+        WHERE st.series_id = ? AND COALESCE(sl.is_front_matter, FALSE) = FALSE
+        """,
+        (sid,),
+    ).fetchone()
+    content_cnt = int(cnt_row[0] or 0) if cnt_row else 0
+    rows = conn.execute(
+        "SELECT study_number FROM studies WHERE series_id = ?",
+        (sid,),
+    ).fetchall()
+    max_num = 0
+    for r in rows or []:
+        raw = str(r[0] or "").strip()
+        if raw.lower().startswith("front matter"):
+            continue
+        m = re.search(r"^plate\s+(\d+)\s*$", raw, flags=re.I)
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    return max(content_cnt, max_num) + 1
+

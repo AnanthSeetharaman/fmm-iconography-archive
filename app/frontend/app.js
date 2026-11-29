@@ -3090,6 +3090,9 @@ function renderDetailStudyControls(i) {
           <option value="public" ${g.access_level === "public" ? "selected" : ""}>Public</option>
         </select>
       </label>
+      <label style="font-size:11px; color:var(--ink-soft); display:inline-flex; align-items:center; gap:6px; padding:6px 4px; cursor:pointer;" title="Mark introductory Title / Overview / Table of Contents slides as Front Matter so Plate 001 begins after them">
+        <input type="checkbox" ${g.is_front_matter ? "checked" : ""} onchange="ocrToggleGroupFrontMatter('${g.gid}', this.checked)" /> Front Matter
+      </label>
       ${mergeField}
     </div>`;
 }
@@ -3373,6 +3376,7 @@ async function inferStudyGroups() {
       study_number: g.study_number || `Study ${String(gi + 1).padStart(3, "0")}`,
       access_level: "member_only",
       is_front_matter: !!g.is_front_matter,
+      front_matter_label: g.front_matter_label || (g.is_front_matter ? g.study_number : null),
       plate_indices: (g.plate_indices || []).slice()
     }));
     if (!state.ocrGroups.length) buildFallback();
@@ -3391,6 +3395,34 @@ function ocrRenameGroup(gid, val) { const g = (state.ocrGroups || []).find(x => 
 function ocrSetGroupNumber(gid, val) { const g = (state.ocrGroups || []).find(x => x.gid === gid); if (g) { g.study_number = val; renderOcrWorkbench(); } }
 function ocrSetGroupAccess(gid, val) { const g = (state.ocrGroups || []).find(x => x.gid === gid); if (g) { g.access_level = val; renderOcrWorkbench(); } }
 function ocrTogglePlatePublic(idx, checked) { if (state.ocrPlates[idx]) state.ocrPlates[idx].is_public = !!checked; }
+function ocrToggleGroupFrontMatter(gid, checked) {
+  const groups = state.ocrGroups || [];
+  const g = groups.find(x => x.gid === gid);
+  if (!g) return;
+  g.is_front_matter = !!checked;
+  if (checked) {
+    if (!g.front_matter_label || /^plate\s+\d+$/i.test(g.front_matter_label)) {
+      g.front_matter_label = "Front Matter";
+    }
+    g.study_number = g.front_matter_label;
+  } else {
+    g.front_matter_label = null;
+  }
+  const activeSid = parseInt(state.selectedSeriesId || state.selectedStudyId, 10) || null;
+  const activeSerObj = (state.ocrSeries || []).find(s => Number(s.id) === activeSid);
+  if (activeSerObj && String(activeSerObj.study_status || "").toLowerCase() === "completed") {
+    const contentTot = groups.filter(x => !x.is_front_matter).length;
+    let cSeq = 0;
+    groups.forEach(x => {
+      if (!x.is_front_matter) {
+        cSeq += 1;
+        x.study_number = `Plate ${formatPlateNum(cSeq, contentTot)}`;
+      }
+    });
+  }
+  renderOcrWorkbench();
+}
+window.ocrToggleGroupFrontMatter = ocrToggleGroupFrontMatter;
 
 function ocrMovePlate(idx, targetGid) {
   const src = ocrFindGroupOfPlate(idx);
@@ -4014,7 +4046,9 @@ async function handleCuratorApproval() {
         study_number: g.study_number,
         access_level: g.access_level || "member_only",
         series_id: parseInt(state.selectedStudyId, 10) || undefined,
-        structured_metadata: plate.structured_metadata || null
+        structured_metadata: plate.structured_metadata || null,
+        is_front_matter: !!g.is_front_matter,
+        front_matter_label: g.front_matter_label || (g.is_front_matter ? g.study_number : null)
       });
     });
   });
@@ -5855,16 +5889,27 @@ function renderCollectionsGrid(filterStatus) {
     const statusKey = (item.study_status || "ongoing").toLowerCase();
     const statusLabel = STATUS_LABELS[statusKey] || "Ongoing";
 
+    const fmCnt = Number(item.front_matter_plates) || 0;
+    const pubContentCnt = Number(item.public_content_plates) || 0;
+    const openBadgeText = fmCnt > 0
+      ? (pubContentCnt > 0
+          ? `✓ Intro + ${pubContentCnt} Open-Access Plate${pubContentCnt > 1 ? 's' : ''}`
+          : `✓ Intro Open Access`)
+      : `✓ ${item.public_plates || 3} Open-Access Plates`;
+    const countMetaText = fmCnt > 0
+      ? `${item.total_plates || 1} Study Plates (+ ${fmCnt} Intro)`
+      : `${item.total_plates || 1} Archival Plates`;
+
     card.innerHTML = `
         <div class="col-card-img-wrap" style="cursor:pointer;">
           <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" style="object-position:top center;" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
         <div class="col-card-badge-row col-card-badge-row-end">
-          <span class="col-access-badge public">✓ ${item.public_plates || 3} Open-Access Plates</span>
+          <span class="col-access-badge public">${openBadgeText}</span>
         </div>
       </div>
       <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
         <div class="col-card-meta-row">
-          <span class="col-card-meta">${item.total_plates || 1} Archival Plates · ${sanitizeHTML(item.theme_tag || 'Study')}</span>
+          <span class="col-card-meta">${countMetaText} · ${sanitizeHTML(item.theme_tag || 'Study')}</span>
           <span class="col-status-inline status-${statusKey}" title="Study status: ${statusLabel}"><span class="col-status-dot" aria-hidden="true"></span>${statusLabel}</span>
         </div>
         <h3 class="col-card-title">${sanitizeHTML(item.title || item.name)}</h3>
@@ -6013,10 +6058,15 @@ window.loadSeriesDrilldown = async function (seriesId) {
     if (titleEl) titleEl.textContent = ser.name;
     if (scopeEl) scopeEl.textContent = ser.scope || "Curated iconographic documentation arranged in sequential order.";
     if (statsEl) {
-      const totCnt = Number(ser.total_plates) || plates.length;
+      const fmCnt = Number(ser.front_matter_plates) || plates.filter(x => x.is_front_matter).length;
+      const contentCnt = Number(ser.content_plates) || plates.filter(x => !x.is_front_matter).length;
+      const totCnt = contentCnt > 0 ? contentCnt : (Number(ser.total_plates) || plates.length);
       const pubCnt = Number(ser.public_plates) || 3;
+      const pubContentCnt = ser.public_content_plates !== undefined
+        ? Number(ser.public_content_plates)
+        : plates.filter(x => x.is_public && !x.is_front_matter).length;
       const fmtP = (n) => formatPlateNum(n, totCnt);
-      const isRevChrono = isSeriesOngoingObj(ser) || (plates.length > 1 && Number(plates[0].plate_number) > Number(plates[plates.length - 1].plate_number));
+      const isRevChrono = isSeriesOngoingObj(ser) || (plates.length > 1 && Number(plates[0].plate_number || 0) > Number(plates[plates.length - 1].plate_number || 0));
       if (isRevChrono) {
         const openStart = Math.max(1, totCnt - pubCnt + 1);
         const scholEnd = Math.max(1, openStart - 1);
@@ -6026,6 +6076,20 @@ window.loadSeriesDrilldown = async function (seriesId) {
           <span style="color:var(--accent); font-weight:600;">Plates ${fmtP(openStart)}–${fmtP(totCnt)} Open Access</span>
           <span>·</span>
           <span>Plates ${fmtP(1)}–${fmtP(scholEnd)} Scholar Access</span>
+        `;
+      } else if (fmCnt > 0) {
+        const openLabel = pubContentCnt === 1
+          ? `Front Matter &amp; Plate ${fmtP(1)} Open Access`
+          : (pubContentCnt > 1
+              ? `Front Matter &amp; Plates ${fmtP(1)}–${fmtP(pubContentCnt)} Open Access`
+              : `Front Matter Open Access`);
+        const scholStart = Math.min(totCnt, pubContentCnt + 1);
+        statsEl.innerHTML = `
+          <span><strong>${totCnt}</strong> Study Plates (+ ${fmCnt} Intro)</span>
+          <span>·</span>
+          <span style="color:var(--accent); font-weight:600;">${openLabel}</span>
+          <span>·</span>
+          <span>Plates ${fmtP(scholStart)}–${fmtP(totCnt)} Scholar Access</span>
         `;
       } else {
         statsEl.innerHTML = `
@@ -6060,7 +6124,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
         <div class="col-card-img-wrap" style="cursor:pointer; overflow:hidden;">
           <img src="${formatThumbUrl(p.image_url || p.thumbnail_url, 480)}" alt="${sanitizeHTML(p.title)}" style="object-position:top center; transform-origin:top center;${!canAccess ? ' filter:blur(5px) brightness(0.82); transform:scale(1.04);' : ''}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
           <div class="col-card-badge-row">
-            <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${p.plate_badge}</span>
+            <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${sanitizeHTML(p.plate_badge)}</span>
             ${isPublic
               ? '<span class="col-access-badge public">✓ Open Access</span>'
               : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
@@ -6068,7 +6132,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
           </div>
         </div>
         <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
-          <div class="col-card-meta">${p.plate_badge} · ${isPublic ? 'Open Access' : 'Scholar Tier'}</div>
+          <div class="col-card-meta">${p.is_front_matter ? `Front Matter (${sanitizeHTML(p.front_matter_roman || 'i')}) · ${sanitizeHTML(p.plate_badge)}` : sanitizeHTML(p.plate_badge)} · ${isPublic ? 'Open Access' : 'Scholar Tier'}</div>
           <h4 class="col-card-title" style="font-size:16px; margin:0 0 6px 0;">${sanitizeHTML(p.title)}</h4>
           <p class="col-card-desc" style="font-size:12px; line-height:1.5; color:var(--muted); flex:1; margin-bottom:12px;">
             ${sanitizeHTML(p.overview || p.caption || p.snippet || 'Archival plate with inscribed iconometric canon.')}
@@ -8970,8 +9034,11 @@ function buildLeafFaceHTML(plateIdx, isNotesPage) {
     `;
   }
 
+  const contentTotal = plates.filter(x => !x.is_front_matter).length || plates.length;
+  const isFm = !!plate.is_front_matter;
   const plateNum = plate.plate_number || (plateIdx + 1);
-  const padNum = formatPlateNum(plateNum, plates.length);
+  const padNum = isFm ? (plate.plate_badge || "Front Matter") : formatPlateNum(plateNum, contentTotal);
+  const fullBadge = isFm ? padNum : `Plate ${padNum}`;
 
   if (isNotesPage) {
     const canAccess = Boolean(plate.can_access);
@@ -8984,7 +9051,7 @@ function buildLeafFaceHTML(plateIdx, isNotesPage) {
         <h4>${sanitizeHTML(sanitizeScholarlyTitle(plate.study_title || plate.title || "Archival Plate"))}</h4>
         <p>${sanitizeHTML(snippet)}${snippet.length >= 340 ? "…" : ""}</p>
       </div>
-      <div class="leaf-footer-mini"><span>Plate ${padNum}</span><span>Page ${plateIdx * 2 + 2}</span></div>
+      <div class="leaf-footer-mini"><span>${sanitizeHTML(fullBadge)}</span><span>Page ${plateIdx * 2 + 2}</span></div>
     `;
   }
 
@@ -8993,14 +9060,14 @@ function buildLeafFaceHTML(plateIdx, isNotesPage) {
   return `
     <div class="leaf-header-mini">
       <span>${sanitizeHTML((ser.name || "Archival Study").toUpperCase())}</span>
-      <span>PLATE ${padNum}</span>
+      <span>${sanitizeHTML(fullBadge.toUpperCase())}</span>
     </div>
     <div class="leaf-plate-box">
       <img src="${imgSrc}" alt="" style="${blurStyle}" />
     </div>
     <div class="leaf-footer-mini">
       <span>Page ${isPlatesOnlyMode ? (plateIdx + 1) : (plateIdx * 2 + 1)}</span>
-      <span>Plate ${padNum}</span>
+      <span>${sanitizeHTML(fullBadge)}</span>
     </div>
   `;
 }
@@ -9296,14 +9363,21 @@ function renderBookSpread() {
   const titleEl = document.getElementById("readerTomeTitle");
   const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
 
-  const padPlate = formatPlateNum(plate.plate_number || (currentBookPageIndex + 1), totalPlates);
+  const contentPlatesCount = currentBookData.plates.filter(x => !x.is_front_matter).length || totalPlates;
+  const isLeftFm = !!plate.is_front_matter;
+  const padPlate = isLeftFm
+    ? (plate.plate_badge || "Front Matter")
+    : formatPlateNum(plate.plate_number || (currentBookPageIndex + 1), contentPlatesCount);
   const allBooksList = (loadedCollectionsData || []).filter(s => (s.total_plates || s.total_slides || 0) > 0);
   const bookIdx = allBooksList.findIndex(b => b.id === ser.id);
   const bookNumber = bookIdx >= 0 ? bookIdx + 1 : (ser.id || 1);
   if (volEl) volEl.textContent = `Book ${bookNumber}`;
   if (titleEl) titleEl.textContent = ser.name || "Iconographic Study";
   if (chapPillLabel) {
-    chapPillLabel.textContent = `Plate ${padPlate} of ${formatPlateNum(totalPlates, totalPlates)} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
+    const chapPrefix = isLeftFm
+      ? `Front Matter (${plate.front_matter_roman || 'i'}${plate.front_matter_total_roman ? ' of ' + plate.front_matter_total_roman : ''})`
+      : `Plate ${padPlate} of ${formatPlateNum(contentPlatesCount, contentPlatesCount)}`;
+    chapPillLabel.textContent = `${chapPrefix} · ${sanitizeScholarlyTitle(currentChapter.study_title).substring(0, 28)}${currentChapter.study_title.length > 28 ? '...' : ''}`;
   }
 
   // Left Page: Plate Folio
@@ -9314,7 +9388,7 @@ function renderBookSpread() {
   const leftPlateBadge = document.getElementById("pageLeftPlateBadge");
 
   if (leftCanonHeader) leftCanonHeader.textContent = `INDIAN ICONOGRAPHY ARCHIVES · ${(ser.name || 'Archival Study').toUpperCase()}`;
-  if (leftChapterHeader) leftChapterHeader.textContent = `PLATE ${padPlate}`;
+  if (leftChapterHeader) leftChapterHeader.textContent = isLeftFm ? padPlate.toUpperCase() : `PLATE ${padPlate}`;
   const canAccessLeft = Boolean(plate && plate.can_access);
   const leftBorder = leftPlateImg ? leftPlateImg.closest(".plate-ornate-border") : null;
   const leftActions = leftBorder ? leftBorder.querySelector(".plate-overlay-actions") : null;
@@ -9397,7 +9471,7 @@ function renderBookSpread() {
   const rightPlateBadge = document.getElementById("pageRightPlateBadge");
 
   const badgesHtml = `
-    <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">Plate ${plate.plate_number || (currentBookPageIndex + 1)}</span>
+    <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">${sanitizeHTML(isLeftFm ? padPlate : `Plate ${padPlate}`)}</span>
     ${canAccessLeft ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
     <span class="study-meta-pill">South Indian Sacred Bronze</span>
     <span class="study-meta-pill">Chola Tradition</span>
@@ -9512,7 +9586,11 @@ function renderBookSpread() {
 
     if (rightSeriesHeader) rightSeriesHeader.textContent = (ser.name || "Archival Study").toUpperCase();
     if (rightNumArabic) rightNumArabic.textContent = `PAGE ${currentBookPageIndex * 2 + 2}`;
-    if (kickerEl) kickerEl.textContent = `PLATE ${padPlate} OF ${totalPlates}`;
+    if (kickerEl) {
+      kickerEl.textContent = isLeftFm
+        ? `FRONT MATTER · ${padPlate.toUpperCase()}`
+        : `PLATE ${padPlate} OF ${formatPlateNum(contentPlatesCount, contentPlatesCount)}`;
+    }
     if (studyTitleEl) studyTitleEl.textContent = sanitizeScholarlyTitle(plate.study_title || plate.title);
     if (badgesStrip) badgesStrip.innerHTML = badgesHtml;
 
@@ -11795,9 +11873,11 @@ function _buildEntryCitation(plate, seriesObj) {
   const permUrl = entryId ? `${origin}/?entry=${encodeURIComponent(entryId)}` : origin;
   const accessed = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
-  const plateLabel = plate.plate_badge || `Plate ${formatPlateNum(plateNum)}`;
+  const plateLabel = plate.is_front_matter
+    ? (plate.front_matter_label || plate.plate_badge || "Front Matter")
+    : (plate.plate_badge || `Plate ${formatPlateNum(plateNum)}`);
   const locatorParts = [seriesName];
-  if (studyNum && !/^plate\s+\d+$/i.test(studyNum)) {
+  if (studyNum && !/^plate\s+\d+$/i.test(studyNum) && !/^front\s+matter/i.test(studyNum)) {
     locatorParts.push(studyNum.replace(/•/g, "·"));
   }
   locatorParts.push(plateLabel);
@@ -11916,13 +11996,17 @@ async function _renderCurrentUavPlate() {
   uavResetZoom();
   const plate = await _ensurePlateEditorialHydrated(rawPlate);
 
-  const pNumVal = Number(plate.plate_number) || (_uavState.index + 1);
+  const contentPlatesTotal = _uavState.plates.filter(x => !x.is_front_matter).length || total;
+  const isFmPlate = !!plate.is_front_matter;
+  const pNumVal = Number(plate.plate_number) || 1;
   const serName = (plate.series_name || _uavState.series?.name || "ICONOGRAPHIC DOCUMENTATION").toUpperCase();
-  const stNum = (plate.plate_badge || `Plate ${formatPlateNum(pNumVal, total)}`).toUpperCase();
+  const stNum = isFmPlate
+    ? (plate.front_matter_label || plate.plate_badge || "FRONT MATTER").toUpperCase()
+    : (plate.plate_badge || `Plate ${formatPlateNum(pNumVal, contentPlatesTotal)}`).toUpperCase();
   const kickerEl = document.getElementById("uavKicker");
   const titleEl = document.getElementById("uavTitle");
   if (kickerEl) kickerEl.textContent = `${serName} · ${stNum}`;
-  if (titleEl) titleEl.textContent = plate.title || plate.study_title || `Plate ${_uavState.index + 1}`;
+  if (titleEl) titleEl.textContent = plate.title || plate.study_title || (isFmPlate ? stNum : `Plate ${pNumVal}`);
 
   const imgEl = document.getElementById("uavPlateImg");
   if (imgEl) {
@@ -12027,11 +12111,17 @@ async function _renderCurrentUavPlate() {
   const nextBtn = document.getElementById("uavNextBtn");
   const indEl = document.getElementById("uavPlateIndicator");
   const serBtn = document.getElementById("uavDownloadSeriesPdfBtn");
-  const pNum = Number(plate.plate_number) || (_uavState.index + 1);
+  const pNum = Number(plate.plate_number) || 1;
   if (indEl) {
-    indEl.textContent = total > 1
-      ? `Plate ${formatPlateNum(pNum, total)} of ${formatPlateNum(total, total)}`
-      : `Plate ${formatPlateNum(pNum, total)}`;
+    if (isFmPlate) {
+      const romCur = plate.front_matter_roman || "i";
+      const romTot = plate.front_matter_total_roman || "";
+      indEl.textContent = `Front Matter (${romCur}${romTot ? ` of ${romTot}` : ""})`;
+    } else {
+      indEl.textContent = total > 1
+        ? `Plate ${formatPlateNum(pNum, contentPlatesTotal)} of ${formatPlateNum(contentPlatesTotal, contentPlatesTotal)}`
+        : `Plate ${formatPlateNum(pNum, contentPlatesTotal)}`;
+    }
   }
   if (prevBtn) prevBtn.disabled = _uavState.index <= 0;
   if (nextBtn) nextBtn.disabled = _uavState.index >= total - 1;

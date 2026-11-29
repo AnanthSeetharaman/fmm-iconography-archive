@@ -675,6 +675,8 @@ def commit_curator_approval(
     access_level: str = "member_only",
     series_id: Optional[int] = None,
     gitd_extraction: Optional[Dict[str, Any]] = None,
+    is_front_matter: bool = False,
+    front_matter_label: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Commits an approved slide and its edited proposals into the database.
@@ -694,25 +696,56 @@ def commit_curator_approval(
     )
     eff_series_id = int(series_id) if series_id else (9 if is_gitd else 1)
 
+    from editorial_service import ensure_editorial_columns, extract_faithful_plate_text_and_refs, derive_material_iconographic_tags
+    ensure_editorial_columns(conn)
+
+    from gitd_profile_service import (
+        format_backend_plate_number,
+        is_series_ongoing,
+        next_completed_content_plate_number,
+        next_ongoing_plate_number,
+        to_roman_lower,
+    )
+    raw_snum = (study_number or "").strip()
+    eff_is_fm = bool(is_front_matter)
+    eff_fm_label = (front_matter_label or "").strip() or None
+    if not eff_is_fm and raw_snum and re.match(r"^(title(\s+page)?|overview|contents(\s+[ivxlcdm\d]+)?|front\s+matter.*)$", raw_snum, flags=re.I):
+        eff_is_fm = True
+        eff_fm_label = eff_fm_label or raw_snum
+    if eff_is_fm and not eff_fm_label:
+        eff_fm_label = raw_snum if raw_snum and not raw_snum.lower().startswith("plate") else "Front Matter"
+
     # Check if study exists; auto-create if missing to avoid orphan FK.
     study_row = conn.execute("SELECT id, total_slides FROM studies WHERE id = ?", (study_id,)).fetchone()
     if not study_row:
         clean_title = study_title or slide_title or "Curated Iconography Study"
         acc = access_level if access_level in ("public", "member_only", "scholar_tier", "premium") else "member_only"
-        raw_snum = (study_number or "").strip()
-        from gitd_profile_service import (
-            format_backend_plate_number,
-            is_series_ongoing,
-            next_ongoing_plate_number,
-        )
-        if is_series_ongoing(conn, eff_series_id):
+        if eff_is_fm:
+            fm_cnt_row = conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM study_slides sl
+                JOIN studies st ON st.id = sl.study_id
+                WHERE st.series_id = ? AND COALESCE(sl.is_front_matter, FALSE) = TRUE
+                """,
+                (eff_series_id,),
+            ).fetchone()
+            fm_idx = (int(fm_cnt_row[0] or 0) if fm_cnt_row else 0) + 1
+            stud_num = f"Front Matter {to_roman_lower(fm_idx)}"
+        elif is_series_ongoing(conn, eff_series_id):
             if not raw_snum or re.match(r"^study\s*\d+$", raw_snum, flags=re.I):
                 stud_num = format_backend_plate_number(next_ongoing_plate_number(conn, eff_series_id))
             else:
                 m_num = re.search(r"(\d+)\s*$", raw_snum)
                 stud_num = format_backend_plate_number(int(m_num.group(1))) if m_num else raw_snum
         else:
-            stud_num = raw_snum or "Study 001"
+            m_plate = re.match(r"^plate\s+(\d+)\s*$", raw_snum, flags=re.I)
+            if m_plate:
+                stud_num = format_backend_plate_number(int(m_plate.group(1)))
+            elif not raw_snum or re.match(r"^study\s*\d+$", raw_snum, flags=re.I):
+                stud_num = format_backend_plate_number(next_completed_content_plate_number(conn, eff_series_id))
+            else:
+                stud_num = raw_snum
         study_vec = text_to_dense_vector(f"{clean_title} {slide_title} {cleaned_ocr}")
         clean_slug = re.sub(r'[^a-z0-9]+', '-', study_id.lower()).strip('-')
         car_tier = "free" if acc == "public" else "scholar_pro"
@@ -727,8 +760,6 @@ def commit_curator_approval(
     effective_slide_number = cur_count + 1
 
     # 1. Insert the plate (study_slides) — keep raw_ocr separate from faithful plate_text; unreviewed AI notes stay unpublished
-    from editorial_service import ensure_editorial_columns, extract_faithful_plate_text_and_refs, derive_material_iconographic_tags
-    ensure_editorial_columns(conn)
     faithful_pt, extracted_refs = extract_faithful_plate_text_and_refs(raw_ocr or "", slide_title=slide_title or "")
     slide_vec = text_to_dense_vector(f"{slide_title} {faithful_pt or cleaned_ocr}")
     plate_tags = []
@@ -744,13 +775,15 @@ def commit_curator_approval(
             id, study_id, slide_number, slide_title, image_url, thumbnail_url,
             caption, extracted_ocr_text, cleaned_text, visual_elements_summary, sort_order,
             embedding, is_public, tags, tags_embedding, ocr_engine, language_tag, word_count, confidence_avg, tokens_json,
-            plate_text, overview, plate_references, iconographic_tags, ai_draft_notes, review_status, content_version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en-US', ?, 0.98, '{}', ?, ?, ?, ?, ?, 'pending_review', 1)
+            plate_text, overview, plate_references, iconographic_tags, ai_draft_notes, review_status, content_version,
+            is_front_matter, front_matter_label
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en-US', ?, 0.98, '{}', ?, ?, ?, ?, ?, 'pending_review', 1, ?, ?)
     """, (
         slide_id, study_id, effective_slide_number, slide_title, image_rel_url, image_rel_url,
         f"Curated plate {effective_slide_number}", raw_ocr, faithful_pt or cleaned_ocr, "High-resolution iconography plate",
         effective_slide_number, slide_vec, bool(is_public), plate_tags, tags_vec, ocr_engine, len((faithful_pt or cleaned_ocr or "").split()),
-        faithful_pt, f"Archival study plate: {slide_title}", extracted_refs or None, json.dumps(plate_tags, ensure_ascii=False), cleaned_ocr or None
+        faithful_pt, f"Archival study plate: {slide_title}", extracted_refs or None, json.dumps(plate_tags, ensure_ascii=False), cleaned_ocr or None,
+        eff_is_fm, eff_fm_label
     ))
 
     # 3. Update studies.total_slides and cover_image_url

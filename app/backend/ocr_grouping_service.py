@@ -419,8 +419,11 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
     """
     conn = get_db()
     ongoing_start_num = 1
+    completed_start_num = 1
     existing_pub_count = 0
+    existing_total_slides = 0
     is_ongoing_series = False
+    is_completed_series = False
     try:
         try:
             front_n = int(float(get_param(conn, "public_front_matter_count", "3") or 3))
@@ -430,23 +433,34 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
         if series_id:
             from gitd_profile_service import (
                 format_display_plate_number,
+                infer_completed_front_matter_labels,
                 is_series_ongoing,
+                next_completed_content_plate_number,
                 next_ongoing_plate_number,
                 normalize_plate_label_for_display,
             )
-            is_ongoing_series = is_series_ongoing(conn, int(series_id))
+            st_row = conn.execute(
+                "SELECT COALESCE(study_status, 'ongoing') FROM series WHERE id = ?",
+                (int(series_id),),
+            ).fetchone()
+            ser_status = str(st_row[0] if st_row else "ongoing").strip().lower()
+            is_ongoing_series = ser_status == "ongoing"
+            is_completed_series = ser_status == "completed"
+            tot_row = conn.execute(
+                """
+                SELECT COUNT(*), COALESCE(SUM(CASE WHEN sl.is_public = TRUE THEN 1 ELSE 0 END), 0)
+                FROM study_slides sl
+                JOIN studies st ON st.id = sl.study_id
+                WHERE st.series_id = ?
+                """,
+                (int(series_id),),
+            ).fetchone()
+            existing_total_slides = int(tot_row[0] or 0) if tot_row else 0
+            existing_pub_count = int(tot_row[1] or 0) if tot_row else 0
             if is_ongoing_series:
                 ongoing_start_num = next_ongoing_plate_number(conn, int(series_id))
-                pub_row = conn.execute(
-                    """
-                    SELECT COUNT(*)
-                    FROM study_slides sl
-                    JOIN studies st ON st.id = sl.study_id
-                    WHERE st.series_id = ? AND sl.is_public = TRUE
-                    """,
-                    (int(series_id),),
-                ).fetchone()
-                existing_pub_count = int(pub_row[0] or 0) if pub_row else 0
+            elif is_completed_series:
+                completed_start_num = next_completed_content_plate_number(conn, int(series_id))
     finally:
         conn.close()
 
@@ -454,6 +468,78 @@ def infer_study_groupings(series_id: Optional[int], plates: List[Dict[str, Any]]
     ordered = sorted(plates, key=lambda p: (p.get("slide_number") if p.get("slide_number") is not None else p.get("index", 0)))
     for i, p in enumerate(ordered):
         p.setdefault("index", i)
+
+    # Completed monograph series (study_status == 'completed', e.g. Panchaloha Primer, Tala, Mythics, BronzeCast):
+    # Leading Title, Brief description, and Table of Contents (1..X cards) are unnumbered Front Matter;
+    # actual study content plates begin at Plate 001 immediately after the last ToC / introductory plate.
+    if is_completed_series:
+        from gitd_profile_service import (
+            format_display_plate_number,
+            infer_completed_front_matter_labels,
+            normalize_plate_label_for_display,
+        )
+        fm_labels = (
+            infer_completed_front_matter_labels(ordered)
+            if existing_total_slides == 0
+            else [(p.get("front_matter_label") or ("Front Matter" if p.get("is_front_matter") else None)) for p in ordered]
+        )
+        fm_count = sum(1 for lbl in fm_labels if lbl)
+        content_in_batch = len(ordered) - fm_count
+        projected_max = (completed_start_num - 1) + max(0, content_in_batch)
+        completed_groups: List[Dict[str, Any]] = []
+        content_seq = completed_start_num - 1
+
+        for offset, p in enumerate(ordered):
+            p_idx = p["index"]
+            fm_lbl = fm_labels[offset]
+            raw_title = (p.get("slide_title") or "").strip()
+            if not raw_title or raw_title.lower().startswith("curated plate"):
+                raw_title = _effective_header(p)
+
+            if fm_lbl:
+                clean_title = raw_title or fm_lbl
+                sug_pub = [p_idx] if existing_total_slides == 0 else []
+                completed_groups.append({
+                    "study_id": None,
+                    "study_title": clean_title,
+                    "study_number": fm_lbl,
+                    "is_front_matter": True,
+                    "front_matter_label": fm_lbl,
+                    "plate_indices": [p_idx],
+                    "suggested_public": sug_pub,
+                })
+            else:
+                content_seq += 1
+                disp_badge = format_display_plate_number(content_seq, total=projected_max)
+                clean_title = raw_title or f"Study Plate ({disp_badge})"
+                # Suggest Plate 001 (or up to front_n if no front matter) as open-access preview on fresh tome
+                is_open_sample = existing_total_slides == 0 and (
+                    (fm_count > 0 and content_seq == 1) or (fm_count == 0 and content_seq <= front_n)
+                )
+                completed_groups.append({
+                    "study_id": None,
+                    "study_title": clean_title,
+                    "study_number": disp_badge,
+                    "is_front_matter": False,
+                    "front_matter_label": None,
+                    "plate_indices": [p_idx],
+                    "suggested_public": [p_idx] if is_open_sample else [],
+                })
+
+        return {
+            "engine_used": "completed_book_pagination",
+            "front_matter_count": fm_count if fm_count > 0 else front_n,
+            "toc_detected": any("contents" in (lbl or "").lower() for lbl in fm_labels),
+            "existing_studies": [
+                {
+                    "id": e["id"],
+                    "title": e["title"],
+                    "study_number": normalize_plate_label_for_display(e["study_number"], total=projected_max),
+                }
+                for e in existing
+            ],
+            "groups": completed_groups,
+        }
 
     # Ongoing series (study_status == 'ongoing', e.g. God is in the Details, Roopam, Mudra, etc.):
     # each plate is an independent study numbered chronologically (001..999, then 4-digit at 1000+),
