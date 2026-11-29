@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=97">
+  <link rel="stylesheet" href="styles.css?v=98">
 </head>
 
 <body class="drm-protected">
@@ -133,7 +133,7 @@
           <span class="badge">Admin</span>
         </button>
         <button class="nav-tab-btn role-gated-tab" data-tab="settings" data-role-required="admin">
-          Settings
+          Admin Config
           <span class="badge">Admin</span>
         </button>
         <button class="nav-tab-btn" data-tab="why_archives">Why the Archives?</button>
@@ -229,7 +229,7 @@
             </button>
             <button class="dropdown-item role-gated-tab" data-role-required="admin"
               onclick="switchTab('settings'); toggleUserMenu();">
-              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> System Settings
+              <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Admin Configurations
             </button>
             <div class="dropdown-divider"></div>
             <button class="dropdown-item text-danger" onclick="executeSignOut(); toggleUserMenu();">
@@ -1304,92 +1304,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Homepage Visual Gateway Manager (The Language of Iconography) -->
-    <div id="adminGatewaySection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-        <div>
-          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
-            Homepage Configuration
-          </div>
-          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
-            Visual Gateway Manager &mdash; The Language of Iconography
-          </h3>
-          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
-            Upload replacement 4:3 images (automatically cropped &amp; stored in Cloud Storage) or update titles, subtitles, alt text, credits, licence notes, display order, and taxonomy IDs without code changes.
-          </p>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-soft); cursor:pointer;">
-            <input type="checkbox" id="adminGwMuseumGradeToggle" checked />
-            Apply museum-grade tone on upload
-          </label>
-          <button type="button" class="btn-secondary" onclick="loadAdminGatewayTiles()" style="padding:7px 14px; font-size:12.5px;">
-            Refresh Tiles
-          </button>
-        </div>
-      </div>
-
-      <div id="adminGatewayTilesGrid" class="admin-gw-grid">
-        <div style="grid-column:1 / -1; text-align:center; padding:28px; color:var(--muted); font-size:13px;">
-          Loading Visual Gateway tiles...
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 8: Evidence-Based Review Suggested Tags Workflow -->
-    <div id="adminTagReviewSection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-        <div>
-          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
-            Controlled Taxonomy Governance
-          </div>
-          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
-            Review Suggested Tags (Evidence-Based Approval)
-          </h3>
-          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
-            Inspect supporting plate excerpts, approve or reject candidate taxonomy tags, and trigger immediate search re-indexing.
-          </p>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <input type="text" id="adminTagReviewPlateInput" value="pl_mythics_004" placeholder="Plate ID (e.g. pl_mythics_004)"
-            style="padding:7px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px; width:190px;" />
-          <button type="button" class="btn-secondary" onclick="loadAdminTagReview()" style="padding:7px 14px; font-size:12.5px;">
-            Load Plate Tags
-          </button>
-        </div>
-      </div>
-      <div id="adminTagReviewContainer">
-        <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
-          Enter a Plate ID (default: <code>pl_mythics_004</code> — Apsaras) and click Load Plate Tags.
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 15: Anonymised Search Analytics Dashboard -->
-    <div id="adminSearchAnalyticsSection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-        <div>
-          <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
-            Retrieval Quality &amp; Continuous Improvement
-          </div>
-          <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
-            Search Analytics Dashboard
-          </h3>
-          <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
-            Anonymised search performance: frequent terms, zero-result queries (missing aliases or unrecognised Sanskrit terms), excessive-result queries, and click-through rate.
-          </p>
-        </div>
-        <button type="button" class="btn-secondary" onclick="loadAdminSearchAnalytics()" style="padding:7px 14px; font-size:12.5px;">
-          Refresh Analytics
-        </button>
-      </div>
-      <div id="adminSearchAnalyticsContainer">
-        <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
-          Loading search analytics...
-        </div>
-      </div>
-    </div>
   </section>
 
 
@@ -2137,14 +2051,12 @@
   </section>
 
   <!-- ==================================================================== -->
-  <!-- SCREEN 7: ADMIN CONFIGURATION / SETTINGS                             -->
+  <!-- SCREEN 7: ADMIN CONFIGURATIONS HUB                                   -->
   <!-- ==================================================================== -->
   <section class="screen-pane" id="tab-settings">
     <div style="margin-bottom:18px;">
-      <h2 class="screen-title">Archive Configuration</h2>
-      <p style="color:var(--muted); font-size:13.5px; margin:4px 0 0 0;">Administrator-only. Configure rates,
-        membership, free-trial limits, public slide preview, feature toggles, and branding. Changes apply live across
-        the app.</p>
+      <h2 class="screen-title">Admin Configurations</h2>
+      <p style="color:var(--muted); font-size:13.5px; margin:4px 0 0 0;">Administrator-only hub for system settings, membership plans &amp; regional rates, Visual Gateway tiles, taxonomy tag governance, and search analytics. Changes apply live across the archive.</p>
     </div>
 
     <div id="settingsAdminGate"
@@ -2154,20 +2066,154 @@
     </div>
 
     <div id="settingsContent">
-      <div id="settingsSpinner" style="text-align:center; padding:44px;">
-        <div class="scholarly-spinner-ring">
-          <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px;height:32px;"
-            alt="Loading" />
+      <!-- Clean 4-Tab Admin Configuration Switcher -->
+      <div class="admin-cfg-tabs" role="tablist" aria-label="Admin configuration sections">
+        <button type="button" class="admin-cfg-tab-btn active" data-cfg-tab="membership" role="tab" aria-selected="true" onclick="switchAdminConfigTab('membership')">Membership Plans &amp; Rates</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="gateway" role="tab" aria-selected="false" onclick="switchAdminConfigTab('gateway')">Visual Gateway</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="analytics" role="tab" aria-selected="false" onclick="switchAdminConfigTab('analytics')">Taxonomy &amp; Search Analytics</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="system" role="tab" aria-selected="false" onclick="switchAdminConfigTab('system')">System &amp; API Settings</button>
+      </div>
+
+      <!-- Pane 4: System & API Settings -->
+      <div id="cfgPaneSystem" class="admin-cfg-pane" style="display:none;">
+        <div id="settingsSpinner" style="text-align:center; padding:44px;">
+          <div class="scholarly-spinner-ring">
+            <img src="assets/icons/dharma-chakra.svg" class="fmm-icon rotating-chakra" style="width:32px;height:32px;"
+              alt="Loading" />
+          </div>
+          <p style="color:var(--muted); margin-top:10px;">Loading configuration…</p>
         </div>
-        <p style="color:var(--muted); margin-top:10px;">Loading configuration…</p>
+        <div id="settingsGroups"></div>
+        <div id="settingsActionBar"
+          style="position:sticky; bottom:0; background:var(--paper-raised); border-top:1px solid var(--line); padding:14px 0; margin-top:20px; gap:12px; align-items:center; justify-content:flex-end; display:none;">
+          <span id="settingsSaveStatus" style="color:var(--muted); font-size:13px;"></span>
+          <button id="settingsSaveBtn" class="btn-primary btn-gold" onclick="saveAdminSettings()"
+            style="padding:10px 22px;">Save System Settings</button>
+        </div>
       </div>
-      <div id="settingsGroups"></div>
-      <div id="settingsActionBar"
-        style="position:sticky; bottom:0; background:var(--paper-raised); border-top:1px solid var(--line); padding:14px 0; margin-top:20px; gap:12px; align-items:center; justify-content:flex-end; display:none;">
-        <span id="settingsSaveStatus" style="color:var(--muted); font-size:13px;"></span>
-        <button id="settingsSaveBtn" class="btn-primary btn-gold" onclick="saveAdminSettings()"
-          style="padding:10px 22px;">Save Changes</button>
+
+      <!-- Pane 1: Membership Plans & Regional Rates -->
+      <div id="cfgPaneMembership" class="admin-cfg-pane" style="display:block;">
+        <div style="background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Live Pricing &amp; Razorpay Checkout
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                Membership Plans &amp; Regional Rates
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Configure base rates (INR) for India and International members, GST percentage, free trial allowance, and plan copy. Updates apply immediately to both the Membership page and live Razorpay quotes &amp; checkout.
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadAdminMembershipPlans()" style="padding:7px 14px; font-size:12.5px;">
+              Reload Plans
+            </button>
+          </div>
+
+          <div id="adminMembershipPlansForm">
+            <div style="text-align:center; padding:28px; color:var(--muted); font-size:13px;">Loading membership plans…</div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-top:18px; padding-top:14px; border-top:1px solid var(--line);">
+            <span id="adminMembershipSaveStatus" style="font-size:13px; color:var(--muted);"></span>
+            <button type="button" class="btn-primary btn-gold" onclick="saveAdminMembershipPlans()" style="padding:10px 22px;">
+              Save Membership Plans &amp; Rates
+            </button>
+          </div>
+        </div>
       </div>
+
+      <!-- Pane 3: Visual Gateway Manager (The Language of Iconography) -->
+      <div id="cfgPaneGateway" class="admin-cfg-pane" style="display:none;">
+        <div id="adminGatewaySection" style="background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Homepage Configuration
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                Visual Gateway Manager &mdash; The Language of Iconography
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Upload replacement 4:3 images (automatically cropped &amp; stored in Cloud Storage) or update titles, subtitles, alt text, credits, licence notes, display order, and taxonomy IDs without code changes.
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-soft); cursor:pointer;">
+                <input type="checkbox" id="adminGwMuseumGradeToggle" checked />
+                Apply museum-grade tone on upload
+              </label>
+              <button type="button" class="btn-secondary" onclick="loadAdminGatewayTiles()" style="padding:7px 14px; font-size:12.5px;">
+                Refresh Tiles
+              </button>
+            </div>
+          </div>
+
+          <div id="adminGatewayTilesGrid" class="admin-gw-grid">
+            <div style="grid-column:1 / -1; text-align:center; padding:28px; color:var(--muted); font-size:13px;">
+              Loading Visual Gateway tiles...
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pane 4: Controlled Taxonomy Governance & Search Analytics -->
+      <div id="cfgPaneAnalytics" class="admin-cfg-pane" style="display:none;">
+        <div id="adminTagReviewSection" style="background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Controlled Taxonomy Governance
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                Review Suggested Tags (Evidence-Based Approval)
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Inspect supporting plate excerpts, approve or reject candidate taxonomy tags, and trigger immediate search re-indexing.
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input type="text" id="adminTagReviewPlateInput" value="pl_mythics_004" placeholder="Plate ID (e.g. pl_mythics_004)"
+                style="padding:7px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px; width:190px;" />
+              <button type="button" class="btn-secondary" onclick="loadAdminTagReview()" style="padding:7px 14px; font-size:12.5px;">
+                Load Plate Tags
+              </button>
+            </div>
+          </div>
+          <div id="adminTagReviewContainer">
+            <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
+              Enter a Plate ID (default: <code>pl_mythics_004</code> — Apsaras) and click Load Plate Tags.
+            </div>
+          </div>
+        </div>
+
+        <div id="adminSearchAnalyticsSection" style="margin-top:24px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Retrieval Quality &amp; Continuous Improvement
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                Search Analytics Dashboard
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Anonymised search performance: frequent terms, zero-result queries (missing aliases or unrecognised Sanskrit terms), excessive-result queries, and click-through rate.
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadAdminSearchAnalytics()" style="padding:7px 14px; font-size:12.5px;">
+              Refresh Analytics
+            </button>
+          </div>
+          <div id="adminSearchAnalyticsContainer">
+            <div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">
+              Loading search analytics...
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </section>
 
@@ -3615,7 +3661,7 @@
   </div>
 
   <script src="relevance_map.js?v=10"></script>
-  <script src="app.js?v=125"></script>
+  <script src="app.js?v=128"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

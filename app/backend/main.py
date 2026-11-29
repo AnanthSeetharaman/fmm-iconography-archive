@@ -62,6 +62,7 @@ from editorial_service import (
 )
 from gateway_service import (
     ensure_gateway_tables_and_seed,
+    invalidate_gateway_tiles_cache,
     list_gateway_tiles,
 )
 from core_search_schema import (
@@ -1881,7 +1882,7 @@ SUPPLIER_GSTIN = "33ADGPV3799Q1ZG"
 SUPPLIER_STATE = "Tamil Nadu"
 GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 
-# Eight approved pricing configurations in exact integer INR paise (Pricing v1.0)
+# Eight approved pricing configurations in exact integer INR paise (defaults; overridden live by Admin Configuration)
 APPROVED_PRICING_PAISE = {
     ("IN", "student", "monthly"): 14900,
     ("IN", "student", "annual"): 149900,
@@ -1892,6 +1893,187 @@ APPROVED_PRICING_PAISE = {
     ("INTL", "scholar_pro", "monthly"): 100000,
     ("INTL", "scholar_pro", "annual"): 1100000,
 }
+
+_DEFAULT_MEMBERSHIP_PLANS_CFG: Dict[str, Any] = {
+    "gst_rate_percent": 18.0,
+    "trial_days": 7,
+    "trial_pdf_downloads": 1,
+    "annual_savings_label": "Save ~16%",
+    "tiers": [
+        {
+            "id": "free_explorer",
+            "name": "Free Explorer",
+            "badge": "",
+            "tagline": "Public access to introductory studies, selected iconographic references & collection previews.",
+            "is_free": True,
+            "featured": False,
+            "requires_id_proof": False,
+            "enabled": True,
+            "display_order": 1,
+            "in_monthly_inr": 0.0,
+            "in_annual_inr": 0.0,
+            "intl_monthly_inr": 0.0,
+            "intl_annual_inr": 0.0,
+            "cta_label": "Explore Public Archive",
+            "features": [
+                "Introductory archival studies & public plates",
+                "Selected iconographic references & terminology",
+                "Collection previews & search discovery",
+            ],
+            "excluded_features": [
+                "Full archive viewing access",
+                "Archival PDF downloads",
+            ],
+        },
+        {
+            "id": "student",
+            "name": "Student Scholar",
+            "badge": "Student Discount",
+            "tagline": "Subsidized research access plan for students.",
+            "is_free": False,
+            "featured": False,
+            "requires_id_proof": True,
+            "enabled": True,
+            "display_order": 2,
+            "in_monthly_inr": 149.0,
+            "in_annual_inr": 1499.0,
+            "intl_monthly_inr": 500.0,
+            "intl_annual_inr": 5500.0,
+            "cta_label": "Register with Student ID",
+            "features": [
+                "7-Day Free Trial on registration (1 PDF download)",
+                "Valid Student ID required on signup",
+                "Curator review & expedited verification",
+                "All Iconographs & Slides unlocked",
+                "Unlimited 300 DPI PDF downloads",
+            ],
+            "excluded_features": [],
+        },
+        {
+            "id": "scholar_pro",
+            "name": "Scholar Pro",
+            "badge": "Instant Access",
+            "tagline": "Researchers, collectors, practitioners & iconography enthusiasts.",
+            "is_free": False,
+            "featured": True,
+            "requires_id_proof": False,
+            "enabled": True,
+            "display_order": 3,
+            "in_monthly_inr": 399.0,
+            "in_annual_inr": 3999.0,
+            "intl_monthly_inr": 1000.0,
+            "intl_annual_inr": 11000.0,
+            "cta_label": "Upgrade to Scholar",
+            "features": [
+                "7-Day Free Trial on registration (1 PDF download)",
+                "Instant activation (No ID proof needed)",
+                "All iconographs with full slide carousels",
+                "Unlimited 300 DPI PDF downloads",
+                "Early access to newly ingested studies",
+            ],
+            "excluded_features": [],
+        },
+    ],
+}
+
+_MEMBERSHIP_PLANS_CACHE: Optional[Tuple[float, Dict[str, Any]]] = None
+
+
+def _normalize_membership_tiers(raw_tiers: Any) -> List[Dict[str, Any]]:
+    if not isinstance(raw_tiers, list) or len(raw_tiers) == 0:
+        return list(_DEFAULT_MEMBERSHIP_PLANS_CFG["tiers"])
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for idx, t in enumerate(raw_tiers):
+        if not isinstance(t, dict):
+            continue
+        raw_id = str(t.get("id") or t.get("name") or f"tier_{idx+1}").strip().lower()
+        tid = re.sub(r"[^a-z0-9_]+", "_", raw_id).strip("_") or f"tier_{idx+1}"
+        if tid in seen:
+            tid = f"{tid}_{idx+1}"
+        seen.add(tid)
+        is_free = bool(t.get("is_free", False))
+        feats = t.get("features")
+        if isinstance(feats, str):
+            feats = [ln.strip() for ln in feats.splitlines() if ln.strip()]
+        elif not isinstance(feats, list):
+            feats = []
+        ex_feats = t.get("excluded_features")
+        if isinstance(ex_feats, str):
+            ex_feats = [ln.strip() for ln in ex_feats.splitlines() if ln.strip()]
+        elif not isinstance(ex_feats, list):
+            ex_feats = []
+        out.append({
+            "id": tid,
+            "name": str(t.get("name") or tid.replace("_", " ").title()).strip()[:80],
+            "badge": str(t.get("badge") or "").strip()[:40],
+            "tagline": str(t.get("tagline") or "").strip()[:220],
+            "is_free": is_free,
+            "featured": bool(t.get("featured", False)),
+            "requires_id_proof": bool(t.get("requires_id_proof", False)),
+            "enabled": bool(t.get("enabled", True)),
+            "display_order": int(t.get("display_order") or (idx + 1)),
+            "in_monthly_inr": 0.0 if is_free else max(1.0, round(float(t.get("in_monthly_inr") or 0), 2)),
+            "in_annual_inr": 0.0 if is_free else max(1.0, round(float(t.get("in_annual_inr") or 0), 2)),
+            "intl_monthly_inr": 0.0 if is_free else max(1.0, round(float(t.get("intl_monthly_inr") or 0), 2)),
+            "intl_annual_inr": 0.0 if is_free else max(1.0, round(float(t.get("intl_annual_inr") or 0), 2)),
+            "cta_label": str(t.get("cta_label") or ("Explore Public Archive" if is_free else f"Choose {t.get('name') or 'Plan'}")).strip()[:60],
+            "features": [str(f).strip() for f in feats if str(f).strip()][:12],
+            "excluded_features": [str(f).strip() for f in ex_feats if str(f).strip()][:6],
+        })
+    out.sort(key=lambda x: (x["display_order"], x["id"]))
+    return out
+
+
+def _get_live_membership_plans_config(force_refresh: bool = False) -> Dict[str, Any]:
+    global _MEMBERSHIP_PLANS_CACHE
+    import copy, time as _t
+    now = _t.monotonic()
+    if not force_refresh and _MEMBERSHIP_PLANS_CACHE and (now - _MEMBERSHIP_PLANS_CACHE[0]) < 120.0:
+        return _MEMBERSHIP_PLANS_CACHE[1]
+    cfg = copy.deepcopy(_DEFAULT_MEMBERSHIP_PLANS_CFG)
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute(
+                "SELECT param_value FROM param_config WHERE param_key = 'membership_plans_json' LIMIT 1;"
+            ).fetchone()
+            if row and row[0]:
+                saved = json.loads(row[0])
+                if isinstance(saved, dict):
+                    for k in ("gst_rate_percent", "trial_days", "trial_pdf_downloads", "annual_savings_label"):
+                        if k in saved and saved[k] is not None:
+                            cfg[k] = saved[k]
+                    if isinstance(saved.get("tiers"), list) and len(saved["tiers"]) > 0:
+                        cfg["tiers"] = _normalize_membership_tiers(saved["tiers"])
+                    else:
+                        # Backward compatibility with older dict format
+                        for t in cfg["tiers"]:
+                            if isinstance(saved.get(t["id"]), dict):
+                                t.update(saved[t["id"]])
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    # Also attach legacy shortcuts for backward compatibility
+    for t in cfg["tiers"]:
+        if t["id"] in ("free_explorer", "student", "scholar_pro"):
+            cfg[t["id"]] = t
+    _MEMBERSHIP_PLANS_CACHE = (now, cfg)
+    return cfg
+
+
+def _get_live_base_paise_and_gst(pricing_region: str, tier_key: str, cycle: str) -> Tuple[int, Decimal]:
+    cfg = _get_live_membership_plans_config()
+    gst_pct = Decimal(str(cfg.get("gst_rate_percent", 18.0)))
+    field = f"{'in' if pricing_region == 'IN' else 'intl'}_{cycle}_inr"
+    for t in cfg.get("tiers", []):
+        if t["id"] == tier_key or (tier_key == "scholar" and t["id"] == "scholar_pro"):
+            val_inr = float(t.get(field) or 0)
+            if val_inr > 0:
+                return int(round(val_inr * 100)), gst_pct
+    fallback_key = (pricing_region, tier_key if tier_key in ("student", "scholar_pro") else "scholar_pro", cycle)
+    return APPROVED_PRICING_PAISE[fallback_key], gst_pct
 
 
 def _evaluate_country_tax_matrix(
@@ -1944,14 +2126,15 @@ def _evaluate_country_tax_matrix(
             # Unavailable IP data — provisional export until billing evidence confirmed
             tax_provisional = True
 
+    live_base_paise, live_gst_pct = _get_live_base_paise_and_gst(pricing_region, tier_key, cycle)
     base_paise = (
         int(override_base_paise)
         if override_base_paise is not None
-        else APPROVED_PRICING_PAISE[(pricing_region, tier_key, cycle)]
+        else live_base_paise
     )
 
     if pricing_region == "IN":
-        gst_paise = int((Decimal(base_paise) * GST_RATE_PERCENT / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        gst_paise = int((Decimal(base_paise) * live_gst_pct / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         total_paise = base_paise + gst_paise
         norm_state = (billing_state or "").strip().lower()
         is_intra_state = norm_state in {"tamil nadu", "tamilnadu", "tn"}
@@ -2087,10 +2270,17 @@ class CreateOrderPayload(BaseModel):
     customer_gstin: Optional[str] = None
 
 def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "monthly"):
-    """Maps a requested tier + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
-    t = (tier or "scholar").strip().lower()
+    """Maps any requested tier (built-in or admin-created) + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
+    t = (tier or "scholar_pro").strip().lower()
+    if t == "scholar":
+        t = "scholar_pro"
     cycle = "annual" if (billing_cycle or "").strip().lower() in ("annual", "yearly", "year") else "monthly"
     days = 365 if cycle == "annual" else 30
+    cfg = _get_live_membership_plans_config()
+    for item in cfg.get("tiers", []):
+        if item["id"] == t and not item.get("is_free"):
+            price_val = float(item.get(f"in_{cycle}_inr") or 399.0)
+            return item["id"], f"{item['id']}_{cycle}_inr", price_val, cycle, days
     if t == "student":
         if cycle == "annual":
             return "student", "student_annual_inr", 1499.0, "annual", days
@@ -2779,6 +2969,72 @@ class GatewayTileUpdatePayload(BaseModel):
     is_active: Optional[bool] = None
 
 
+@app.get("/api/membership-plans")
+def api_get_membership_plans(response: Response):
+    """Returns live admin-configured membership plans, regional INR rates, GST %, and free trial limits."""
+    response.headers["Cache-Control"] = "public, max-age=120"
+    return _get_live_membership_plans_config()
+
+
+@app.put("/api/admin/membership-plans")
+def api_admin_update_membership_plans(payload: Dict[str, Any], request: Request):
+    """Administrator-only: saves full dynamic membership tiers (add/edit/reorder/delete) & regional rates."""
+    global _MEMBERSHIP_PLANS_CACHE
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator privileges required.")
+
+    current = _get_live_membership_plans_config(force_refresh=True)
+    new_cfg: Dict[str, Any] = {
+        "gst_rate_percent": max(0.0, min(50.0, float(payload.get("gst_rate_percent", current.get("gst_rate_percent", 18.0))))),
+        "trial_days": max(0, min(90, int(payload.get("trial_days", current.get("trial_days", 7))))),
+        "trial_pdf_downloads": max(0, min(50, int(payload.get("trial_pdf_downloads", current.get("trial_pdf_downloads", 1))))),
+        "annual_savings_label": str(payload.get("annual_savings_label", current.get("annual_savings_label", "Save ~16%"))).strip()[:40],
+        "tiers": _normalize_membership_tiers(payload.get("tiers") if isinstance(payload.get("tiers"), list) else current.get("tiers")),
+    }
+
+    conn = get_db()
+    try:
+        json_val = json.dumps(new_cfg, ensure_ascii=False)
+        existing = conn.execute("SELECT 1 FROM param_config WHERE param_key = 'membership_plans_json';").fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE param_config SET param_value = ?, updated_at = CURRENT_TIMESTAMP WHERE param_key = 'membership_plans_json';",
+                (json_val,),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO param_config (param_key, param_value, param_group, label, value_type, is_public, display_order)
+                VALUES ('membership_plans_json', ?, 'membership', 'Membership Plans & Regional Rates (JSON)', 'string', TRUE, 99);
+                """,
+                (json_val,),
+            )
+        # Sync legacy scalar keys if student / scholar_pro exist
+        tiers_by_id = {t["id"]: t for t in new_cfg["tiers"]}
+        sync_pairs = [
+            ("trial_days", str(new_cfg["trial_days"])),
+            ("trial_pdf_downloads", str(new_cfg["trial_pdf_downloads"])),
+        ]
+        if "student" in tiers_by_id:
+            sync_pairs.append(("student_monthly_inr", str(tiers_by_id["student"]["in_monthly_inr"])))
+            sync_pairs.append(("student_annual_inr", str(tiers_by_id["student"]["in_annual_inr"])))
+        if "scholar_pro" in tiers_by_id:
+            sync_pairs.append(("scholar_monthly_inr", str(tiers_by_id["scholar_pro"]["in_monthly_inr"])))
+            sync_pairs.append(("scholar_annual_inr", str(tiers_by_id["scholar_pro"]["in_annual_inr"])))
+        for pk, pv in sync_pairs:
+            conn.execute(
+                "UPDATE param_config SET param_value = ?, updated_at = CURRENT_TIMESTAMP WHERE param_key = ?;",
+                (pv, pk),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    _MEMBERSHIP_PLANS_CACHE = None
+    return {"status": "saved", "plans": _get_live_membership_plans_config(force_refresh=True)}
+
+
 @app.get("/api/gateway-tiles")
 def api_get_gateway_tiles(response: Response, include_inactive: bool = False):
     """Returns database-backed Visual Gateway tiles ('The Language of Iconography') ordered by display_order."""
@@ -2936,6 +3192,7 @@ async def api_admin_upload_gateway_tile_image(
             (image_url, tile_id),
         )
         conn.commit()
+        invalidate_gateway_tiles_cache()
         return {"status": "success", "tile_id": tile_id, "image_url": image_url}
     finally:
         conn.close()

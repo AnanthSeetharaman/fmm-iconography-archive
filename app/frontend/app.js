@@ -195,7 +195,7 @@ function applyConfigToUI() {
 // ============================================================================
 // ADMIN CONFIGURATION SCREEN (Settings)
 // ============================================================================
-const SETTINGS_VISIBLE_GROUPS = ["pricing", "features", "branding"];
+const SETTINGS_VISIBLE_GROUPS = ["features", "branding"];
 const SETTINGS_GROUP_META = {
   pricing: { label: "Rates, Membership & Trial", icon: "varaha-coin.svg" },
   features: { label: "Features & Public Preview", icon: "drishti-lens.svg" },
@@ -808,12 +808,15 @@ function switchTab(tabId, opts = {}) {
   if (tabId === "admin_studio") {
     loadStudentApplications();
     if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
+  }
+  if (tabId === "about") setTimeout(initAbout3D, 50);
+  if (tabId === "settings") {
+    loadAdminSettings();
+    if (typeof loadAdminMembershipPlans === "function") loadAdminMembershipPlans();
     if (typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
     if (typeof loadAdminTagReview === "function") loadAdminTagReview();
     if (typeof loadAdminSearchAnalytics === "function") loadAdminSearchAnalytics();
   }
-  if (tabId === "about") setTimeout(initAbout3D, 50);
-  if (tabId === "settings") loadAdminSettings();
   if (tabId === "threed_gallery") {
     if (typeof exhibition3DInstance === "object" && exhibition3DInstance.refreshSize) {
       setTimeout(() => exhibition3DInstance.refreshSize(), 50);
@@ -9983,74 +9986,332 @@ window.setBillingCycle = function (cycle) {
   const savePill = document.getElementById("billingSavePill");
   const isIndia = (window._selectedPricingCountry || "IN").toUpperCase() === "IN";
 
+  const plans = window._liveMembershipPlans;
+  const gstPct = Number(plans?.gst_rate_percent ?? 18);
+  const fmt = (n) => Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const calc = (base, applyGst) => {
+    const b = Number(base || 0);
+    const g = applyGst ? Math.round(b * gstPct) / 100 : 0;
+    return { base: b, gst: g, total: +(b + g).toFixed(2) };
+  };
+
   if (savePill) {
-    savePill.textContent = isIndia ? "Save ~16%" : "Save ~8%";
+    savePill.textContent = isIndia ? (plans?.annual_savings_label || "Save ~16%") : "Save ~8%";
   }
 
-  if (isIndia) {
-    if (isAnnual) {
-      if (studentPrice) studentPrice.textContent = "1,768.82";
-      if (studentPeriod) studentPeriod.textContent = "/year";
-      if (studentGst) studentGst.textContent = "Base ₹1,499.00 + GST (18%) ₹269.82";
-      if (studentAlt) studentAlt.textContent = "~₹147.40/mo incl. GST · Save ~16%";
-      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹1,768.82/yr");
+  // Dynamically render all enabled tiers from Admin Configuration into .apple-tiers
+  const tiersContainer = document.querySelector("#tab-member .apple-tiers");
+  if (tiersContainer && plans && Array.isArray(plans.tiers) && plans.tiers.length > 0) {
+    const activeTiers = plans.tiers
+      .filter(t => t.enabled !== false)
+      .sort((a, b) => Number(a.display_order || 1) - Number(b.display_order || 1));
+    const perStr = isAnnual ? "/year" : "/month";
+    const shortPer = isAnnual ? "yr" : "mo";
+    const iconFor = (t) => {
+      if (t.is_free) return "assets/icons/grantha-lexicon.svg";
+      if (t.requires_id_proof || t.id === "student") return "assets/icons/padma-scholar.svg";
+      return "assets/icons/varaha-coin.svg";
+    };
+
+    tiersContainer.innerHTML = activeTiers.map(t => {
+      const safeId = sanitizeHTML(t.id);
+      const badgeHtml = t.badge
+        ? `<div class="apple-featured-badge"${t.requires_id_proof && !t.featured ? ' style="background:var(--accent);"' : ''}>${sanitizeHTML(t.badge)}</div>`
+        : "";
+      let priceBlock = "";
+      let ctaHtml = "";
+
+      if (t.is_free) {
+        priceBlock = `<div class="apple-tier-price"><span class="apple-currency">&#8377;</span>0<span class="apple-price-note"> · Public</span></div>`;
+        ctaHtml = `<button class="apple-btn apple-btn-outline" onclick="switchTab('search')">${sanitizeHTML(t.cta_label || "Explore Public Archive")}</button>`;
+      } else {
+        const mo = calc(isIndia ? t.in_monthly_inr : t.intl_monthly_inr, isIndia);
+        const yr = calc(isIndia ? t.in_annual_inr : t.intl_annual_inr, isIndia);
+        const cur = isAnnual ? yr : mo;
+        const gstLine = isIndia
+          ? `Base ₹${fmt(cur.base)} + GST (${gstPct}%) ₹${fmt(cur.gst)}`
+          : "International · Indian GST ₹0.00* (eligible export)";
+        const altLine = isAnnual
+          ? `~₹${fmt(yr.total / 12)}/mo${isIndia ? " incl. GST" : ""}`
+          : `or ₹${fmt(yr.total)}/year${isIndia ? ` incl. ${gstPct}% GST` : ""}`;
+        priceBlock = `
+          <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span>${fmt(cur.total)}</span><span class="apple-price-note">${perStr}</span></div>
+          <div class="apple-price-gst">${gstLine}</div>
+          <div class="apple-price-alt">${altLine}</div>
+        `;
+        const btnLabel = `${sanitizeHTML(t.cta_label || ("Choose " + t.name))} (₹${fmt(cur.total)}/${shortPer})`;
+        if (t.requires_id_proof) {
+          ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="openArchiveRegisterModal('${safeId}')" style="background-color: var(--accent); color: #fff; width:100%;">${btnLabel}</button>`;
+        } else {
+          ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="initiateRazorpayPayment('${safeId}');" style="background-color: #B58B4B; color: #fff; width: 100%;">${btnLabel}</button>`;
+        }
       }
-      if (scholarPrice) scholarPrice.textContent = "4,718.82";
-      if (scholarPeriod) scholarPeriod.textContent = "/year";
-      if (scholarGst) scholarGst.textContent = "Base ₹3,999.00 + GST (18%) ₹719.82";
-      if (scholarAlt) scholarAlt.textContent = "~₹393.24/mo incl. GST · Save ~16%";
-      if (scholarBtn && !scholarBtn.disabled) {
-        scholarBtn.textContent = "Upgrade to Scholar (₹4,718.82/yr)";
-      }
-    } else {
-      if (studentPrice) studentPrice.textContent = "175.82";
-      if (studentPeriod) studentPeriod.textContent = "/month";
-      if (studentGst) studentGst.textContent = "Base ₹149.00 + GST (18%) ₹26.82";
-      if (studentAlt) studentAlt.textContent = "or ₹1,768.82/year incl. 18% GST (Save ~16%)";
-      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹175.82/mo");
-      }
-      if (scholarPrice) scholarPrice.textContent = "470.82";
-      if (scholarPeriod) scholarPeriod.textContent = "/month";
-      if (scholarGst) scholarGst.textContent = "Base ₹399.00 + GST (18%) ₹71.82";
-      if (scholarAlt) scholarAlt.textContent = "or ₹4,718.82/year incl. 18% GST (Save ~16%)";
-      if (scholarBtn && !scholarBtn.disabled) {
-        scholarBtn.textContent = "Upgrade to Scholar (₹470.82/mo)";
+
+      const feats = (t.features || []).map(f =>
+        `<li class="apple-feature-yes"><span class="apple-check"></span><span>${sanitizeHTML(f)}</span></li>`
+      ).join("");
+      const exFeats = (t.excluded_features || []).map(f =>
+        `<li class="apple-feature-no">${sanitizeHTML(f)}</li>`
+      ).join("");
+
+      return `
+        <div class="apple-tier-card${t.featured ? " apple-tier-featured" : ""}">
+          ${badgeHtml}
+          <div class="apple-tier-head">
+            <div class="apple-tier-icon"><img src="${iconFor(t)}" class="fmm-icon" alt="" /></div>
+            <h3 class="apple-tier-name">${sanitizeHTML(t.name)}</h3>
+            ${priceBlock}
+            <p class="apple-tier-tagline">${sanitizeHTML(t.tagline || "")}</p>
+          </div>
+          <div class="apple-tier-divider"></div>
+          <ul class="apple-feature-list">${feats}${exFeats}</ul>
+          <div class="apple-tier-cta">${ctaHtml}</div>
+        </div>
+      `;
+    }).join("");
+  }
+};
+
+window.fetchLiveMembershipPlans = async function () {
+  try {
+    const res = await fetch(`${API_BASE}/api/membership-plans`);
+    if (res.ok) {
+      window._liveMembershipPlans = await res.json();
+      if (typeof setBillingCycle === "function") {
+        setBillingCycle(window._selectedBillingCycle || "monthly");
       }
     }
-  } else {
-    if (isAnnual) {
-      if (studentPrice) studentPrice.textContent = "5,500.00";
-      if (studentPeriod) studentPeriod.textContent = "/year";
-      if (studentGst) studentGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
-      if (studentAlt) studentAlt.textContent = "~₹458.33/mo · Save ~8% vs 12 monthly fees";
-      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹5,500.00/yr");
-      }
-      if (scholarPrice) scholarPrice.textContent = "11,000.00";
-      if (scholarPeriod) scholarPeriod.textContent = "/year";
-      if (scholarGst) scholarGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
-      if (scholarAlt) scholarAlt.textContent = "~₹916.67/mo · Save ~8% vs 12 monthly fees";
-      if (scholarBtn && !scholarBtn.disabled) {
-        scholarBtn.textContent = "Upgrade to Scholar (₹11,000.00/yr)";
-      }
-    } else {
-      if (studentPrice) studentPrice.textContent = "500.00";
-      if (studentPeriod) studentPeriod.textContent = "/month";
-      if (studentGst) studentGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
-      if (studentAlt) studentAlt.textContent = "or ₹5,500.00/year (Save ~8%)";
-      if (studentBtn && !studentBtn.disabled && studentBtn.textContent.includes("Student")) {
-        studentBtn.textContent = studentBtn.textContent.replace(/₹[\d.,]+\/(mo|yr)/, "₹500.00/mo");
-      }
-      if (scholarPrice) scholarPrice.textContent = "1,000.00";
-      if (scholarPeriod) scholarPeriod.textContent = "/month";
-      if (scholarGst) scholarGst.textContent = "International · Indian GST ₹0.00* (eligible export)";
-      if (scholarAlt) scholarAlt.textContent = "or ₹11,000.00/year (Save ~8%)";
-      if (scholarBtn && !scholarBtn.disabled) {
-        scholarBtn.textContent = "Upgrade to Scholar (₹1,000.00/mo)";
-      }
-    }
+  } catch (_) {}
+};
+setTimeout(() => window.fetchLiveMembershipPlans(), 300);
+
+window.switchAdminConfigTab = function (tabName) {
+  const panes = {
+    system: "cfgPaneSystem",
+    membership: "cfgPaneMembership",
+    gateway: "cfgPaneGateway",
+    analytics: "cfgPaneAnalytics",
+  };
+  document.querySelectorAll(".admin-cfg-tab-btn").forEach(btn => {
+    const active = btn.dataset.cfgTab === tabName;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  Object.entries(panes).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = k === tabName ? "block" : "none";
+  });
+  if (tabName === "membership") window.loadAdminMembershipPlans();
+  if (tabName === "gateway" && typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
+  if (tabName === "analytics") {
+    if (typeof loadAdminTagReview === "function") loadAdminTagReview();
+    if (typeof loadAdminSearchAnalytics === "function") loadAdminSearchAnalytics();
+  }
+};
+
+let _adminEditableTiers = [];
+
+function _renderAdminMembershipTiersEditor(p) {
+  const host = document.getElementById("adminMembershipPlansForm");
+  if (!host) return;
+  const tiers = _adminEditableTiers;
+  host.innerHTML = `
+    <div class="admin-plans-global-row">
+      <div class="admin-gw-field"><label for="mpGst">India GST Rate (%)</label><input type="number" step="0.5" min="0" max="50" id="mpGst" value="${p.gst_rate_percent ?? 18}" /></div>
+      <div class="admin-gw-field"><label for="mpTrialDays">Free Trial Days</label><input type="number" min="0" max="90" id="mpTrialDays" value="${p.trial_days ?? 7}" /></div>
+      <div class="admin-gw-field"><label for="mpTrialDl">Trial PDF Downloads</label><input type="number" min="0" max="50" id="mpTrialDl" value="${p.trial_pdf_downloads ?? 1}" /></div>
+      <div class="admin-gw-field"><label for="mpSaveLabel">Annual Savings Badge</label><input type="text" id="mpSaveLabel" value="${sanitizeHTML(p.annual_savings_label || 'Save ~16%')}" /></div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+      <span style="font-size:13px; color:var(--muted);"><strong>${tiers.length}</strong> configured membership ${tiers.length === 1 ? "tier" : "tiers"} (click Save below to publish changes)</span>
+      <button type="button" class="btn-secondary" onclick="addAdminMembershipTier()" style="padding:7px 14px; font-size:12.5px; border-color:var(--gold); color:var(--gold);">
+        + Add Membership Tier
+      </button>
+    </div>
+
+    <div class="admin-plans-grid" id="adminTiersList">
+      ${tiers.map((t, idx) => `
+        <div class="admin-plan-card" data-tier-idx="${idx}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h4>${sanitizeHTML(t.name || "New Tier")}</h4>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <label style="font-size:11.5px; color:var(--ink-soft); display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+                <input type="checkbox" class="mp-enabled" ${t.enabled !== false ? "checked" : ""} /> Active
+              </label>
+              <label style="font-size:11.5px; color:var(--ink-soft); display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+                <input type="checkbox" class="mp-featured" ${t.featured ? "checked" : ""} /> Featured
+              </label>
+              <button type="button" onclick="deleteAdminMembershipTier(${idx})"
+                style="border:1px solid rgba(220,70,70,0.45); background:rgba(220,70,70,0.1); color:#f28b82; border-radius:6px; padding:3px 9px; font-size:11.5px; cursor:pointer;">
+                Delete
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-plans-rates-2x2">
+            <div class="admin-gw-field"><label>Tier Name</label><input type="text" class="mp-name" value="${sanitizeHTML(t.name || '')}" /></div>
+            <div class="admin-gw-field"><label>Tier ID / Slug</label><input type="text" class="mp-id" value="${sanitizeHTML(t.id || '')}" placeholder="e.g. patron" /></div>
+            <div class="admin-gw-field"><label>Badge Label (optional)</label><input type="text" class="mp-badge" value="${sanitizeHTML(t.badge || '')}" placeholder="e.g. Patron Access" /></div>
+            <div class="admin-gw-field"><label>Display Order</label><input type="number" min="1" max="20" class="mp-order" value="${Number(t.display_order || idx + 1)}" /></div>
+          </div>
+
+          <div class="admin-gw-field"><label>Tagline</label><input type="text" class="mp-tagline" value="${sanitizeHTML(t.tagline || '')}" /></div>
+          <div class="admin-gw-field"><label>CTA Button Label</label><input type="text" class="mp-cta" value="${sanitizeHTML(t.cta_label || '')}" placeholder="e.g. Upgrade to Patron" /></div>
+
+          <div style="display:flex; gap:14px; flex-wrap:wrap; padding:4px 0;">
+            <label style="font-size:12px; color:var(--ink-soft); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" class="mp-free" ${t.is_free ? "checked" : ""} onchange="toggleAdminTierFreeFields(this)" /> Free Tier (₹0)
+            </label>
+            <label style="font-size:12px; color:var(--ink-soft); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" class="mp-idproof" ${t.requires_id_proof ? "checked" : ""} /> Requires Student ID Proof
+            </label>
+          </div>
+
+          <div class="admin-plans-rates-2x2 mp-rates-box" style="${t.is_free ? 'opacity:0.4; pointer-events:none;' : ''}">
+            <div class="admin-gw-field"><label>India Monthly (Base ₹)</label><input type="number" step="1" min="0" class="mp-in-mo" value="${t.in_monthly_inr ?? 0}" /></div>
+            <div class="admin-gw-field"><label>India Annual (Base ₹)</label><input type="number" step="1" min="0" class="mp-in-yr" value="${t.in_annual_inr ?? 0}" /></div>
+            <div class="admin-gw-field"><label>Intl Monthly (₹)</label><input type="number" step="1" min="0" class="mp-intl-mo" value="${t.intl_monthly_inr ?? 0}" /></div>
+            <div class="admin-gw-field"><label>Intl Annual (₹)</label><input type="number" step="1" min="0" class="mp-intl-yr" value="${t.intl_annual_inr ?? 0}" /></div>
+          </div>
+
+          <div class="admin-gw-field">
+            <label>Included Features (one per line)</label>
+            <textarea class="mp-features" rows="4" style="width:100%; padding:8px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12px; resize:vertical;">${sanitizeHTML((t.features || []).join('\n'))}</textarea>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function _collectAdminTiersFromDom() {
+  const cards = document.querySelectorAll("#adminTiersList .admin-plan-card");
+  const tiers = [];
+  cards.forEach((card, idx) => {
+    const isFree = !!card.querySelector(".mp-free")?.checked;
+    tiers.push({
+      id: (card.querySelector(".mp-id")?.value || `tier_${idx + 1}`).trim(),
+      name: (card.querySelector(".mp-name")?.value || `Tier ${idx + 1}`).trim(),
+      badge: (card.querySelector(".mp-badge")?.value || "").trim(),
+      tagline: (card.querySelector(".mp-tagline")?.value || "").trim(),
+      cta_label: (card.querySelector(".mp-cta")?.value || "").trim(),
+      display_order: parseInt(card.querySelector(".mp-order")?.value || String(idx + 1), 10),
+      enabled: !!card.querySelector(".mp-enabled")?.checked,
+      featured: !!card.querySelector(".mp-featured")?.checked,
+      is_free: isFree,
+      requires_id_proof: !!card.querySelector(".mp-idproof")?.checked,
+      in_monthly_inr: isFree ? 0 : parseFloat(card.querySelector(".mp-in-mo")?.value || "0"),
+      in_annual_inr: isFree ? 0 : parseFloat(card.querySelector(".mp-in-yr")?.value || "0"),
+      intl_monthly_inr: isFree ? 0 : parseFloat(card.querySelector(".mp-intl-mo")?.value || "0"),
+      intl_annual_inr: isFree ? 0 : parseFloat(card.querySelector(".mp-intl-yr")?.value || "0"),
+      features: (card.querySelector(".mp-features")?.value || "").split("\n").map(s => s.trim()).filter(Boolean),
+      excluded_features: (_adminEditableTiers[idx]?.excluded_features) || [],
+    });
+  });
+  return tiers;
+}
+
+window.toggleAdminTierFreeFields = function (cb) {
+  const card = cb.closest(".admin-plan-card");
+  const box = card?.querySelector(".mp-rates-box");
+  if (box) {
+    box.style.opacity = cb.checked ? "0.4" : "1";
+    box.style.pointerEvents = cb.checked ? "none" : "auto";
+  }
+};
+
+window.addAdminMembershipTier = function () {
+  _adminEditableTiers = _collectAdminTiersFromDom();
+  const nextNum = _adminEditableTiers.length + 1;
+  _adminEditableTiers.push({
+    id: `patron_${nextNum}`,
+    name: "Patron / Institutional",
+    badge: "Patron",
+    tagline: "Dedicated archival patronage supporting ongoing iconographic documentation.",
+    cta_label: "Become a Patron",
+    display_order: nextNum,
+    enabled: true,
+    featured: false,
+    is_free: false,
+    requires_id_proof: false,
+    in_monthly_inr: 999,
+    in_annual_inr: 9999,
+    intl_monthly_inr: 2500,
+    intl_annual_inr: 25000,
+    features: [
+      "All Iconographs, Slides & 300 DPI PDFs unlocked",
+      "Early access to newly authored studies",
+      "Acknowledged patron of Five Metal Masonry Archives",
+    ],
+    excluded_features: [],
+  });
+  _renderAdminMembershipTiersEditor({
+    gst_rate_percent: parseFloat(document.getElementById("mpGst")?.value || "18"),
+    trial_days: parseInt(document.getElementById("mpTrialDays")?.value || "7", 10),
+    trial_pdf_downloads: parseInt(document.getElementById("mpTrialDl")?.value || "1", 10),
+    annual_savings_label: document.getElementById("mpSaveLabel")?.value || "Save ~16%",
+  });
+};
+
+window.deleteAdminMembershipTier = function (idx) {
+  _adminEditableTiers = _collectAdminTiersFromDom();
+  if (_adminEditableTiers.length <= 1) {
+    alert("At least one membership tier must remain.");
+    return;
+  }
+  const target = _adminEditableTiers[idx];
+  if (!confirm(`Delete the "${target?.name || 'selected'}" membership tier? Click Save Membership Plans & Rates afterwards to apply.`)) return;
+  _adminEditableTiers.splice(idx, 1);
+  _renderAdminMembershipTiersEditor({
+    gst_rate_percent: parseFloat(document.getElementById("mpGst")?.value || "18"),
+    trial_days: parseInt(document.getElementById("mpTrialDays")?.value || "7", 10),
+    trial_pdf_downloads: parseInt(document.getElementById("mpTrialDl")?.value || "1", 10),
+    annual_savings_label: document.getElementById("mpSaveLabel")?.value || "Save ~16%",
+  });
+};
+
+window.loadAdminMembershipPlans = async function () {
+  const host = document.getElementById("adminMembershipPlansForm");
+  if (!host) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/membership-plans`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const p = await res.json();
+    window._liveMembershipPlans = p;
+    _adminEditableTiers = Array.isArray(p.tiers) ? JSON.parse(JSON.stringify(p.tiers)) : [];
+    _renderAdminMembershipTiersEditor(p);
+  } catch (err) {
+    host.innerHTML = `<div style="color:var(--danger); padding:16px;">Failed to load membership plans: ${err.message}</div>`;
+  }
+};
+
+window.saveAdminMembershipPlans = async function () {
+  const statusEl = document.getElementById("adminMembershipSaveStatus");
+  if (statusEl) { statusEl.textContent = "Saving…"; statusEl.style.color = "var(--muted)"; }
+  const tiers = _collectAdminTiersFromDom();
+  const payload = {
+    gst_rate_percent: parseFloat(document.getElementById("mpGst")?.value || "18"),
+    trial_days: parseInt(document.getElementById("mpTrialDays")?.value || "7", 10),
+    trial_pdf_downloads: parseInt(document.getElementById("mpTrialDl")?.value || "1", 10),
+    annual_savings_label: (document.getElementById("mpSaveLabel")?.value || "Save ~16%").trim(),
+    tiers,
+  };
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/membership-plans`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    window._liveMembershipPlans = data.plans;
+    _adminEditableTiers = Array.isArray(data.plans?.tiers) ? JSON.parse(JSON.stringify(data.plans.tiers)) : [];
+    _renderAdminMembershipTiersEditor(data.plans);
+    if (typeof setBillingCycle === "function") setBillingCycle(window._selectedBillingCycle || "monthly");
+    if (statusEl) { statusEl.textContent = "✓ Saved & applied live to Membership page & Razorpay checkout!"; statusEl.style.color = "var(--gold, #ebc46f)"; }
+  } catch (err) {
+    if (statusEl) { statusEl.textContent = `Save failed: ${err.message}`; statusEl.style.color = "var(--danger)"; }
   }
 };
 

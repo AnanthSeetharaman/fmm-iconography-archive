@@ -16950,3 +16950,97 @@ body.light-theme .rmap-legend {
     height: 190px;
   }
 }
+
+
+/* ============================================================================
+ * ADMIN CONFIGURATIONS HUB SUB-TABS & MEMBERSHIP PLANS EDITOR
+ * ============================================================================ */
+.admin-cfg-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 6px;
+  background: var(--paper-sunken, #151310);
+  border: 1px solid var(--line, rgba(235, 196, 111, 0.18));
+  border-radius: 12px;
+}
+
+.admin-cfg-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft, #b8b1a3);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.admin-cfg-tab-btn:hover {
+  color: var(--ink, #f4efe6);
+  background: rgba(235, 196, 111, 0.08);
+}
+
+.admin-cfg-tab-btn.active {
+  background: var(--gold, #c9a659);
+  color: #12100e;
+  border-color: var(--gold, #c9a659);
+}
+
+.admin-plans-global-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line, rgba(235, 196, 111, 0.16));
+}
+
+.admin-plans-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.admin-plan-card {
+  background: var(--paper-card, #11100e);
+  border: 1px solid var(--line, rgba(235, 196, 111, 0.2));
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-plan-card h4 {
+  margin: 0 0 4px;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 17px;
+  color: var(--gold, #ebc46f);
+}
+
+.admin-plans-rates-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .admin-plans-global-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-plans-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-plans-global-row,
+  .admin-plans-rates-2x2 {
+    grid-template-columns: 1fr;
+  }
+}
