@@ -2326,7 +2326,7 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
     if not (payload and payload.policies_accepted):
         raise HTTPException(
             status_code=400,
-            detail="You must agree to the Terms of Service, Membership & Refund Policy, and Copyright & Usage Policy before proceeding to payment.",
+            detail="You must agree to the Terms of Service, Membership, Cancellation & Refund Policy, and Copyright & Usage Policy before proceeding to payment.",
         )
 
     b_name = (payload.billing_name or user.get("name") or "").strip()
@@ -6091,14 +6091,26 @@ def _on_startup_prewarm():
 # 5. FRONTEND SPA SERVING
 # ----------------------------------------------------------------------------
 
-# Serve Frontend Index & Direct Policy Routes
+# Serve Frontend Index, Direct Public Pages & Policy Routes (Razorpay / Compliance Clean URLs)
 @app.get("/")
+@app.get("/about")
+@app.get("/about-us")
+@app.get("/membership")
+@app.get("/pricing")
+@app.get("/why-archives")
 @app.get("/privacy-policy")
 @app.get("/terms-of-service")
+@app.get("/terms")
+@app.get("/terms-and-conditions")
 @app.get("/copyright-usage")
+@app.get("/membership-cancellation-refund")
 @app.get("/membership-refund")
+@app.get("/cancellation-and-refund")
+@app.get("/refund-policy")
 @app.get("/digital-delivery")
 @app.get("/contact-grievance")
+@app.get("/contact")
+@app.get("/contact-us")
 def serve_frontend_index():
     index_file = FRONTEND_DIR / "index.html"
     if index_file.exists():

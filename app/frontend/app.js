@@ -429,25 +429,31 @@ document.addEventListener("DOMContentLoaded", () => {
   // On page load keep search area empty until user searches
   // (No auto-search on page load)
 
-  // Restore policy route (path or hash) or hash tab if specified
+  // Restore policy route, clean page path (/about, /membership, /pricing), or hash tab if specified
   const initialPolicySlug = getPolicySlugFromLocation();
+  const initialPathTab = typeof getTabFromLocationPath === "function" ? getTabFromLocationPath() : null;
   if (initialPolicySlug) {
     setTimeout(() => openPolicyPage(initialPolicySlug, false), 30);
+  } else if (initialPathTab) {
+    setTimeout(() => switchTab(initialPathTab, { fromPopstate: true }), 40);
   } else if (window.location.hash) {
     const targetTab = window.location.hash.replace("#", "").replace("tab-", "");
-    if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary"].includes(targetTab)) {
+    if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives"].includes(targetTab)) {
       setTimeout(() => switchTab(targetTab), 50);
     }
   }
 
-  // Support browser Back/Forward across policy routes and tabs
+  // Support browser Back/Forward across policy routes, clean page paths, and tabs
   window.addEventListener("popstate", () => {
     const slug = getPolicySlugFromLocation();
+    const pathTab = typeof getTabFromLocationPath === "function" ? getTabFromLocationPath() : null;
     if (slug) {
       openPolicyPage(slug, false);
+    } else if (pathTab) {
+      switchTab(pathTab, { fromPopstate: true });
     } else {
       const hashTab = (window.location.hash || "").replace("#", "").replace("tab-", "");
-      const validTabs = ["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary"];
+      const validTabs = ["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives"];
       switchTab(validTabs.includes(hashTab) ? hashTab : "search", { fromPopstate: true });
     }
   });
@@ -853,13 +859,23 @@ function switchTab(tabId, opts = {}) {
       setTimeout(initExhibition3D, 50);
     }
   }
+  const TAB_CLEAN_PATHS = {
+    about: { path: "/about", title: "About the Archives — Indian Iconography Archives" },
+    member: { path: "/membership", title: "Membership & Pricing — Indian Iconography Archives" },
+  };
   state.activeTab = tabId;
   if (tabId !== "policy") {
-    document.title = "Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry";
+    document.title = (TAB_CLEAN_PATHS[tabId] && TAB_CLEAN_PATHS[tabId].title)
+      || "Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry";
   }
   try {
     if (!opts.fromPopstate && tabId !== "policy") {
-      if (window.location.pathname && window.location.pathname !== "/") {
+      if (TAB_CLEAN_PATHS[tabId]) {
+        const cleanPath = TAB_CLEAN_PATHS[tabId].path;
+        if (window.location.pathname !== cleanPath) {
+          history.pushState({ tab: tabId }, "", cleanPath);
+        }
+      } else if (window.location.pathname && window.location.pathname !== "/") {
         history.pushState({ tab: tabId }, "", "/#" + tabId);
       } else {
         history.replaceState({ tab: tabId }, "", "#" + tabId);
@@ -8403,7 +8419,7 @@ window.confirmAndProceedRazorpay = function () {
     return showErr("Invalid GSTIN format. Enter a valid 15-character GSTIN (e.g. 33ADGPV3799Q1ZG) or leave it blank.");
   }
   if (!cb || !cb.checked) {
-    return showErr("Please agree to the Terms of Service, Membership & Refund Policy, and Copyright & Usage Policy before proceeding to payment.");
+    return showErr("Please agree to the Terms of Service, Membership, Cancellation & Refund Policy, and Copyright & Usage Policy before proceeding to payment.");
   }
 
   initiateRazorpayPayment(_pendingCheckoutTier, {
@@ -10815,7 +10831,7 @@ const POLICIES_CONTENT = {
         id: "effective-date-and-agreement",
         heading: "Effective date and agreement",
         paragraphs: [
-          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. These terms govern use of Indian Iconography Archives, operated by Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. By registering or using the service you agree to applicable terms. Paid memberships are also governed by the Membership & Refund Policy, and use of content by the Copyright & Usage Policy.`
+          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. These terms govern use of Indian Iconography Archives, operated by Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. By registering or using the service you agree to applicable terms. Paid memberships are also governed by the Membership, Cancellation & Refund Policy, and use of content by the Copyright & Usage Policy.`
         ]
       },
       {
@@ -10864,7 +10880,7 @@ const POLICIES_CONTENT = {
         id: "suspension-and-termination",
         heading: "Suspension and termination",
         paragraphs: [
-          "We may restrict access where reasonably necessary to address security risks, unlawful use, infringement or material violations of these terms. Where practicable, we will provide notice and an opportunity to respond. Users may contact us to challenge a decision. Any refund or remaining paid entitlement will be handled under the Membership & Refund Policy and applicable law."
+          "We may restrict access where reasonably necessary to address security risks, unlawful use, infringement or material violations of these terms. Where practicable, we will provide notice and an opportunity to respond. Users may contact us to challenge a decision. Any refund or remaining paid entitlement will be handled under the Membership, Cancellation & Refund Policy and applicable law."
         ]
       },
       {
@@ -10945,89 +10961,102 @@ const POLICIES_CONTENT = {
     ]
   },
 
-  "membership-refund": {
-    slug: "membership-refund",
-    eyebrow: "04 / MEMBERSHIP & REFUND POLICY",
-    title: "Membership & Refund Policy",
+  "membership-cancellation-refund": {
+    slug: "membership-cancellation-refund",
+    eyebrow: "FIVE METAL MASONRY ARCHIVES · 04 / MEMBERSHIP, CANCELLATION & REFUND POLICY",
+    title: "Membership, Cancellation & Refund Policy",
     effectiveDate: POLICY_EFFECTIVE_DATE,
-    lastUpdated: POLICY_EFFECTIVE_DATE,
-    version: POLICY_VERSION,
+    lastUpdated: "29 November 2026",
+    version: "1.1",
+    customMetaHtml:
+      `<span>archive.fivemetalmasonry.com</span>` +
+      `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
+      `<span><strong>Revised:</strong> 29 November 2026</span>`,
     sections: [
       {
-        id: "effective-date-and-philosophy",
-        heading: "Effective date and philosophy",
+        id: "purpose-and-scope",
+        heading: "1. Purpose and scope",
         paragraphs: [
-          `Effective: ${POLICY_EFFECTIVE_DATE}. Last updated: ${POLICY_EFFECTIVE_DATE}. Version ${POLICY_VERSION}. Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry — exists to document, preserve and make traditional Indian iconography accessible. Membership contributions help sustain the research, documentation and digital infrastructure required to keep this knowledge available. Paid membership is a purchase of defined digital access benefits, not a charitable donation.`
+          "Five Metal Masonry Archives (the Archives) is a digital research and educational initiative of Five Metal Masonry, established to document, preserve and make traditional Indian iconography accessible. Membership fees help sustain the research, documentation and digital infrastructure required to keep this knowledge available. Paid membership is a purchase of defined digital access benefits, not a charitable donation.",
+          "This policy applies to paid memberships purchased through the Archives website by domestic and international users, and should be read with the Terms of Service and Privacy Policy."
         ]
       },
       {
-        id: "plans-and-pricing",
-        heading: "Plans and pricing",
+        id: "membership-plans-and-charges",
+        heading: "2. Membership plans and charges",
         paragraphs: [
-          "Available membership plans, including Student and Scholar where offered, their duration, regional pricing (India domestic with 18% GST and International in INR), access privileges, download limits and eligibility requirements are displayed on the Membership page. The checkout will show the applicable currency, taxes (CGST/SGST, IGST, or qualifying zero-rated export under LUT) and total payable before confirmation. Plans currently operate on manual renewal with no automatic debit."
+          "The Archives offers Student and Scholar membership plans with monthly and annual terms. The applicable price, access privileges, billing currency, duration and renewal arrangement are displayed before purchase. Membership fees for Indian customers are subject to applicable GST (currently 18%); international tax treatment is determined in accordance with applicable law. The final payable amount is disclosed before payment authorisation.",
+          "Payments are processed through Razorpay, subject to the payment methods available at checkout. A payment confirmation and applicable invoice or receipt will be provided following successful payment. No physical goods are supplied and no shipping charges apply."
         ]
       },
       {
-        id: "activation-and-validity",
-        heading: "Activation and validity",
+        id: "activation-validity-and-digital-delivery",
+        heading: "3. Activation, validity and digital delivery",
         paragraphs: [
-          "Membership begins when payment is successfully confirmed and the account is activated. Access continues for the purchased term, subject to these policies. If payment succeeds but access is not activated, contact support at archives@fivemetalmasonry.com with your transaction reference. We will investigate and restore access or provide an appropriate remedy."
+          "Membership begins when payment is successfully verified and the account is activated. Access is delivered electronically through the registered account and normally becomes available immediately after verification. It continues for the purchased term, subject to these policies. If access is delayed or unavailable, members should contact support.",
+          "A pending, failed or unverified payment does not confer paid access. If payment has been debited but confirmation is pending, members should avoid repeated payment attempts until the transaction status is established."
         ]
       },
       {
-        id: "renewals-and-cancellation",
-        heading: "Renewals and cancellation",
+        id: "renewal-and-cancellation",
+        heading: "4. Renewal and cancellation",
         paragraphs: [
-          "The checkout will clearly state whether a plan is fixed-term or automatically renewing. A fixed-term membership expires without another charge unless renewed. If automatic renewal is enabled, recurring charges require express authorization; the renewal amount, interval and cancellation method will be disclosed before purchase. Cancel through your account controls or by contacting archives@fivemetalmasonry.com before the next renewal. Cancellation stops future renewal and normally retains access until the paid term ends, unless a refund or applicable law requires otherwise."
+          "Where automatic renewal is offered, the billing frequency, renewal amount and renewal conditions will be disclosed before the member authorises the payment mandate. Memberships purchased without automatic renewal expire at the end of the paid term unless renewed manually.",
+          "Members may cancel future automatic renewals through the membership management facility, where available, or by contacting archives@fivemetalmasonry.com. Cancellation requests should be made before the next renewal is processed. Cancellation stops future renewal and normally retains access until the paid term ends, unless a refund or applicable law requires otherwise. A charge already processed is assessed under the refund provisions below."
         ]
       },
       {
-        id: "expiry-and-downloads",
-        heading: "Expiry and downloads",
+        id: "refund-eligibility-and-specific-scenarios",
+        heading: "5. Refund eligibility and specific scenarios",
         paragraphs: [
-          "After expiry, member-only online access and new restricted downloads cease. Public content remains available. Previously authorized downloads may be kept for personal reference under the Copyright & Usage Policy. Membership does not transfer copyright or permit redistribution."
+          "Because membership provides digital access, a change of mind after access has been supplied does not ordinarily qualify for a full or prorated refund. This does not restrict statutory consumer rights or refunds required by law. Requests before activation will be assessed based on the circumstances and applicable law.",
+          "**Duplicate payment:** Verified duplicate payments for the same membership purchase will be refunded, retaining only the valid charge.",
+          "**Failed or pending payment with debit:** If a transaction fails or remains pending despite a debit, we will assist in tracing its status with Razorpay. Where funds were not received by us, reversal is handled by the payment provider or bank within applicable timelines. If an erroneous payment was received, we will initiate the appropriate refund.",
+          "**Successful payment but access not activated:** We will investigate and restore the purchased access promptly. If we cannot provide the purchased access within a reasonable time, the affected payment will be refunded.",
+          "**Incorrect or unauthorised charge:** Incorrect amounts, erroneous renewals, charges after an effective cancellation and reported unauthorised payments will be investigated. Verified erroneous charges will be refunded as appropriate. Members reporting unauthorised payments should also notify their bank promptly.",
+          "**Material service deficiency:** Where purchased benefits are materially unavailable or not supplied as described, we will assess the issue and provide an appropriate remedy, including restoration, extension of access, or a full or proportionate refund, as warranted and required by law.",
+          "**Cancellation during a paid term:** Cancellation of future renewals does not ordinarily create a refund for the current paid term. Access continues until expiry unless a refund is granted or applicable law requires a different outcome."
         ]
       },
       {
-        id: "refunds",
-        heading: "Refunds",
+        id: "how-to-request-a-refund",
+        heading: "6. How to request a refund",
         paragraphs: [
-          "Because membership provides digital access, cancellation for a change of mind after access has been supplied does not ordinarily qualify for a refund, except where applicable law requires otherwise. We will assess requests involving duplicate or erroneous charges, unauthorized payments, failure to provide purchased access, material service deficiencies or other legally required grounds. Nothing in this policy limits mandatory consumer rights."
+          "Email **archives@fivemetalmasonry.com** with the registered email address, payment date, amount, transaction or payment reference, and reason for the request. Relevant supporting information may be requested. Do not send passwords, OTPs, full card numbers or banking credentials.",
+          "Requests and grievances will be acknowledged within 48 hours. We aim to resolve them within one month of receipt, or sooner where required by applicable law. This does not extend any shorter mandatory payment dispute or reversal timeline."
         ]
       },
       {
-        id: "requesting-a-refund",
-        heading: "Requesting a refund",
+        id: "refund-processing-and-credit-timelines",
+        heading: "7. Refund processing and credit timelines",
         paragraphs: [
-          "Email archives@fivemetalmasonry.com with your registered email, transaction reference, payment date and reason. Do not send card credentials or banking passwords. We will acknowledge consumer grievances within 48 hours and aim to resolve them within one month, or sooner where required by law. Approved refunds will be initiated promptly through the original payment method where possible; settlement time depends on the payment provider and applicable rules."
+          "Approved refunds will be initiated within 5 business days of approval, or sooner where required by law, through the original payment method wherever possible. Once initiated, the credit ordinarily takes a further 5-10 business days, depending on Razorpay, the payment method and the issuing bank. These are separate timelines; provider or bank delays may occur. We will share the refund reference where available and assist with tracing delayed credits.",
+          "Approved refunds will include applicable taxes attributable to the refunded amount. International refunds may be affected by exchange-rate movements or charges imposed by the card issuer or bank, subject to applicable law."
         ]
       },
       {
-        id: "failed-or-disputed-payments",
-        heading: "Failed or disputed payments",
+        id: "membership-expiry-and-previously-downloaded-material",
+        heading: "8. Membership expiry and previously downloaded material",
         paragraphs: [
-          "A failed payment does not activate a membership. If your account is debited but payment appears unsuccessful, contact us and the payment provider. Duplicate or unauthorized charges will be investigated and handled in accordance with payment rules and applicable law. We may suspend disputed access only where reasonably necessary and will communicate the next steps."
+          "When a membership expires or is terminated, access to paid resources ends unless the membership is renewed. Any free resources remain available under the applicable access rules. Material lawfully downloaded during an active membership may be retained and used only within the permissions granted under the Terms of Service; expiry does not confer additional reproduction, redistribution or commercial usage rights.",
+          "Where a full refund is issued for a membership, access associated with that refunded purchase may be withdrawn. For partial refunds, any adjustment to access will reflect the nature of the remedy and applicable law."
         ]
       },
       {
-        id: "changes-to-plans",
-        heading: "Changes to plans",
+        id: "changes-to-membership-fees-and-benefits",
+        heading: "9. Changes to membership fees and benefits",
         paragraphs: [
-          "We may revise fees or benefits for future purchases or renewals with appropriate notice. We will not charge a revised recurring amount without required authorization. If a material reduction affects an existing paid term, we will provide an appropriate remedy in accordance with applicable law."
+          "Membership fees, plan structures and access benefits may be revised prospectively. Changes will be communicated through the website or registered email, as appropriate. A price increase will not be applied retrospectively to an already paid term. Any change to future recurring charges will be communicated in advance and fresh authorisation obtained where required.",
+          "If a material change adversely affects benefits already purchased, members may contact support for an appropriate remedy. Changes to this policy do not remove rights arising from earlier purchases or override applicable law."
         ]
       },
       {
-        id: "contact-and-grievances",
-        heading: "Contact and grievances",
+        id: "support-and-grievance-redressal",
+        heading: "10. Support and grievance redressal",
         paragraphs: [
-          "Membership support: archives@fivemetalmasonry.com. Operator: Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, India. Grievance officer: Sundar Vinayakam, Founder, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai - 600042, Tamil Nadu, Email: archives@fivemetalmasonry.com. Users retain access to applicable consumer grievance and dispute-resolution mechanisms."
-        ]
-      },
-      {
-        id: "policy-updates",
-        heading: "Policy updates",
-        paragraphs: [
-          "The current effective date and version will be displayed on this page. Material changes will be communicated as appropriate and will not remove rights already accrued."
+          "For membership activation, payment issues, cancellation, refunds or other membership-related grievances, contact Five Metal Masonry Archives at:",
+          "**Email:** archives@fivemetalmasonry.com\n**Website:** https://archive.fivemetalmasonry.com",
+          "Nothing in this policy excludes or limits mandatory consumer protections, statutory remedies, or any rights available under applicable law."
         ]
       }
     ]
@@ -11117,21 +11146,60 @@ const POLICIES_CONTENT = {
   }
 };
 
+const POLICY_SLUG_ALIASES = {
+  "membership-refund": "membership-cancellation-refund",
+  "cancellation-and-refund": "membership-cancellation-refund",
+  "refund-policy": "membership-cancellation-refund",
+  "terms": "terms-of-service",
+  "terms-and-conditions": "terms-of-service",
+  "contact": "contact-grievance",
+  "contact-us": "contact-grievance",
+};
+
+const CLEAN_PAGE_PATH_TABS = {
+  "about": "about",
+  "about-us": "about",
+  "membership": "member",
+  "pricing": "member",
+  "plans": "member",
+  "why-archives": "why_archives",
+};
+
+function getTabFromLocationPath() {
+  const pathSlug = (window.location.pathname || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+  return CLEAN_PAGE_PATH_TABS[pathSlug] || null;
+}
+
+function _resolvePolicySlug(rawSlug) {
+  const s = (rawSlug || "").trim().toLowerCase();
+  const mapped = POLICY_SLUG_ALIASES[s] || s;
+  return POLICIES_CONTENT[mapped] ? mapped : null;
+}
+
 function getPolicySlugFromLocation() {
   const pathSlug = (window.location.pathname || "").replace(/^\/+|\/+$/g, "").toLowerCase();
-  if (POLICIES_CONTENT[pathSlug]) return pathSlug;
+  const resolvedPath = _resolvePolicySlug(pathSlug);
+  if (resolvedPath) return resolvedPath;
   const hashSlug = (window.location.hash || "").replace(/^#\/?/, "").toLowerCase();
-  if (POLICIES_CONTENT[hashSlug]) return hashSlug;
-  return null;
+  return _resolvePolicySlug(hashSlug);
 }
 
 function _formatPolicyParagraphHtml(text) {
   let safe = _escHtml(text);
+  // Render **bold** inline emphasis cleanly
+  safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   // Linkify archives@fivemetalmasonry.com
   safe = safe.replace(
     /archives@fivemetalmasonry\.com/g,
     '<a href="mailto:archives@fivemetalmasonry.com" class="policy-inline-link">archives@fivemetalmasonry.com</a>'
   );
+  // Linkify https://archive.fivemetalmasonry.com
+  safe = safe.replace(
+    /https:\/\/archive\.fivemetalmasonry\.com/g,
+    '<a href="https://archive.fivemetalmasonry.com" class="policy-inline-link">https://archive.fivemetalmasonry.com</a>'
+  );
+  // Preserve explicit line breaks inside contact blocks
+  safe = safe.replace(/\n/g, "<br />");
   return safe;
 }
 
@@ -11145,7 +11213,8 @@ window.scrollToPolicySection = function (sectionId) {
 };
 
 window.openPolicyPage = function (policySlug, pushHistory = true) {
-  const doc = POLICIES_CONTENT[policySlug] || POLICIES_CONTENT["privacy-policy"];
+  const resolvedSlug = _resolvePolicySlug(policySlug) || "privacy-policy";
+  const doc = POLICIES_CONTENT[resolvedSlug];
   if (!doc) return;
 
   // Close any open mobile drawer or desktop dropdown
@@ -11162,12 +11231,16 @@ window.openPolicyPage = function (policySlug, pushHistory = true) {
   if (eyebrowEl) eyebrowEl.textContent = doc.eyebrow;
   if (titleEl) titleEl.textContent = doc.title;
   if (metaEl) {
-    metaEl.innerHTML =
-      `<span><strong>Effective:</strong> ${_escHtml(doc.effectiveDate)}</span>` +
-      `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
-      `<span><strong>Last Updated:</strong> ${_escHtml(doc.lastUpdated)}</span>` +
-      `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
-      `<span><strong>Version:</strong> ${_escHtml(doc.version)}</span>`;
+    if (doc.customMetaHtml) {
+      metaEl.innerHTML = doc.customMetaHtml;
+    } else {
+      metaEl.innerHTML =
+        `<span><strong>Effective:</strong> ${_escHtml(doc.effectiveDate)}</span>` +
+        `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
+        `<span><strong>Last Updated:</strong> ${_escHtml(doc.lastUpdated)}</span>` +
+        `<span class="policy-meta-dot" aria-hidden="true">&middot;</span>` +
+        `<span><strong>Version:</strong> ${_escHtml(doc.version)}</span>`;
+    }
   }
 
   const tocHtml = doc.sections.map((sec) =>
