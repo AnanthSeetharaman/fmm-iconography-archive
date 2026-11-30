@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
   <meta charset="UTF-8">
@@ -46,7 +46,7 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
-      const active = document.documentElement.getAttribute('data-theme') || 'light';
+      const active = document.documentElement.getAttribute('data-theme') || 'dark';
       if (document.body) document.body.setAttribute('data-theme', active);
       window.updateThemeIcon(active);
     });
@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=113">
+  <link rel="stylesheet" href="styles.css?v=117">
 </head>
 
 <body class="drm-protected">
