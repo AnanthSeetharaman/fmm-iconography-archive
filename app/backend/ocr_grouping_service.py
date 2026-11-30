@@ -99,17 +99,16 @@ def infer_plate_study_title_from_image(image_url: Optional[str]) -> Optional[Dic
     {study_title, plate_caption, is_front_matter, confidence} or None on any failure
     (no key / no image / parse error) so callers fall back to the OCR-line heuristic.
     """
-    api_key = get_gemini_api_key()
-    if not api_key:
+    from ocr_service import get_genai_client
+    client = get_genai_client()
+    if not client:
         return None
     fs_path = _resolve_image_fs_path(image_url)
     if not fs_path:
         return None
     try:
-        from google import genai
         from PIL import Image
 
-        client = genai.Client(api_key=api_key)
         img = Image.open(fs_path)
         resp = client.models.generate_content(
             model=LLM_MODEL,
@@ -336,13 +335,11 @@ def _gemini_grouping(plates, existing, toc):
     """
     Gemini-powered grouping. Returns (groups, 'gemini') or raises/falls through to None.
     """
-    api_key = get_gemini_api_key()
-    if not api_key:
+    from ocr_service import get_genai_client
+    client = get_genai_client()
+    if not client:
         return None
     try:
-        from google import genai
-        client = genai.Client(api_key=api_key)
-
         headers = [
             {
                 "index": p["index"],

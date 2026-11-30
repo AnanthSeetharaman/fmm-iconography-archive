@@ -1160,7 +1160,7 @@ def run_gitd_spatial_extraction(
     Executes the GITD V1.0 Series-Specific Spatial OCR + Multi-Concept Classification +
     Categorised Plate Notes pipeline using Gemini Vision + Reference Training Examples.
     """
-    from ocr_service import get_gemini_api_key
+    from ocr_service import get_genai_client
 
     conn = get_db()
     try:
@@ -1190,15 +1190,13 @@ def run_gitd_spatial_extraction(
             with open(image_path, "rb") as fh:
                 image_bytes = fh.read()
 
-        api_key = get_gemini_api_key()
+        client = get_genai_client()
         parsed_ai: Optional[Dict[str, Any]] = None
 
-        if api_key and (image_bytes or raw_ocr):
+        if client and (image_bytes or raw_ocr):
             try:
-                from google import genai
                 from google.genai import types as gtypes
 
-                client = genai.Client(api_key=api_key)
                 vocab_str = "\n".join(f"- {r[0]}: {r[1]} ({r[2]})" for r in vocab_rows[:220])
                 ex_snippets = []
                 for ex_r in examples[:1]:

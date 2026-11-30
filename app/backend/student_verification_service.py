@@ -43,23 +43,21 @@ def verify_student_id_proof(file_bytes: bytes, filename: str) -> Dict[str, Any]:
     Returns extracted fields, validity verdict, and notes.
     """
     file_hash = hashlib.sha256(file_bytes).hexdigest()
-    api_key = get_gemini_api_key()
+    from ocr_service import get_genai_client
+    client = get_genai_client()
 
-    if not api_key:
+    if not client:
         return {
             "student_name": None,
             "institution_name": None,
             "id_number": None,
             "expiry_or_validity": None,
             "is_valid_student_id": True,
-            "notes": "Bypassed LLM verification (No Gemini API key configured)",
+            "notes": "Bypassed LLM verification (No Gemini credentials configured)",
             "file_hash": file_hash
         }
 
     try:
-        from google import genai
-        client = genai.Client(api_key=api_key)
-
         # Open image from bytes
         img = Image.open(io.BytesIO(file_bytes))
 

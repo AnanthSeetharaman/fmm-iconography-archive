@@ -68,6 +68,39 @@ def get_gemini_api_key() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def get_genai_client():
+    """
+    Returns an authenticated google.genai.Client:
+    1. On Google Cloud Run (K_SERVICE set), uses Vertex AI with Application Default Credentials (ADC)
+       against the GCP project (complies with org policies that disallow API keys).
+    2. Otherwise uses GEMINI_API_KEY if configured, with Vertex AI ADC as a final fallback.
+    """
+    from google import genai
+
+    is_cloud_run = bool(os.environ.get("K_SERVICE"))
+    gcp_project = (
+        os.environ.get("GCP_PROJECT_ID")
+        or os.environ.get("GOOGLE_CLOUD_PROJECT")
+        or "fivemetalmasonry-archive"
+    )
+    vertex_location = os.environ.get("VERTEX_AI_LOCATION") or "us-central1"
+
+    if is_cloud_run:
+        try:
+            return genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+        except Exception as e:
+            print(f"[GenAI] Vertex AI ADC init failed on Cloud Run, trying API key fallback: {e}")
+
+    api_key = get_gemini_api_key()
+    if api_key:
+        return genai.Client(api_key=api_key)
+
+    try:
+        return genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+    except Exception:
+        return None
+
+
 def validate_iconography_image(image_path: str) -> Tuple[bool, str]:
     """
     Validates with Google Gemini Vision whether the uploaded image belongs to the domain
@@ -76,16 +109,14 @@ def validate_iconography_image(image_path: str) -> Tuple[bool, str]:
     Rejects unrelated images (such as selfies, personal portraits, domestic animals, receipts, vehicles, everyday objects).
     Returns (is_valid: bool, reason: str).
     """
-    api_key = get_gemini_api_key()
-    if not api_key:
-        print("Gemini Iconography Validation: GEMINI_API_KEY not found; skipping image domain verification.")
-        return True, "Domain validation bypassed (offline/no API key configured)."
+    client = get_genai_client()
+    if not client:
+        print("Gemini Iconography Validation: No Gemini client available; skipping image domain verification.")
+        return True, "Domain validation bypassed (offline/no credentials configured)."
 
     try:
-        from google import genai
         from PIL import Image
 
-        client = genai.Client(api_key=api_key)
         img = Image.open(image_path)
 
         response = client.models.generate_content(
@@ -130,15 +161,13 @@ def run_gemini_vision_ocr(image_path: str) -> str:
     Preserves Sanskrit IAST transliterations, canonical titles, and iconometric descriptions.
     """
     try:
-        api_key = get_gemini_api_key()
-        if not api_key:
-            print("Gemini Vision: GEMINI_API_KEY not found in param_config or environment")
+        client = get_genai_client()
+        if not client:
+            print("Gemini Vision: No Gemini client available (ADC or GEMINI_API_KEY)")
             return ""
         
-        from google import genai
         from PIL import Image
         
-        client = genai.Client(api_key=api_key)
         img = Image.open(image_path)
         
         response = client.models.generate_content(
@@ -1058,11 +1087,9 @@ def enrich_and_format_scholarly_text(raw_text: str, study_title: Optional[str] =
     cleaned = re.sub(r"(?i)\b(?:www(?:\s+w+)?|USH\s+KE|KES\s+BHI\s+AK|GUBBE|JODID)\b", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
 
-    api_key = get_gemini_api_key()
-    if api_key:
+    client = get_genai_client()
+    if client:
         try:
-            from google import genai
-            client = genai.Client(api_key=api_key)
             prompt = (
                 f"{PROMPT_SCHOLARLY_ENRICHMENT}\n\n"
                 f"PLATE TITLE / CONTEXT: {study_title or 'Archival Plate'}\n"
@@ -1184,12 +1211,10 @@ def run_4layer_structured_ocr_analysis(
     finally:
         conn.close()
 
-    api_key = get_gemini_api_key()
-    if api_key and (image_bytes or faithful_text):
+    client = get_genai_client()
+    if client and (image_bytes or faithful_text):
         try:
-            from google import genai
             from google.genai import types as gtypes
-            client = genai.Client(api_key=api_key)
             vocab_lines = "\n".join(f"- {r[0]}: {r[1]} ({r[2]})" for r in vocab_rows[:120])
             user_prompt = (
                 f"{PROMPT_4LAYER_STRUCTURED_OCR}\n\n"
