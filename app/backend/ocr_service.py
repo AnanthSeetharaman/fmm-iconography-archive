@@ -68,7 +68,7 @@ def get_gemini_api_key() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
-def get_genai_client():
+def get_genai_client(location: Optional[str] = None):
     """
     Returns an authenticated google.genai.Client:
     1. On Google Cloud Run (K_SERVICE set), uses Vertex AI with Application Default Credentials (ADC)
@@ -83,7 +83,7 @@ def get_genai_client():
         or os.environ.get("GOOGLE_CLOUD_PROJECT")
         or "fivemetalmasonry-archive"
     )
-    vertex_location = os.environ.get("VERTEX_AI_LOCATION") or "us-central1"
+    vertex_location = location or os.environ.get("VERTEX_AI_LOCATION") or "global"
 
     if is_cloud_run:
         try:

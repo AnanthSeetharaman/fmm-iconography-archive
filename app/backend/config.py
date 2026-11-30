@@ -50,8 +50,11 @@ RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 
 # LLM & Vision Model Configuration
-LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-3.8-flash")
 LLM_LODEL = LLM_MODEL  # Compatibility alias
+LLM_FALLBACK_MODELS = [
+    m for m in dict.fromkeys([LLM_MODEL, "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3-flash-preview"]) if m
+]
 
 PROMPT_OCR = (
     "You are an expert epigraphist and Shilpa Shastra scholar specializing in South Indian bronze iconography. "

@@ -1309,14 +1309,43 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                 if image_bytes:
                     contents.append(gtypes.Part.from_bytes(data=image_bytes, mime_type=image_mime))
 
-                try:
-                    gen_cfg = gtypes.GenerateContentConfig(
-                        thinking_config=gtypes.ThinkingConfig(thinking_budget=0),
-                        response_mime_type="application/json",
-                    )
-                    resp = client.models.generate_content(model=LLM_MODEL, contents=contents, config=gen_cfg)
-                except Exception:
-                    resp = client.models.generate_content(model=LLM_MODEL, contents=contents)
+                # Try prioritized (model, vertex_location) pairs so model retirements or regional
+                # differences never silently break GITD V1.0 spatial extraction.
+                from config import LLM_FALLBACK_MODELS
+                preferred_loc = os.environ.get("VERTEX_AI_LOCATION") or "global"
+                candidate_pairs = []
+                for loc_cand in dict.fromkeys([preferred_loc, "global", "us-central1"]):
+                    for mdl_cand in LLM_FALLBACK_MODELS:
+                        candidate_pairs.append((mdl_cand, loc_cand))
+
+                resp = None
+                last_err = None
+                for mdl_cand, loc_cand in candidate_pairs:
+                    try:
+                        c_try = get_genai_client(location=loc_cand)
+                        if not c_try:
+                            continue
+                        try:
+                            gen_cfg = gtypes.GenerateContentConfig(
+                                response_mime_type="application/json",
+                            )
+                            resp = c_try.models.generate_content(model=mdl_cand, contents=contents, config=gen_cfg)
+                        except Exception as cfg_err:
+                            err_s = str(cfg_err)
+                            if "404" in err_s or "NOT_FOUND" in err_s or "403" in err_s or "PERMISSION_DENIED" in err_s:
+                                raise
+                            resp = c_try.models.generate_content(model=mdl_cand, contents=contents)
+                        print(f"[GITD_V1] Spatial AI succeeded with model={mdl_cand} location={loc_cand}")
+                        break
+                    except Exception as pair_err:
+                        last_err = pair_err
+                        err_s = str(pair_err)
+                        if "404" in err_s or "NOT_FOUND" in err_s:
+                            print(f"[GITD_V1] Model {mdl_cand} not found in {loc_cand}, trying next candidate...")
+                            continue
+                        raise
+                if resp is None:
+                    raise last_err or RuntimeError("No available Gemini model succeeded.")
                 txt = (resp.text or "").strip()
                 txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
                 txt = re.sub(r"\s*```$", "", txt).strip()

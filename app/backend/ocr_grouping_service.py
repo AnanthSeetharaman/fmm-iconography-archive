@@ -32,7 +32,7 @@ except Exception:  # pragma: no cover - defensive
 try:
     from config import LLM_MODEL, IMAGES_STORAGE_DIR
 except Exception:  # pragma: no cover
-    LLM_MODEL = "gemini-2.5-flash"
+    LLM_MODEL = "gemini-3.8-flash"
     IMAGES_STORAGE_DIR = None
 
 # Minimum confidence before we trust a vision-derived study title over the
