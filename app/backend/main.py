@@ -3372,9 +3372,13 @@ def api_get_collections(request: Request, response: Response):
         pub_cnt_pl = int(pub_cnt_pl or 0)
         is_ongoing_ser = str(s_status or "ongoing").strip().lower() == "ongoing"
         cov_order = (
-            "sl.is_public DESC, st.created_at DESC, st.study_number DESC, sl.slide_number ASC"
-            if is_ongoing_ser
-            else "st.id ASC, sl.slide_number ASC, sl.id ASC"
+            "CASE WHEN COALESCE(sl.is_front_matter, FALSE) THEN 0 ELSE 1 END ASC, "
+            "CASE WHEN COALESCE(sl.is_front_matter, FALSE) THEN st.id ELSE '' END ASC, "
+            + (
+                "sl.is_public DESC, st.created_at DESC, st.study_number DESC, sl.slide_number ASC"
+                if is_ongoing_ser
+                else "st.id ASC, sl.slide_number ASC, sl.id ASC"
+            )
         )
         best_cov = conn.execute(f"""
             SELECT sl.image_url
