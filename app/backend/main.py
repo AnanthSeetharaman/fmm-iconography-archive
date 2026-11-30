@@ -5508,6 +5508,93 @@ async def api_ocr_upload(
     }
 
 
+def _hard_delete_plate_cascade(conn, plate_id: str):
+    """
+    Safely deletes a plate and all FK-dependent child rows (and its parent study if empty)
+    using PostgreSQL SAVEPOINTs so a missing optional table never rolls back prior deletes.
+    """
+    row = conn.execute(
+        "SELECT id, study_id, slide_title FROM study_slides WHERE id = ?;",
+        (plate_id,),
+    ).fetchone()
+    if not row:
+        return None
+    _, study_id, slide_title = row
+
+    # Dynamically discover every FK referencing study_slides + known auxiliary tables
+    fk_slide_children = conn.execute(
+        """
+        SELECT DISTINCT tc.table_name, kcu.column_name
+        FROM information_schema.table_constraints tc
+        JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
+        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
+        WHERE tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'study_slides';
+        """
+    ).fetchall()
+
+    slide_targets = list(dict.fromkeys(
+        [(r[0], r[1]) for r in fk_slide_children] + [
+            ("ai_metadata_proposals", "slide_id"),
+            ("slide_ocr_data", "slide_id"),
+            ("plate_taxonomy", "plate_id"),
+            ("plate_annotations", "plate_id"),
+            ("plate_object_metadata", "plate_id"),
+            ("plate_content_segments", "plate_id"),
+            ("plate_attribute_metadata", "plate_id"),
+            ("plate_classifications", "plate_id"),
+            ("plate_illustrations", "plate_id"),
+            ("attribute_assertions", "plate_id"),
+            ("plate_edit_audit", "plate_id"),
+        ]
+    ))
+
+    for tbl, col in slide_targets:
+        conn.execute("SAVEPOINT sp_del_child;")
+        try:
+            conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (plate_id,))
+            conn.execute("RELEASE SAVEPOINT sp_del_child;")
+        except Exception:
+            conn.execute("ROLLBACK TO SAVEPOINT sp_del_child;")
+
+    conn.execute("DELETE FROM study_slides WHERE id = ?;", (plate_id,))
+
+    study_deleted = False
+    if study_id:
+        rem = conn.execute(
+            "SELECT COUNT(*) FROM study_slides WHERE study_id = ?;",
+            (study_id,),
+        ).fetchone()
+        if rem and int(rem[0] or 0) == 0:
+            fk_study_children = conn.execute(
+                """
+                SELECT DISTINCT tc.table_name, kcu.column_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
+                JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
+                WHERE tc.constraint_type = 'FOREIGN KEY' AND ccu.table_name = 'studies' AND tc.table_name != 'study_slides';
+                """
+            ).fetchall()
+            study_targets = list(dict.fromkeys(
+                [(r[0], r[1]) for r in fk_study_children] + [
+                    ("ai_metadata_proposals", "study_id"),
+                    ("study_taxonomy_mappings", "study_id"),
+                    ("premium_download_requests", "study_id"),
+                    ("user_downloads", "study_id"),
+                ]
+            ))
+            for tbl, col in study_targets:
+                conn.execute("SAVEPOINT sp_del_st_child;")
+                try:
+                    conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (study_id,))
+                    conn.execute("RELEASE SAVEPOINT sp_del_st_child;")
+                except Exception:
+                    conn.execute("ROLLBACK TO SAVEPOINT sp_del_st_child;")
+            conn.execute("DELETE FROM studies WHERE id = ?;", (study_id,))
+            study_deleted = True
+
+    return {"plate_id": plate_id, "slide_title": slide_title, "study_id": study_id, "study_deleted": study_deleted}
+
+
 @app.delete("/api/admin/plates/{plate_id}")
 def api_admin_delete_plate(plate_id: str, request: Request):
     """
@@ -5520,53 +5607,15 @@ def api_admin_delete_plate(plate_id: str, request: Request):
 
     conn = get_db()
     try:
-        row = conn.execute(
-            "SELECT id, study_id, slide_title FROM study_slides WHERE id = ?;",
-            (plate_id,),
-        ).fetchone()
-        if not row:
+        res = _hard_delete_plate_cascade(conn, plate_id)
+        if not res:
             raise HTTPException(status_code=404, detail=f"Plate '{plate_id}' not found.")
-
-        _, study_id, slide_title = row
-        for tbl, col in [
-            ("plate_annotations", "plate_id"),
-            ("plate_object_metadata", "plate_id"),
-            ("plate_content_segments", "plate_id"),
-            ("plate_attribute_metadata", "plate_id"),
-            ("slide_taxonomy_map", "slide_id"),
-            ("plate_taxonomy_map", "plate_id"),
-            ("plate_edit_audit", "plate_id"),
-        ]:
-            try:
-                conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (plate_id,))
-            except Exception:
-                conn.rollback()
-
-        conn.execute("DELETE FROM study_slides WHERE id = ?;", (plate_id,))
-
-        study_deleted = False
-        if study_id:
-            rem = conn.execute(
-                "SELECT COUNT(*) FROM study_slides WHERE study_id = ?;",
-                (study_id,),
-            ).fetchone()
-            if rem and int(rem[0] or 0) == 0:
-                conn.execute("DELETE FROM studies WHERE id = ?;", (study_id,))
-                study_deleted = True
-
         conn.commit()
         try:
             _COLLECTIONS_CACHE.clear()
         except Exception:
             pass
-
-        return {
-            "status": "deleted",
-            "plate_id": plate_id,
-            "slide_title": slide_title,
-            "study_id": study_id,
-            "study_deleted": study_deleted,
-        }
+        return {"status": "deleted", **res}
     finally:
         conn.close()
 
@@ -6054,26 +6103,10 @@ def api_discard_draft_batch(batch_id: str, payload: DraftBatchActionPayload, req
             targets = conn.execute("SELECT id, study_id FROM study_slides WHERE draft_batch_id = ?;", (batch_id,)).fetchall()
 
         discarded = 0
-        for pid, st_id in targets:
-            for tbl, col in [
-                ("plate_annotations", "plate_id"),
-                ("plate_object_metadata", "plate_id"),
-                ("plate_content_segments", "plate_id"),
-                ("plate_attribute_metadata", "plate_id"),
-                ("slide_taxonomy_map", "slide_id"),
-                ("plate_taxonomy_map", "plate_id"),
-                ("plate_edit_audit", "plate_id"),
-            ]:
-                try:
-                    conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (pid,))
-                except Exception:
-                    conn.rollback()
-            conn.execute("DELETE FROM study_slides WHERE id = ?;", (pid,))
-            if st_id:
-                rem_s = conn.execute("SELECT COUNT(*) FROM study_slides WHERE study_id = ?;", (st_id,)).fetchone()
-                if rem_s and int(rem_s[0] or 0) == 0:
-                    conn.execute("DELETE FROM studies WHERE id = ?;", (st_id,))
-            discarded += 1
+        for pid, _st_id in targets:
+            res = _hard_delete_plate_cascade(conn, pid)
+            if res:
+                discarded += 1
 
         rem = conn.execute("SELECT COUNT(*) FROM study_slides WHERE draft_batch_id = ?;", (batch_id,)).fetchone()
         remaining = int(rem[0] or 0) if rem else 0
