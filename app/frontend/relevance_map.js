@@ -841,7 +841,8 @@
                 tabindex: '0',
                 role: 'button',
                 'aria-label': `${it.title || it.plate_title}, ${it.relevance_score}% relevance, ${TIER_META[it.relevance_tier].label}${it.kind === 'cluster' ? `, ${it.children.length} matching plates` : ''}`,
-                'data-node-key': it.key
+                'data-node-key': it.key,
+                'data-tier': String(it.relevance_tier || 1)
             });
 
             // Selection halo

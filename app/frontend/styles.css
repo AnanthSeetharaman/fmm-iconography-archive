@@ -16923,31 +16923,103 @@ a.sr-v2-tag-chip {
   margin-top: 16px;
 }
 
-/* Light theme support (Section 4 & 9) */
+/* Light theme support — Museum Archival Chart on Warm Parchment */
 [data-theme="light"] .rmap-canvas-pane,
 body.light-theme .rmap-canvas-pane {
-  background: radial-gradient(circle at 50% 48%, rgba(181, 139, 75, 0.08) 0%, #f8f5ef 72%);
-}
-
-[data-theme="light"] .rmap-node-circle,
-body.light-theme .rmap-node-circle {
-  fill: #fffdf9;
-}
-
-[data-theme="light"] .rmap-node-label,
-body.light-theme .rmap-node-label {
-  fill: #1f1b16;
-  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9);
+  background: radial-gradient(circle at 50% 48%, #faf4e6 0%, #f1e8d6 58%, #e4d8bf 100%);
 }
 
 [data-theme="light"] .rmap-ring-circle,
 body.light-theme .rmap-ring-circle {
-  stroke: rgba(122, 92, 40, 0.22);
+  stroke: rgba(138, 100, 35, 0.36);
+  stroke-width: 1.15;
+}
+
+[data-theme="light"] .rmap-ring-label,
+body.light-theme .rmap-ring-label {
+  fill: #8a6423;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+[data-theme="light"] .rmap-spoke,
+body.light-theme .rmap-spoke {
+  stroke-opacity: 0.44;
+  stroke-width: 1.25;
+}
+
+[data-theme="light"] .rmap-spoke.active,
+body.light-theme .rmap-spoke.active {
+  stroke-opacity: 0.92;
+  stroke-width: 2;
+}
+
+[data-theme="light"] .rmap-center-circle,
+body.light-theme .rmap-center-circle {
+  fill: #b5832f;
+  stroke: #7a5418;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 6px 18px rgba(122, 84, 24, 0.34));
+}
+
+[data-theme="light"] .rmap-center-eyebrow,
+body.light-theme .rmap-center-eyebrow {
+  fill: rgba(255, 250, 238, 0.9);
+}
+
+[data-theme="light"] .rmap-center-label,
+body.light-theme .rmap-center-label {
+  fill: #fffdf8;
+}
+
+[data-theme="light"] .rmap-node-circle,
+body.light-theme .rmap-node-circle {
+  fill: #fbf0d4;
+  stroke-width: 2;
+  filter: drop-shadow(0 3px 6px rgba(45, 34, 18, 0.14));
+}
+
+[data-theme="light"] .rmap-node[data-tier="1"] .rmap-node-circle {
+  fill: #fbf0d4;
+  stroke: #8f6114;
+}
+
+[data-theme="light"] .rmap-node[data-tier="2"] .rmap-node-circle {
+  fill: #f3ead7;
+  stroke: #7a5624;
+}
+
+[data-theme="light"] .rmap-node[data-tier="3"] .rmap-node-circle {
+  fill: #e5eef0;
+  stroke: #2e5461;
+}
+
+[data-theme="light"] .rmap-node[data-tier="4"] .rmap-node-circle {
+  fill: #eceae5;
+  stroke: #55535c;
+}
+
+[data-theme="light"] .rmap-node.selected .rmap-node-circle {
+  fill: #f3d99b;
+  stroke: #6e480c;
+  stroke-width: 2.8;
+  filter: drop-shadow(0 4px 10px rgba(122, 84, 24, 0.32));
+}
+
+[data-theme="light"] .rmap-node-label,
+body.light-theme .rmap-node-label {
+  fill: #1c1610;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgba(246, 239, 224, 0.92);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  text-shadow: none;
 }
 
 [data-theme="light"] .rmap-legend,
 body.light-theme .rmap-legend {
-  background: rgba(0, 0, 0, 0.03);
+  background: #f0e7d6;
 }
 
 /* Responsive Tablet & Mobile (Section 9) */
