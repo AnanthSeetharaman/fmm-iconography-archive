@@ -6153,6 +6153,13 @@ function renderCollectionsGrid(filterStatus) {
           <button class="btn-secondary col-pdf-btn" title="Download Full Study PDF" style="padding:8px 12px;">
             <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download PDF
           </button>
+          ${state.currentUser && state.currentUser.role === "admin" ? `
+            <button type="button" class="btn-secondary col-admin-vis-btn"
+              style="padding:8px 12px; font-size:12px; font-weight:600; ${item.is_enabled === false ? 'border-color:rgba(22,163,74,0.6); color:#22c55e; background:rgba(22,163,74,0.1);' : 'border-color:rgba(217,119,6,0.55); color:#f59e0b; background:rgba(217,119,6,0.08);'}"
+              title="${item.is_enabled === false ? 'Study is currently DISABLED (hidden from visitors & members). Click to enable.' : 'Admin Only: Disable this study so it is hidden from visitors & members.'}">
+              ${item.is_enabled === false ? '✓ Enable Study (Disabled)' : '👁‍🗨 Disable Study'}
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -6168,6 +6175,14 @@ function renderCollectionsGrid(filterStatus) {
       exploreBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         loadSeriesDrilldown(item.id);
+      });
+    }
+    const adminVisBtn = card.querySelector(".col-admin-vis-btn");
+    if (adminVisBtn) {
+      if (item.is_enabled === false) card.style.opacity = "0.74";
+      adminVisBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        adminToggleSeriesVisibility(item.id, item.title || item.name, item.is_enabled !== false);
       });
     }
 
@@ -12839,12 +12854,96 @@ async function _renderCurrentUavPlate() {
   if (serBtn) serBtn.style.display = seriesId ? "inline-flex" : "none";
 
   const delBtn = document.getElementById("uavAdminDeletePlateBtn");
+  const visBtn = document.getElementById("uavAdminToggleVisBtn");
   const isAdminUser = Boolean(state.currentUser && state.currentUser.role === "admin");
   const plateDbId = plate.id || plate.plate_id || null;
+  const plateEnabled = plate.is_enabled !== false;
   if (delBtn) {
     delBtn.style.display = (isAdminUser && plateDbId) ? "inline-flex" : "none";
   }
+  if (visBtn) {
+    visBtn.style.display = (isAdminUser && plateDbId) ? "inline-flex" : "none";
+    if (plateEnabled) {
+      visBtn.textContent = "👁‍🗨 Disable Plate";
+      visBtn.style.borderColor = "rgba(217, 119, 6, 0.55)";
+      visBtn.style.color = "#f59e0b";
+      visBtn.style.background = "rgba(217, 119, 6, 0.08)";
+    } else {
+      visBtn.textContent = "✓ Enable Plate";
+      visBtn.style.borderColor = "rgba(22, 163, 74, 0.6)";
+      visBtn.style.color = "#22c55e";
+      visBtn.style.background = "rgba(22, 163, 74, 0.12)";
+      if (indEl && !indEl.textContent.includes("DISABLED")) {
+        indEl.textContent += " · DISABLED";
+      }
+    }
+  }
 }
+
+window.adminToggleCurrentUavPlateVisibility = async function () {
+  if (!state.currentUser || state.currentUser.role !== "admin") return;
+  const plate = _uavState.plates[_uavState.index];
+  if (!plate) return;
+  const plateId = plate.id || plate.plate_id;
+  if (!plateId) return;
+
+  const currentlyEnabled = plate.is_enabled !== false;
+  const nextEnabled = !currentlyEnabled;
+  const title = plate.title || plate.slide_title || plateId;
+  const actionLabel = nextEnabled ? "ENABLE (make visible to visitors & members)" : "DISABLE (hide from visitors, registered users, and paid members)";
+  if (!window.confirm(`${actionLabel} plate "${title}"?`)) return;
+
+  const visBtn = document.getElementById("uavAdminToggleVisBtn");
+  if (visBtn) { visBtn.disabled = true; visBtn.textContent = "Saving…"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/plates/${encodeURIComponent(plateId)}/visibility`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ is_enabled: nextEnabled }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Update failed (HTTP ${res.status})`);
+
+    plate.is_enabled = nextEnabled;
+    renderArchivalViewer();
+    showToast(nextEnabled ? `Enabled "${title}" — now live for all users.` : `Disabled "${title}" — hidden from visitors & members.`);
+    if (state.activeTab === "collections" && currentSeriesDrilldownId && typeof window.loadSeriesDrilldown === "function") {
+      window.loadSeriesDrilldown(currentSeriesDrilldownId);
+    }
+  } catch (err) {
+    showToast(`Visibility update failed: ${err.message}`, true);
+  } finally {
+    if (visBtn) visBtn.disabled = false;
+  }
+};
+
+window.adminToggleSeriesVisibility = async function (seriesId, seriesName, currentlyEnabled) {
+  if (!state.currentUser || state.currentUser.role !== "admin") return;
+  const nextEnabled = !currentlyEnabled;
+  const actionLabel = nextEnabled
+    ? `ENABLE the entire "${seriesName}" study (make it visible to visitors & members)`
+    : `DISABLE the entire "${seriesName}" study (hide it from visitors, registered users, and paid members across Study View, Book View, and Search)`;
+  if (!window.confirm(`${actionLabel}?`)) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/series/${encodeURIComponent(seriesId)}/visibility`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ is_enabled: nextEnabled }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Update failed (HTTP ${res.status})`);
+
+    showToast(nextEnabled ? `Enabled "${seriesName}" — now live for all users.` : `Disabled "${seriesName}" — hidden from visitors & members.`);
+    loadedCollectionsData = [];
+    if (typeof loadCollectionsView === "function") loadCollectionsView();
+    if (typeof ensureStudiesDropdownPopulated === "function") ensureStudiesDropdownPopulated(true);
+  } catch (err) {
+    showToast(`Study visibility update failed: ${err.message}`, true);
+  }
+};
 
 window.adminDeleteCurrentUavPlate = async function () {
   if (!state.currentUser || state.currentUser.role !== "admin") return;

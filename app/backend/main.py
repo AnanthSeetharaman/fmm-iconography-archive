@@ -2712,7 +2712,7 @@ def api_search(
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent")
     )
-    return core_hybrid_search(
+    res = core_hybrid_search(
         query=q,
         series_id=series_id,
         divinity=divinity,
@@ -2725,6 +2725,38 @@ def api_search(
         limit=limit,
         offset=offset,
     )
+    if user_role != "admin" and isinstance(res, dict):
+        try:
+            _vconn = get_db()
+            try:
+                dis_series = {
+                    int(r[0]) for r in _vconn.execute("SELECT id FROM series WHERE COALESCE(is_enabled, TRUE) = FALSE;").fetchall()
+                }
+                dis_plates = {
+                    str(r[0]) for r in _vconn.execute(
+                        "SELECT sl.id FROM study_slides sl JOIN studies st ON st.id = sl.study_id LEFT JOIN series ser ON ser.id = st.series_id "
+                        "WHERE COALESCE(sl.is_enabled, TRUE) = FALSE OR COALESCE(ser.is_enabled, TRUE) = FALSE;"
+                    ).fetchall()
+                }
+            finally:
+                _vconn.close()
+            if dis_series or dis_plates:
+                def _is_visible_item(it):
+                    pid = str(it.get("plate_id") or it.get("id") or "")
+                    sid = it.get("series_id")
+                    if pid and pid in dis_plates:
+                        return False
+                    if sid is not None and int(sid) in dis_series:
+                        return False
+                    return True
+                if isinstance(res.get("results"), list):
+                    res["results"] = [it for it in res["results"] if _is_visible_item(it)]
+                    res["total"] = len(res["results"])
+                if isinstance(res.get("map_nodes"), list):
+                    res["map_nodes"] = [it for it in res["map_nodes"] if _is_visible_item(it)]
+        except Exception as _ve:
+            print(f"[Search Visibility Filter] warning: {_ve}")
+    return res
 
 
 class SearchClickPayload(BaseModel):
@@ -3344,7 +3376,9 @@ def api_get_collections(request: Request, response: Response):
         return cached_entry["payload"]
 
     ensure_editorial_columns(conn)
-    series_rows = conn.execute("""
+    is_admin_viewer = (user_role == "admin")
+    vis_where = "" if is_admin_viewer else "WHERE COALESCE(s.is_enabled, TRUE) = TRUE AND COALESCE(sl.is_enabled, TRUE) = TRUE"
+    series_rows = conn.execute(f"""
         SELECT s.id, s.name, s.slug, s.scope,
                count(distinct st.id) as total_studies,
                count(sl.id) as total_slides,
@@ -3353,11 +3387,13 @@ def api_get_collections(request: Request, response: Response):
                COALESCE(s.study_status, 'ongoing') as study_status,
                sum(case when COALESCE(sl.is_front_matter, false) = false then 1 else 0 end) as content_plates,
                sum(case when COALESCE(sl.is_front_matter, false) = true then 1 else 0 end) as front_matter_plates,
-               sum(case when sl.is_public = true and COALESCE(sl.is_front_matter, false) = false then 1 else 0 end) as public_content_plates
+               sum(case when sl.is_public = true and COALESCE(sl.is_front_matter, false) = false then 1 else 0 end) as public_content_plates,
+               COALESCE(s.is_enabled, TRUE) as is_enabled
         FROM series s
         JOIN studies st ON st.series_id = s.id
         JOIN study_slides sl ON sl.study_id = st.id
-        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status
+        {vis_where}
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled
         HAVING count(sl.id) > 0
         ORDER BY s.id ASC;
     """).fetchall()
@@ -3366,7 +3402,7 @@ def api_get_collections(request: Request, response: Response):
 
     series_list = []
     for row in series_rows:
-        s_id, s_name, s_slug, s_scope, tot_st, tot_sl, pub_pl, cover, s_status, cnt_pl, fm_pl, pub_cnt_pl = row
+        s_id, s_name, s_slug, s_scope, tot_st, tot_sl, pub_pl, cover, s_status, cnt_pl, fm_pl, pub_cnt_pl, s_enabled = row
         tot_pl = int(cnt_pl or 0) if int(cnt_pl or 0) > 0 else int(tot_sl or 0)
         fm_pl = int(fm_pl or 0)
         pub_cnt_pl = int(pub_cnt_pl or 0)
@@ -3380,11 +3416,12 @@ def api_get_collections(request: Request, response: Response):
                 else "st.id ASC, sl.slide_number ASC, sl.id ASC"
             )
         )
+        cov_vis_filter = "" if is_admin_viewer else "AND COALESCE(sl.is_enabled, TRUE) = TRUE"
         best_cov = conn.execute(f"""
             SELECT sl.image_url
             FROM studies st
             JOIN study_slides sl ON sl.study_id = st.id
-            WHERE st.series_id = ? AND sl.image_url IS NOT NULL
+            WHERE st.series_id = ? AND sl.image_url IS NOT NULL {cov_vis_filter}
             ORDER BY {cov_order}
             LIMIT 1;
         """, (s_id,)).fetchone()
@@ -3436,24 +3473,28 @@ def api_get_collections(request: Request, response: Response):
             "public_content_plates": pub_cnt_pl,
             "cover_image_url": cover or "/assets/shilpa_shastra_iconography.jpg",
             "can_access": can_access_all or (pub_pl and pub_pl > 0),
+            "is_enabled": bool(s_enabled),
             "is_series": True,
             "pdf_url": f"/api/series/{s_id}/pdf"
         })
 
-    all_rows = conn.execute("""
+    all_rows_where = "" if is_admin_viewer else "WHERE COALESCE(s.is_enabled, TRUE) = TRUE"
+    all_rows = conn.execute(f"""
         SELECT s.id, s.name, s.slug, s.scope,
                COALESCE(s.study_status, 'ongoing') as study_status,
-               count(sl.id) as total_plates
+               count(sl.id) as total_plates,
+               COALESCE(s.is_enabled, TRUE) as is_enabled
         FROM series s
         LEFT JOIN studies st ON st.series_id = s.id
-        LEFT JOIN study_slides sl ON sl.study_id = st.id
-        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status
+        LEFT JOIN study_slides sl ON sl.study_id = st.id AND ({'TRUE' if is_admin_viewer else 'COALESCE(sl.is_enabled, TRUE) = TRUE'})
+        {all_rows_where}
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled
         ORDER BY s.id ASC
     """).fetchall()
     all_series = []
     upcoming_list = []
     for r in all_rows:
-        rid, rname, rslug, rscope, rstatus, rplates = r
+        rid, rname, rslug, rscope, rstatus, rplates, renabled = r
         display_name = "Tala \u2014 System of Iconometry" if (rid == 3 or rslug == "tala") else rname
         item_obj = {
             "id": rid,
@@ -3461,6 +3502,7 @@ def api_get_collections(request: Request, response: Response):
             "slug": rslug,
             "scope": rscope or "",
             "study_status": (rstatus or "ongoing").lower(),
+            "is_enabled": bool(renabled),
             "is_published": bool(rplates and rplates > 0),
             "total_plates": rplates or 0
         }
@@ -3542,7 +3584,7 @@ def api_get_series_plates(series_id: str, request: Request):
     can_access_all = user_role in ["admin", "curator"] or is_paid_sub
 
     ser = conn.execute("""
-        SELECT id, name, slug, scope, COALESCE(study_status, 'ongoing')
+        SELECT id, name, slug, scope, COALESCE(study_status, 'ongoing'), COALESCE(is_enabled, TRUE)
         FROM series
         WHERE CAST(id AS TEXT) = ? OR slug = ?
         LIMIT 1;
@@ -3552,7 +3594,12 @@ def api_get_series_plates(series_id: str, request: Request):
         conn.close()
         raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found")
 
-    s_id, s_name, s_slug, s_scope, s_study_status = ser
+    s_id, s_name, s_slug, s_scope, s_study_status, s_is_enabled = ser
+    is_admin_viewer = (user_role == "admin")
+    if not bool(s_is_enabled) and not is_admin_viewer:
+        conn.close()
+        raise HTTPException(status_code=404, detail="This iconographic study is currently unavailable.")
+
     is_ongoing = str(s_study_status or "ongoing").strip().lower() == "ongoing"
     # Active 7-Day Free Trial grants full viewing access across all series (PDF downloads remain limited to 1)
     can_access_volume = can_access_all or is_trial_sub
@@ -3568,6 +3615,7 @@ def api_get_series_plates(series_id: str, request: Request):
         "CASE WHEN COALESCE(sl.is_front_matter, FALSE) THEN st.id ELSE '' END ASC, "
         + ("seq_num DESC" if is_ongoing else "seq_num ASC")
     )
+    plate_vis_filter = "" if is_admin_viewer else "AND COALESCE(sl.is_enabled, TRUE) = TRUE"
     plates_raw = conn.execute(f"""
         SELECT 
             ROW_NUMBER() OVER (ORDER BY {row_num_order}) as seq_num,
@@ -3591,10 +3639,11 @@ def api_get_series_plates(series_id: str, request: Request):
             sl.review_status,
             sl.content_version,
             COALESCE(sl.is_front_matter, FALSE) as is_front_matter,
-            sl.front_matter_label
+            sl.front_matter_label,
+            COALESCE(sl.is_enabled, TRUE) as is_enabled
         FROM studies st
         JOIN study_slides sl ON sl.study_id = st.id
-        WHERE st.series_id = ?
+        WHERE st.series_id = ? {plate_vis_filter}
         ORDER BY {outer_display_order};
     """, (s_id,)).fetchall()
 
@@ -3617,7 +3666,7 @@ def api_get_series_plates(series_id: str, request: Request):
             sl_id, sl_num, sl_title, img_url, thumb_url,
             caption, cleaned_text, is_pub,
             ed_overview, ed_plate_text, ed_add_notes, ed_refs, ed_tags, ed_status, ed_ver,
-            raw_is_fm, raw_fm_label
+            raw_is_fm, raw_fm_label, raw_is_enabled
         ) = p
 
         is_plate_public = bool(is_pub)
@@ -3701,6 +3750,7 @@ def api_get_series_plates(series_id: str, request: Request):
             "cleaned_text": plate_text_val if can_access_plate else (snippet or ""),
             "snippet": snippet,
             "is_public": is_plate_public,
+            "is_enabled": bool(raw_is_enabled),
             "can_access": can_access_plate
         })
 
@@ -3713,6 +3763,7 @@ def api_get_series_plates(series_id: str, request: Request):
             "name": s_name,
             "slug": s_slug,
             "scope": s_scope,
+            "is_enabled": bool(s_is_enabled),
             "study_status": str(s_study_status or "ongoing").strip().lower(),
             "total_plates": eff_total_plates,
             "content_plates": total_content_plates,
@@ -5515,6 +5566,72 @@ def api_admin_delete_plate(plate_id: str, request: Request):
             "slide_title": slide_title,
             "study_id": study_id,
             "study_deleted": study_deleted,
+        }
+    finally:
+        conn.close()
+
+
+class VisibilityTogglePayload(BaseModel):
+    is_enabled: bool
+
+
+@app.patch("/api/admin/plates/{plate_id}/visibility")
+def api_admin_toggle_plate_visibility(plate_id: str, payload: VisibilityTogglePayload, request: Request):
+    """Admin-only: Enable or disable an individual plate (hidden from guests, registered users, and paid members when disabled)."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, slide_title FROM study_slides WHERE id = ?;", (plate_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Plate '{plate_id}' not found.")
+        conn.execute(
+            "UPDATE study_slides SET is_enabled = ? WHERE id = ?;",
+            (bool(payload.is_enabled), plate_id),
+        )
+        conn.commit()
+        try:
+            _COLLECTIONS_CACHE.clear()
+        except Exception:
+            pass
+        return {
+            "status": "updated",
+            "plate_id": plate_id,
+            "slide_title": row[1],
+            "is_enabled": bool(payload.is_enabled),
+        }
+    finally:
+        conn.close()
+
+
+@app.patch("/api/admin/series/{series_id}/visibility")
+def api_admin_toggle_series_visibility(series_id: int, payload: VisibilityTogglePayload, request: Request):
+    """Admin-only: Enable or disable an entire study/series (hidden from guests, registered users, and paid members when disabled)."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, name FROM series WHERE id = ?;", (series_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Series '{series_id}' not found.")
+        conn.execute(
+            "UPDATE series SET is_enabled = ? WHERE id = ?;",
+            (bool(payload.is_enabled), series_id),
+        )
+        conn.commit()
+        try:
+            _COLLECTIONS_CACHE.clear()
+        except Exception:
+            pass
+        return {
+            "status": "updated",
+            "series_id": series_id,
+            "name": row[1],
+            "is_enabled": bool(payload.is_enabled),
         }
     finally:
         conn.close()

@@ -2749,6 +2749,9 @@
           <button type="button" class="uav-dl-btn" id="uavDownloadSeriesPdfBtn" style="display: none;" onclick="downloadUavSeriesPdf()">
             Download Series PDF
           </button>
+          <button type="button" class="uav-dl-btn" id="uavAdminToggleVisBtn" style="display: none;" onclick="adminToggleCurrentUavPlateVisibility()" title="Admin Only: Hide or show this plate for visitors and members">
+            👁‍🗨 Disable Plate
+          </button>
           <button type="button" class="uav-dl-btn uav-dl-danger" id="uavAdminDeletePlateBtn" style="display: none; border-color: rgba(220, 38, 38, 0.55); color: #ef4444; background: rgba(220, 38, 38, 0.08);" onclick="adminDeleteCurrentUavPlate()" title="Admin Only: Permanently delete this live plate from the archive">
             🗑 Delete Plate
           </button>
@@ -3895,7 +3898,7 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=151"></script>
+  <script src="app.js?v=152"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
