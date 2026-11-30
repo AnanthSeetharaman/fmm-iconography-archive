@@ -5510,8 +5510,8 @@ async def api_ocr_upload(
 
 def _hard_delete_plate_cascade(conn, plate_id: str):
     """
-    Safely deletes a plate and all FK-dependent child rows (and its parent study if empty)
-    using PostgreSQL SAVEPOINTs so a missing optional table never rolls back prior deletes.
+    Safely deletes a plate and all FK-dependent child rows (and its parent study if empty).
+    Checks information_schema.tables first so it works cleanly with autocommit=True connections.
     """
     row = conn.execute(
         "SELECT id, study_id, slide_title FROM study_slides WHERE id = ?;",
@@ -5521,7 +5521,13 @@ def _hard_delete_plate_cascade(conn, plate_id: str):
         return None
     _, study_id, slide_title = row
 
-    # Dynamically discover every FK referencing study_slides + known auxiliary tables
+    existing_tables = {
+        r[0]
+        for r in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';"
+        ).fetchall()
+    }
+
     fk_slide_children = conn.execute(
         """
         SELECT DISTINCT tc.table_name, kcu.column_name
@@ -5545,16 +5551,17 @@ def _hard_delete_plate_cascade(conn, plate_id: str):
             ("plate_illustrations", "plate_id"),
             ("attribute_assertions", "plate_id"),
             ("plate_edit_audit", "plate_id"),
+            ("ocr_processing_runs", "plate_id"),
         ]
     ))
 
     for tbl, col in slide_targets:
-        conn.execute("SAVEPOINT sp_del_child;")
+        if tbl not in existing_tables:
+            continue
         try:
             conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (plate_id,))
-            conn.execute("RELEASE SAVEPOINT sp_del_child;")
-        except Exception:
-            conn.execute("ROLLBACK TO SAVEPOINT sp_del_child;")
+        except Exception as _ce:
+            print(f"[Delete Cascade] skipped {tbl}.{col}: {_ce}")
 
     conn.execute("DELETE FROM study_slides WHERE id = ?;", (plate_id,))
 
@@ -5580,15 +5587,16 @@ def _hard_delete_plate_cascade(conn, plate_id: str):
                     ("study_taxonomy_mappings", "study_id"),
                     ("premium_download_requests", "study_id"),
                     ("user_downloads", "study_id"),
+                    ("ocr_processing_runs", "study_id"),
                 ]
             ))
             for tbl, col in study_targets:
-                conn.execute("SAVEPOINT sp_del_st_child;")
+                if tbl not in existing_tables:
+                    continue
                 try:
                     conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (study_id,))
-                    conn.execute("RELEASE SAVEPOINT sp_del_st_child;")
-                except Exception:
-                    conn.execute("ROLLBACK TO SAVEPOINT sp_del_st_child;")
+                except Exception as _se:
+                    print(f"[Delete Cascade] skipped {tbl}.{col}: {_se}")
             conn.execute("DELETE FROM studies WHERE id = ?;", (study_id,))
             study_deleted = True
 

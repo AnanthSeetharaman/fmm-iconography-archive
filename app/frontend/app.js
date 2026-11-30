@@ -3571,7 +3571,7 @@ function _buildOcrSlidesPayload(onlyIndex = null) {
     : [{
       study_id: null,
       study_title: (plates[0] && plates[0].slide_title) || "Curated Study",
-      study_number: "Plate 1",
+      study_number: "",
       access_level: "member_only",
       plate_indices: plates.map((_, i) => i),
     }];
@@ -13265,7 +13265,7 @@ window.adminToggleCurrentUavPlateVisibility = async function () {
     if (!res.ok) throw new Error(data.detail || `Update failed (HTTP ${res.status})`);
 
     plate.is_enabled = nextEnabled;
-    renderArchivalViewer();
+    await _renderCurrentUavPlate();
     showToast(nextEnabled ? `Enabled "${title}" — now live for all users.` : `Disabled "${title}" — hidden from visitors & members.`);
     if (state.activeTab === "collections" && currentSeriesDrilldownId && typeof window.loadSeriesDrilldown === "function") {
       window.loadSeriesDrilldown(currentSeriesDrilldownId);
@@ -13332,7 +13332,7 @@ window.adminDeleteCurrentUavPlate = async function () {
       closeArchivalViewer();
     } else {
       _uavState.index = Math.min(_uavState.index, _uavState.plates.length - 1);
-      renderArchivalViewer();
+      await _renderCurrentUavPlate();
     }
     // Refresh current view in background so deleted plate disappears immediately
     if (state.activeTab === "collections") {
