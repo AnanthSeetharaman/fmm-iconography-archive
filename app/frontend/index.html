@@ -986,6 +986,32 @@
       </div>
 
       <div id="ocrStudioContent">
+        <!-- Studio Mode Switcher: Upload & Review | Draft Batches -->
+        <div class="ocr-studio-mode-bar" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--line);">
+          <div style="display:inline-flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" id="ocrModeUploadBtn" onclick="switchOcrStudioMode('upload')" style="padding:8px 16px; font-size:13px;">
+              📤 Upload &amp; Review
+            </button>
+            <button type="button" class="btn-secondary" id="ocrModeDraftsBtn" onclick="switchOcrStudioMode('drafts')" style="padding:8px 16px; font-size:13px; display:inline-flex; align-items:center; gap:7px;">
+              <span>📝 Draft Batches</span>
+              <span id="ocrDraftBatchCountBadge" class="badge" style="background:rgba(217,119,6,0.18); color:#f59e0b; border:1px solid rgba(217,119,6,0.4); font-size:11px; padding:1px 7px;">0</span>
+            </button>
+          </div>
+          <button type="button" class="sample-btn" id="ocrRefreshDraftsBtn" onclick="loadOcrDraftBatches()" style="display:none; font-size:12px; padding:6px 12px;">
+            ↻ Refresh Drafts
+          </button>
+        </div>
+
+        <!-- DRAFT BATCHES MANAGEMENT VIEW -->
+        <div id="ocrDraftBatchesPanel" style="display:none;">
+          <div id="ocrDraftBatchesList" style="display:flex; flex-direction:column; gap:16px;">
+            <div style="padding:36px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:12px;">
+              Loading Draft Batches…
+            </div>
+          </div>
+        </div>
+
+        <div id="ocrUploadAndReviewWrap">
         <div class="ocr-setup">
           <!-- OCR ENGINE SELECTION CARD (2 Options: Gemini Vision Default vs Windows Native) -->
           <div class="ocr-engine-selector-card" id="ocrEngineSelectorCard">
@@ -1197,17 +1223,23 @@
                   <button id="ocrNextPlateBtn" class="ctrl-btn" title="Next Plate"
                     onclick="showOcrPlate((state.ocrPlateIndex||0)+1)" style="display:none; padding:4px 8px;"><img
                       src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></button>
+                  <button type="button" id="ocrApproveSingleBtn" class="sample-btn"
+                    onclick="ocrCommitSinglePlate(false)"
+                    title="Approve & publish ONLY this plate directly to Live"
+                    style="padding:4px 10px; font-size:11.5px; border-color:rgba(22,163,74,0.55); color:#22c55e; background:rgba(22,163,74,0.1); font-weight:600;">
+                    ✓ Approve Plate
+                  </button>
+                  <button type="button" id="ocrDraftSingleBtn" class="sample-btn"
+                    onclick="ocrCommitSinglePlate(true)"
+                    title="Save ONLY this plate as a Draft (hidden from visitors & members)"
+                    style="padding:4px 10px; font-size:11.5px; border-color:rgba(217,119,6,0.55); color:#f59e0b; background:rgba(217,119,6,0.1); font-weight:600;">
+                    📝 Save as Draft
+                  </button>
                   <button type="button" id="ocrDiscardPlateBtn" class="sample-btn"
                     onclick="ocrDiscardCurrentPlate()"
-                    title="Reject and discard this plate from the current review batch"
+                    title="Reject and discard ONLY this plate from the current review batch"
                     style="padding:4px 10px; font-size:11.5px; border-color:rgba(220,38,38,0.55); color:#ef4444; background:rgba(220,38,38,0.08); font-weight:600;">
                     🗑 Discard Plate
-                  </button>
-                  <button type="button" id="ocrDiscardBatchBtn" class="sample-btn"
-                    onclick="ocrDiscardAllPlates()"
-                    title="Discard the entire OCR review batch and return to upload"
-                    style="padding:4px 9px; font-size:11.5px; border-color:rgba(160,160,160,0.4); color:var(--muted);">
-                    ✕ Discard All
                   </button>
                 </div>
               </div>
@@ -1315,18 +1347,30 @@
                 <span class="impact-chip insert" id="chipMappings">+2 study_taxonomy_mappings</span>
               </div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              <button id="approveIngestBtn" class="btn-primary"
-                style="width:100%; justify-content:center; padding:14px; font-size:15px;" disabled>
-                <span><img src="assets/icons/pramana-check.svg" class="fmm-icon" alt="" /></span> Approve &amp; Ingest
-                into Knowledge Graph
-              </button>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:stretch;">
+                <button id="approveIngestBtn" class="btn-primary"
+                  style="flex:2; min-width:200px; justify-content:center; padding:13px 16px; font-size:14.5px;" disabled>
+                  <span><img src="assets/icons/pramana-check.svg" class="fmm-icon" alt="" /></span> Approve &amp; Ingest
+                </button>
+                <button type="button" id="saveDraftBatchBtn" class="btn-secondary"
+                  onclick="ocrSaveBatchAsDraft()"
+                  style="flex:1.4; min-width:170px; justify-content:center; padding:13px 16px; font-size:14px; font-weight:700; border-color:rgba(217,119,6,0.6); color:#f59e0b; background:rgba(217,119,6,0.1);">
+                  📝 Save as Draft
+                </button>
+                <button type="button" id="discardBatchBottomBtn" class="btn-secondary"
+                  onclick="ocrDiscardAllPlates()"
+                  style="flex:0.8; min-width:130px; justify-content:center; padding:13px 14px; font-size:14px; font-weight:600; border-color:rgba(220,38,38,0.55); color:#ef4444; background:rgba(220,38,38,0.08);">
+                  🗑 Discard
+                </button>
+              </div>
               <div id="approveStatus"
                 style="display:none; font-size:13px; line-height:1.5; padding:10px 14px; border-radius:var(--radius-md);">
               </div>
             </div>
           </div>
         </div>
+        </div><!-- /#ocrUploadAndReviewWrap -->
       </div>
   </div>
   </section>
@@ -3898,7 +3942,7 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=152"></script>
+  <script src="app.js?v=153"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

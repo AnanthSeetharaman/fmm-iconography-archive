@@ -5711,14 +5711,45 @@ class ApproveSlideRequest(BaseModel):
     structured_metadata: Optional[Dict[str, Any]] = None
     is_front_matter: bool = False
     front_matter_label: Optional[str] = None
+    save_as_draft: bool = False
+    draft_batch_id: Optional[str] = None
+    draft_batch_label: Optional[str] = None
 
 class ApproveBatchRequest(BaseModel):
     slides: List[ApproveSlideRequest]
+    save_as_draft: bool = False
+    draft_batch_id: Optional[str] = None
+    draft_batch_label: Optional[str] = None
+
+
+def _ensure_draft_batch(conn, batch_id: Optional[str], series_id: Optional[int], batch_label: Optional[str], created_by: str) -> str:
+    if batch_id:
+        row = conn.execute("SELECT id FROM ocr_draft_batches WHERE id = ?;", (batch_id,)).fetchone()
+        if row:
+            return batch_id
+    new_id = f"batch_{uuid.uuid4().hex[:8]}"
+    series_name = "Archival Study"
+    if series_id:
+        srow = conn.execute("SELECT name FROM series WHERE id = ?;", (series_id,)).fetchone()
+        if srow and srow[0]:
+            series_name = srow[0]
+    ts_str = datetime.now(timezone.utc).strftime("%d %b %Y · %H:%M UTC")
+    lbl = (batch_label or "").strip() or f"{series_name} · {ts_str}"
+    conn.execute(
+        """
+        INSERT INTO ocr_draft_batches (id, batch_label, series_id, series_name, created_by, status)
+        VALUES (?, ?, ?, ?, ?, 'draft');
+        """,
+        (new_id, lbl, series_id, series_name, created_by),
+    )
+    return new_id
+
 
 @app.post("/api/ocr/approve")
 def api_ocr_approve(req: ApproveSlideRequest, request: Request):
     """
-    Guarded route: Commits reviewed slide into the database and returns the detailed 'List of Tables Impacted'.
+    Guarded route: Commits reviewed slide into the database (either Live or as a Draft Batch item)
+    and returns the detailed 'List of Tables Impacted'.
     """
     user = get_current_user_from_request(request)
     if not user:
@@ -5750,6 +5781,25 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
         is_front_matter=req.is_front_matter,
         front_matter_label=req.front_matter_label,
     )
+    if req.save_as_draft and res.get("slide_id"):
+        dconn = get_db()
+        try:
+            b_id = _ensure_draft_batch(
+                dconn,
+                batch_id=req.draft_batch_id,
+                series_id=req.series_id,
+                batch_label=req.draft_batch_label,
+                created_by=user.get("email") or user.get("sub") or "admin",
+            )
+            dconn.execute(
+                "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ? WHERE id = ?;",
+                (b_id, res["slide_id"]),
+            )
+            dconn.commit()
+            res["saved_as_draft"] = True
+            res["draft_batch_id"] = b_id
+        finally:
+            dconn.close()
     _COLLECTIONS_CACHE.clear()
     _HERO_SLIDES_CACHE.clear()
     return res
@@ -5757,7 +5807,7 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
 @app.post("/api/ocr/approve-batch")
 def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
     """
-    Guarded route: Commits multiple reviewed slides in batch for a study.
+    Guarded route: Commits multiple reviewed slides in batch for a study (either Live or as a Draft Batch).
     """
     user = get_current_user_from_request(request)
     if not user:
@@ -5776,6 +5826,23 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
 
     committed_slides = []
     combined_tables_impacted = {}
+    batch_is_draft = bool(req.save_as_draft)
+    active_batch_id = req.draft_batch_id
+
+    if batch_is_draft:
+        dconn = get_db()
+        try:
+            first_ser = req.slides[0].series_id if req.slides else None
+            active_batch_id = _ensure_draft_batch(
+                dconn,
+                batch_id=req.draft_batch_id,
+                series_id=first_ser,
+                batch_label=req.draft_batch_label,
+                created_by=user.get("email") or user.get("sub") or "admin",
+            )
+            dconn.commit()
+        finally:
+            dconn.close()
     
     for s in req.slides:
         res = commit_curator_approval(
@@ -5796,6 +5863,16 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
             is_front_matter=s.is_front_matter,
             front_matter_label=s.front_matter_label,
         )
+        if batch_is_draft and res.get("slide_id"):
+            dconn = get_db()
+            try:
+                dconn.execute(
+                    "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ? WHERE id = ?;",
+                    (active_batch_id, res["slide_id"]),
+                )
+                dconn.commit()
+            finally:
+                dconn.close()
         committed_slides.append({
             "slide_id": res.get("slide_id"),
             "effective_slide_number": res.get("effective_slide_number"),
@@ -5825,13 +5902,188 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
     _COLLECTIONS_CACHE.clear()
     _HERO_SLIDES_CACHE.clear()
     return {
-        "status": "success",
-        "message": f"Successfully ingested {len(committed_slides)} plate(s) across {len(distinct_studies)} study/studies.",
-        "total_slides_ingested": len(committed_slides),
-        "total_studies": len(distinct_studies),
-        "slides": committed_slides,
-        "tables_impacted": tables_impacted_list
+        "status": "draft_saved" if batch_is_draft else "committed",
+        "saved_as_draft": batch_is_draft,
+        "draft_batch_id": active_batch_id if batch_is_draft else None,
+        "slides_committed": len(committed_slides),
+        "studies_committed": len(distinct_studies),
+        "committed_slides": committed_slides,
+        "tables_impacted": tables_impacted_list,
     }
+
+
+class DraftBatchActionPayload(BaseModel):
+    plate_ids: Optional[List[str]] = None
+
+
+@app.get("/api/ocr/draft-batches")
+def api_list_draft_batches(request: Request):
+    """Curator/Admin: Lists all Draft Batches that still contain draft plates, newest first."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+
+    conn = get_db()
+    try:
+        batch_rows = conn.execute(
+            """
+            SELECT b.id, b.batch_label, b.series_id, COALESCE(s.name, b.series_name, 'Archival Study'),
+                   b.created_by, b.created_at
+            FROM ocr_draft_batches b
+            LEFT JOIN series s ON s.id = b.series_id
+            ORDER BY b.created_at DESC;
+            """
+        ).fetchall()
+
+        batches = []
+        total_draft_plates = 0
+        for br in batch_rows:
+            bid, blbl, bsid, bsname, buser, bcreated = br
+            p_rows = conn.execute(
+                """
+                SELECT sl.id, sl.study_id, sl.slide_title, st.study_number,
+                       sl.image_url, sl.thumbnail_url, sl.cleaned_text, sl.iconographic_tags,
+                       sl.is_public, st.series_id
+                FROM study_slides sl
+                JOIN studies st ON st.id = sl.study_id
+                WHERE sl.draft_batch_id = ? AND (sl.review_status = 'draft' OR COALESCE(sl.is_enabled, TRUE) = FALSE)
+                ORDER BY sl.id ASC;
+                """,
+                (bid,),
+            ).fetchall()
+            if not p_rows:
+                continue
+            plates = []
+            for pr in p_rows:
+                pid, pstid, ptitle, pstnum, pimg, pthumb, ptext, ptags, ppub, pserid = pr
+                wc = len((ptext or "").split())
+                try:
+                    tlist = json.loads(ptags) if isinstance(ptags, str) and ptags.strip().startswith("[") else []
+                except Exception:
+                    tlist = []
+                plates.append({
+                    "id": pid,
+                    "study_id": pstid,
+                    "title": ptitle or "Untitled Plate",
+                    "study_number": pstnum or "",
+                    "image_url": pimg or "",
+                    "thumbnail_url": pthumb or pimg or "",
+                    "word_count": wc,
+                    "tag_count": len(tlist),
+                    "is_public": bool(ppub),
+                    "series_id": pserid,
+                })
+            total_draft_plates += len(plates)
+            batches.append({
+                "id": bid,
+                "batch_label": blbl,
+                "series_id": bsid,
+                "series_name": bsname,
+                "created_by": buser or "admin",
+                "created_at": bcreated.strftime("%d %b %Y, %H:%M UTC") if hasattr(bcreated, "strftime") else str(bcreated or ""),
+                "plate_count": len(plates),
+                "plates": plates,
+            })
+
+        return {
+            "status": "ok",
+            "total_batches": len(batches),
+            "total_draft_plates": total_draft_plates,
+            "batches": batches,
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/ocr/draft-batches/{batch_id}/publish")
+def api_publish_draft_batch(batch_id: str, payload: DraftBatchActionPayload, request: Request):
+    """Curator/Admin: Publishes an entire Draft Batch or selected plate_ids to Live."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+
+    conn = get_db()
+    try:
+        if payload.plate_ids:
+            published = 0
+            for pid in payload.plate_ids:
+                conn.execute(
+                    "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL WHERE id = ? AND draft_batch_id = ?;",
+                    (pid, batch_id),
+                )
+                published += 1
+        else:
+            cnt = conn.execute(
+                "SELECT COUNT(*) FROM study_slides WHERE draft_batch_id = ?;",
+                (batch_id,),
+            ).fetchone()
+            published = int(cnt[0] or 0) if cnt else 0
+            conn.execute(
+                "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL WHERE draft_batch_id = ?;",
+                (batch_id,),
+            )
+
+        rem = conn.execute("SELECT COUNT(*) FROM study_slides WHERE draft_batch_id = ?;", (batch_id,)).fetchone()
+        remaining = int(rem[0] or 0) if rem else 0
+        if remaining == 0:
+            conn.execute("UPDATE ocr_draft_batches SET status = 'published' WHERE id = ?;", (batch_id,))
+        conn.commit()
+        _COLLECTIONS_CACHE.clear()
+        _HERO_SLIDES_CACHE.clear()
+        return {"status": "published", "batch_id": batch_id, "published_count": published, "remaining_in_batch": remaining}
+    finally:
+        conn.close()
+
+
+@app.post("/api/ocr/draft-batches/{batch_id}/discard")
+def api_discard_draft_batch(batch_id: str, payload: DraftBatchActionPayload, request: Request):
+    """Curator/Admin: Permanently discards an entire Draft Batch or selected plate_ids."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+
+    conn = get_db()
+    try:
+        if payload.plate_ids:
+            targets = []
+            for pid in payload.plate_ids:
+                r = conn.execute("SELECT id, study_id FROM study_slides WHERE id = ? AND draft_batch_id = ?;", (pid, batch_id)).fetchone()
+                if r:
+                    targets.append(r)
+        else:
+            targets = conn.execute("SELECT id, study_id FROM study_slides WHERE draft_batch_id = ?;", (batch_id,)).fetchall()
+
+        discarded = 0
+        for pid, st_id in targets:
+            for tbl, col in [
+                ("plate_annotations", "plate_id"),
+                ("plate_object_metadata", "plate_id"),
+                ("plate_content_segments", "plate_id"),
+                ("plate_attribute_metadata", "plate_id"),
+                ("slide_taxonomy_map", "slide_id"),
+                ("plate_taxonomy_map", "plate_id"),
+                ("plate_edit_audit", "plate_id"),
+            ]:
+                try:
+                    conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (pid,))
+                except Exception:
+                    conn.rollback()
+            conn.execute("DELETE FROM study_slides WHERE id = ?;", (pid,))
+            if st_id:
+                rem_s = conn.execute("SELECT COUNT(*) FROM study_slides WHERE study_id = ?;", (st_id,)).fetchone()
+                if rem_s and int(rem_s[0] or 0) == 0:
+                    conn.execute("DELETE FROM studies WHERE id = ?;", (st_id,))
+            discarded += 1
+
+        rem = conn.execute("SELECT COUNT(*) FROM study_slides WHERE draft_batch_id = ?;", (batch_id,)).fetchone()
+        remaining = int(rem[0] or 0) if rem else 0
+        if remaining == 0:
+            conn.execute("UPDATE ocr_draft_batches SET status = 'discarded' WHERE id = ?;", (batch_id,))
+        conn.commit()
+        _COLLECTIONS_CACHE.clear()
+        return {"status": "discarded", "batch_id": batch_id, "discarded_count": discarded, "remaining_in_batch": remaining}
+    finally:
+        conn.close()
 
 class InferGroupsPlate(BaseModel):
     index: int

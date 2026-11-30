@@ -933,6 +933,9 @@ function switchTab(tabId, opts = {}) {
     if (typeof window.switchAdminConfigTab === "function") window.switchAdminConfigTab("approvals");
     return;
   }
+  if (tabId === "ocr_studio") {
+    if (typeof loadOcrDraftBatches === "function") loadOcrDraftBatches();
+  }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") {
     loadAdminSettings();
@@ -3521,11 +3524,367 @@ window.ocrDiscardAllPlates = function () {
   state.ocrPlates = [];
   state.ocrStudyGroups = [];
   state.ocrPlateIndex = 0;
+  state.ocrActiveDraftBatchId = null;
   const stage = document.getElementById("ocrPreviewStage");
   if (stage) stage.style.display = "none";
   const fileInput = document.getElementById("ocrFileInput");
   if (fileInput) fileInput.value = "";
   showToast("OCR review batch discarded.");
+};
+
+// ============================================================================
+// PER-PLATE & BATCH DRAFT WORKFLOW + DRAFT BATCHES MANAGEMENT UI
+// ============================================================================
+function _removePlateFromActiveOcrQueue(idx) {
+  const plates = state.ocrPlates || [];
+  plates.splice(idx, 1);
+  if (plates.length === 0) {
+    state.ocrPlates = [];
+    state.ocrStudyGroups = [];
+    state.ocrPlateIndex = 0;
+    state.ocrActiveDraftBatchId = null;
+    const stage = document.getElementById("ocrPreviewStage");
+    if (stage) stage.style.display = "none";
+    const fileInput = document.getElementById("ocrFileInput");
+    if (fileInput) fileInput.value = "";
+    return;
+  }
+  if (Array.isArray(state.ocrStudyGroups)) {
+    state.ocrStudyGroups.forEach(g => {
+      if (Array.isArray(g.plate_indices)) {
+        g.plate_indices = g.plate_indices
+          .filter(i => i !== idx)
+          .map(i => (i > idx ? i - 1 : i));
+      }
+    });
+    state.ocrStudyGroups = state.ocrStudyGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
+  }
+  state.ocrPlateIndex = Math.min(idx, plates.length - 1);
+  if (typeof showOcrPlate === "function") showOcrPlate(state.ocrPlateIndex);
+  if (typeof renderOcrWorkbench === "function") renderOcrWorkbench();
+}
+
+function _buildOcrSlidesPayload(onlyIndex = null) {
+  const plates = state.ocrPlates || [];
+  const groups = (state.ocrStudyGroups && state.ocrStudyGroups.length)
+    ? state.ocrStudyGroups
+    : [{
+      study_id: null,
+      study_title: (plates[0] && plates[0].slide_title) || "Curated Study",
+      study_number: "Plate 1",
+      access_level: "member_only",
+      plate_indices: plates.map((_, i) => i),
+    }];
+  const engine = state.selectedOcrEngine || "gcp_vision";
+  const slides = [];
+  groups.forEach(g => {
+    if (!g.study_id && !g._new_id) {
+      g._new_id = `s_${_ocrSlugify(g.study_title)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+    const resolvedId = g.study_id || g._new_id;
+    const idxs = (g.plate_indices || []).slice().sort((a, b) => a - b);
+    idxs.forEach(idx => {
+      if (onlyIndex !== null && idx !== onlyIndex) return;
+      const plate = plates[idx];
+      if (!plate) return;
+      const approvedProposals = (plate.proposals || []).filter(p => p.approved !== false);
+      const title = plate.slide_title || `Curated Plate ${idx + 1}: ${g.study_title}`;
+      slides.push({
+        study_id: resolvedId,
+        slide_number: slides.length + 1,
+        slide_title: title,
+        image_url: plate.image_url,
+        raw_ocr: plate.raw_ocr,
+        cleaned_ocr: plate.cleaned_ocr,
+        approved_proposals: approvedProposals.map(p => ({
+          term_id: p.term_id,
+          canonical_name: p.canonical_name || p.candidate,
+          candidate: p.candidate || p.canonical_name,
+          iast_name: p.iast_name || p.canonical_name,
+          aliases: p.aliases || [],
+          category: p.category,
+          relevance_level: p.relevance_level || "Material",
+          confidence: p.confidence,
+          evidence_snippet: p.evidence_snippet || p.evidence_text,
+          evidence_text: p.evidence_text || p.evidence_snippet,
+          approved: true,
+        })),
+        ocr_engine: plate.engine_used || engine,
+        is_public: !!plate.is_public,
+        study_title: g.study_title,
+        study_number: g.study_number,
+        access_level: g.access_level || "member_only",
+        series_id: parseInt(state.selectedStudyId, 10) || undefined,
+        structured_metadata: plate.structured_metadata || null,
+        is_front_matter: !!g.is_front_matter,
+        front_matter_label: g.front_matter_label || (g.is_front_matter ? g.study_number : null),
+      });
+    });
+  });
+  return slides;
+}
+
+window.ocrCommitSinglePlate = async function (asDraft = false) {
+  const plates = state.ocrPlates || [];
+  if (!plates.length) return;
+  const idx = Math.max(0, Math.min(plates.length - 1, state.ocrPlateIndex || 0));
+  const slides = _buildOcrSlidesPayload(idx);
+  if (!slides.length) return;
+  const payload = {
+    ...slides[0],
+    save_as_draft: !!asDraft,
+    draft_batch_id: asDraft ? (state.ocrActiveDraftBatchId || null) : null,
+  };
+  const btn = document.getElementById(asDraft ? "ocrDraftSingleBtn" : "ocrApproveSingleBtn");
+  const prevTxt = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = asDraft ? "Saving…" : "Publishing…"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (asDraft && data.draft_batch_id) {
+      state.ocrActiveDraftBatchId = data.draft_batch_id;
+    }
+    const title = payload.slide_title || `Plate ${idx + 1}`;
+    _removePlateFromActiveOcrQueue(idx);
+    showToast(asDraft ? `Saved "${title}" to Draft Batches.` : `Published "${title}" directly to Live.`);
+    if (asDraft) loadOcrDraftBatches();
+  } catch (err) {
+    showToast(`Failed: ${err.message}`, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+  }
+};
+
+window.ocrSaveBatchAsDraft = async function () {
+  const slides = _buildOcrSlidesPayload(null);
+  if (!slides.length) return;
+  const btn = document.getElementById("saveDraftBatchBtn");
+  const prevHtml = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerText = "Saving Draft Batch…"; }
+  try {
+    const isMulti = slides.length > 1;
+    const url = isMulti ? `${API_BASE}/api/ocr/approve-batch` : `${API_BASE}/api/ocr/approve`;
+    const body = isMulti
+      ? { slides, save_as_draft: true, draft_batch_id: state.ocrActiveDraftBatchId || null }
+      : { ...slides[0], save_as_draft: true, draft_batch_id: state.ocrActiveDraftBatchId || null };
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+    // Clear active workbench so admin can immediately ingest another batch
+    state.ocrPlates = [];
+    state.ocrStudyGroups = [];
+    state.ocrPlateIndex = 0;
+    state.ocrActiveDraftBatchId = null;
+    const stage = document.getElementById("ocrPreviewStage");
+    if (stage) stage.style.display = "none";
+    const fileInput = document.getElementById("ocrFileInput");
+    if (fileInput) fileInput.value = "";
+
+    showToast(`Saved ${slides.length} plate(s) as a Draft Batch. You can upload another batch or review Draft Batches anytime.`);
+    await loadOcrDraftBatches();
+  } catch (err) {
+    showToast(`Save as Draft failed: ${err.message}`, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = prevHtml; }
+  }
+};
+
+window.switchOcrStudioMode = function (mode) {
+  const isDrafts = mode === "drafts";
+  const uploadWrap = document.getElementById("ocrUploadAndReviewWrap");
+  const draftsPanel = document.getElementById("ocrDraftBatchesPanel");
+  const btnUpload = document.getElementById("ocrModeUploadBtn");
+  const btnDrafts = document.getElementById("ocrModeDraftsBtn");
+  const refreshBtn = document.getElementById("ocrRefreshDraftsBtn");
+
+  if (uploadWrap) uploadWrap.style.display = isDrafts ? "none" : "block";
+  if (draftsPanel) draftsPanel.style.display = isDrafts ? "block" : "none";
+  if (refreshBtn) refreshBtn.style.display = isDrafts ? "inline-flex" : "none";
+  if (btnUpload) {
+    btnUpload.classList.toggle("btn-primary", !isDrafts);
+    btnUpload.classList.toggle("btn-secondary", isDrafts);
+  }
+  if (btnDrafts) {
+    btnDrafts.classList.toggle("btn-primary", isDrafts);
+    btnDrafts.classList.toggle("btn-secondary", !isDrafts);
+  }
+  if (isDrafts) loadOcrDraftBatches();
+};
+
+window.loadOcrDraftBatches = async function () {
+  const badge = document.getElementById("ocrDraftBatchCountBadge");
+  const listEl = document.getElementById("ocrDraftBatchesList");
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/draft-batches`, { credentials: "include" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const batches = data.batches || [];
+    const totalPlates = data.total_draft_plates || 0;
+    if (badge) badge.textContent = String(totalPlates);
+    if (!listEl) return;
+
+    if (!batches.length) {
+      listEl.innerHTML = `
+        <div style="padding:44px 20px; text-align:center; border:1px dashed var(--line); border-radius:12px; color:var(--muted);">
+          <div style="font-size:28px; margin-bottom:8px;">📝</div>
+          <div style="font-family:var(--font-serif); font-size:18px; color:var(--ink); margin-bottom:4px;">No Pending Draft Batches</div>
+          <p style="font-size:13px; margin:0;">Plates you save using <strong>Save as Draft</strong> during OCR review will appear here grouped by batch.</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = batches.map(b => {
+      const platesHtml = (b.plates || []).map(p => `
+        <div class="ocr-draft-plate-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--paper);">
+          <input type="checkbox" class="draft-plate-chk" data-batch-id="${sanitizeHTML(b.id)}" value="${sanitizeHTML(p.id)}"
+            onchange="updateDraftBatchSelectedBar('${sanitizeHTML(b.id)}')" style="width:16px; height:16px; cursor:pointer; flex-shrink:0;" />
+          <img src="${sanitizeHTML(formatThumbUrl(p.thumbnail_url || p.image_url, 160))}" alt=""
+            style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--line); flex-shrink:0;" />
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; font-size:14px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              ${sanitizeHTML(p.title)}
+            </div>
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+              ${sanitizeHTML(p.study_number || p.id)} &middot; ${p.word_count || 0} words &middot; ${p.tag_count || 0} tags &middot;
+              <span style="color:#f59e0b; font-weight:600;">DRAFT (Hidden)</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; flex-shrink:0;">
+            <button type="button" class="sample-btn"
+              onclick="ocrPublishDraftBatch('${sanitizeHTML(b.id)}', ['${sanitizeHTML(p.id)}'])"
+              style="padding:5px 10px; font-size:12px; border-color:rgba(22,163,74,0.55); color:#22c55e; background:rgba(22,163,74,0.1); font-weight:600;">
+              ✓ Publish
+            </button>
+            <button type="button" class="sample-btn"
+              onclick="ocrDiscardDraftBatch('${sanitizeHTML(b.id)}', ['${sanitizeHTML(p.id)}'])"
+              style="padding:5px 10px; font-size:12px; border-color:rgba(220,38,38,0.5); color:#ef4444; background:rgba(220,38,38,0.08); font-weight:600;">
+              🗑 Discard
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      return `
+        <div class="ocr-draft-batch-card" data-batch-card="${sanitizeHTML(b.id)}"
+          style="background:var(--paper-card); border:1px solid var(--line); border-radius:14px; padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--line);">
+            <div>
+              <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:var(--gold); font-weight:700;">
+                DRAFT BATCH &middot; ${sanitizeHTML(b.series_name)}
+              </div>
+              <h4 style="font-family:var(--font-serif); font-size:18px; margin:3px 0 2px; color:var(--ink);">
+                ${sanitizeHTML(b.batch_label)}
+              </h4>
+              <div style="font-size:12px; color:var(--muted);">
+                ${b.plate_count} draft plate${b.plate_count === 1 ? "" : "s"} &middot; Saved ${sanitizeHTML(b.created_at)}
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary"
+                onclick="ocrPublishDraftBatch('${sanitizeHTML(b.id)}', null)"
+                style="padding:7px 14px; font-size:12.5px;">
+                ✓ Publish Entire Batch (${b.plate_count})
+              </button>
+              <button type="button" class="btn-secondary"
+                onclick="ocrDiscardDraftBatch('${sanitizeHTML(b.id)}', null)"
+                style="padding:7px 13px; font-size:12.5px; border-color:rgba(220,38,38,0.55); color:#ef4444; background:rgba(220,38,38,0.08);">
+                🗑 Discard Entire Batch
+              </button>
+            </div>
+          </div>
+
+          <div id="draftSelBar_${sanitizeHTML(b.id)}" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px; padding:8px 12px; border-radius:8px; background:rgba(181,139,75,0.1); border:1px solid rgba(181,139,75,0.35);">
+            <span id="draftSelCount_${sanitizeHTML(b.id)}" style="font-size:12.5px; font-weight:600; color:var(--ink);">0 selected</span>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="sample-btn"
+                onclick="ocrActionSelectedInDraftBatch('${sanitizeHTML(b.id)}', 'publish')"
+                style="padding:5px 11px; font-size:12px; border-color:rgba(22,163,74,0.6); color:#22c55e; background:rgba(22,163,74,0.12); font-weight:600;">
+                ✓ Publish Selected
+              </button>
+              <button type="button" class="sample-btn"
+                onclick="ocrActionSelectedInDraftBatch('${sanitizeHTML(b.id)}', 'discard')"
+                style="padding:5px 11px; font-size:12px; border-color:rgba(220,38,38,0.55); color:#ef4444; background:rgba(220,38,38,0.1); font-weight:600;">
+                🗑 Discard Selected
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${platesHtml}
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch (err) {
+    console.warn("Could not load draft batches:", err);
+  }
+};
+
+window.updateDraftBatchSelectedBar = function (batchId) {
+  const checked = Array.from(document.querySelectorAll(`.draft-plate-chk[data-batch-id="${batchId}"]:checked`));
+  const bar = document.getElementById(`draftSelBar_${batchId}`);
+  const cnt = document.getElementById(`draftSelCount_${batchId}`);
+  if (bar) bar.style.display = checked.length > 0 ? "flex" : "none";
+  if (cnt) cnt.textContent = `${checked.length} plate${checked.length === 1 ? "" : "s"} selected`;
+};
+
+window.ocrActionSelectedInDraftBatch = function (batchId, action) {
+  const ids = Array.from(document.querySelectorAll(`.draft-plate-chk[data-batch-id="${batchId}"]:checked`)).map(el => el.value);
+  if (!ids.length) return;
+  if (action === "publish") ocrPublishDraftBatch(batchId, ids);
+  else ocrDiscardDraftBatch(batchId, ids);
+};
+
+window.ocrPublishDraftBatch = async function (batchId, plateIds = null) {
+  const scope = plateIds ? `${plateIds.length} selected plate(s)` : "the ENTIRE draft batch";
+  if (!window.confirm(`Publish ${scope} to Live? They will become visible in Study View, Book View, and Search immediately.`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/draft-batches/${encodeURIComponent(batchId)}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ plate_ids: plateIds || null }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    showToast(`Published ${data.published_count || 0} plate(s) to Live!`);
+    await loadOcrDraftBatches();
+  } catch (err) {
+    showToast(`Publish failed: ${err.message}`, true);
+  }
+};
+
+window.ocrDiscardDraftBatch = async function (batchId, plateIds = null) {
+  const scope = plateIds ? `${plateIds.length} selected draft plate(s)` : "the ENTIRE draft batch";
+  if (!window.confirm(`PERMANENTLY DISCARD ${scope}? This cannot be undone.`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/ocr/draft-batches/${encodeURIComponent(batchId)}/discard`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ plate_ids: plateIds || null }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    showToast(`Discarded ${data.discarded_count || 0} draft plate(s).`);
+    await loadOcrDraftBatches();
+  } catch (err) {
+    showToast(`Discard failed: ${err.message}`, true);
+  }
 };
 window.openOcrProcessingModal = openOcrProcessingModal;
 window.updateOcrProcessingModal = updateOcrProcessingModal;
