@@ -8,10 +8,10 @@
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const TIER_META = {
-        1: { label: 'Primary', full: 'Tier 1 · Primary match', range: '90–100%', darkColor: '#EBC46F', lightColor: '#9A6B16', stroke: '#F7D98C' },
-        2: { label: 'Material', full: 'Tier 2 · Material concept', range: '70–89%', darkColor: '#BDA16D', lightColor: '#7A5C28', stroke: '#D6BE8E' },
-        3: { label: 'Supporting', full: 'Tier 3 · Supporting mention', range: '40–69%', darkColor: '#92A7AD', lightColor: '#3E626E', stroke: '#B0C4CA' },
-        4: { label: 'Indirect', full: 'Tier 4 · Indirect / contextual', range: '1–39%', darkColor: '#85858D', lightColor: '#5C5C66', stroke: '#A3A3AB' }
+        1: { label: 'Primary', full: 'Tier 1 · Primary match', range: '90–100%', darkColor: '#EBC46F', lightColor: '#7A4E08', stroke: '#F7D98C' },
+        2: { label: 'Material', full: 'Tier 2 · Material concept', range: '70–89%', darkColor: '#BDA16D', lightColor: '#7D6035', stroke: '#D6BE8E' },
+        3: { label: 'Supporting', full: 'Tier 3 · Supporting mention', range: '40–69%', darkColor: '#9A9184', lightColor: '#6D6457', stroke: '#B8B0A4' },
+        4: { label: 'Indirect', full: 'Tier 4 · Indirect / contextual', range: '1–39%', darkColor: '#7A756E', lightColor: '#8A8276', stroke: '#9E9890' }
     };
 
     const MATCH_TYPE_LABELS = {
