@@ -68,6 +68,45 @@ def get_gemini_api_key() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def get_active_gemini_model() -> str:
+    """
+    Retrieves the active Gemini model ID with hierarchical resolution:
+    1. Database param_config table (param_group = 'ocr', param_key = 'gemini_model')
+    2. Environment variable / config.LLM_MODEL (default 'gemini-3.8-flash')
+    """
+    try:
+        conn = get_db()
+        row = conn.execute(
+            "SELECT param_value FROM param_config WHERE param_key = 'gemini_model' AND param_value IS NOT NULL AND TRIM(param_value) != '' LIMIT 1"
+        ).fetchone()
+        conn.close()
+        if row and row[0] and str(row[0]).strip():
+            return str(row[0]).strip()
+    except Exception:
+        pass
+    return LLM_MODEL
+
+
+def get_active_vertex_location() -> str:
+    """
+    Retrieves the active Vertex AI endpoint location:
+    1. Database param_config table (param_group = 'ocr', param_key = 'vertex_ai_location')
+    2. Environment variable VERTEX_AI_LOCATION
+    3. Default 'global'
+    """
+    try:
+        conn = get_db()
+        row = conn.execute(
+            "SELECT param_value FROM param_config WHERE param_key = 'vertex_ai_location' AND param_value IS NOT NULL AND TRIM(param_value) != '' LIMIT 1"
+        ).fetchone()
+        conn.close()
+        if row and row[0] and str(row[0]).strip():
+            return str(row[0]).strip()
+    except Exception:
+        pass
+    return os.environ.get("VERTEX_AI_LOCATION") or "global"
+
+
 def get_genai_client(location: Optional[str] = None):
     """
     Returns an authenticated google.genai.Client:
@@ -83,7 +122,7 @@ def get_genai_client(location: Optional[str] = None):
         or os.environ.get("GOOGLE_CLOUD_PROJECT")
         or "fivemetalmasonry-archive"
     )
-    vertex_location = location or os.environ.get("VERTEX_AI_LOCATION") or "global"
+    vertex_location = location or get_active_vertex_location()
 
     if is_cloud_run:
         try:

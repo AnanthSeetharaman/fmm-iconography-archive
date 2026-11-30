@@ -2934,33 +2934,41 @@ async function handleFileUpload(fileOrFiles) {
 
   let stageTimer = null;
   let stageStep = 0;
+  const startTimeMs = Date.now();
   const STAGE_STEPS = [
     { frac: 0.16, phase: "Uploading archival plate\u2026" },
-    { frac: 0.38, phase: "Extracting text via Cloud Vision OCR\u2026" },
-    { frac: 0.66, phase: "Running AI spatial structuring & IAST tagging\u2026" },
-    { frac: 0.86, phase: "Finalizing metadata & review draft\u2026" },
+    { frac: 0.36, phase: "Extracting text via Cloud Vision OCR\u2026" },
+    { frac: 0.64, phase: "Running Vertex AI Spatial Vision & IAST tagging\u2026" },
+    { frac: 0.86, phase: "Computing Zoom-to-Detail regions & metadata\u2026" },
   ];
   const stopStageTimer = () => {
     if (stageTimer) { clearInterval(stageTimer); stageTimer = null; }
   };
   const renderProgress = () => {
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - startTimeMs) / 1000));
     const activeStage = STAGE_STEPS[Math.min(stageStep, STAGE_STEPS.length - 1)];
-    const inFlightBoost = completed < files.length ? activeStage.frac : 0;
+    // Gently creep 86% -> 95% while Vertex AI spatial vision completes so the bar feels alive
+    const creepBoost = (stageStep >= STAGE_STEPS.length - 1 && elapsedSec > 8)
+      ? Math.min(0.09, (elapsedSec - 8) * 0.008)
+      : 0;
+    const inFlightBoost = completed < files.length ? Math.min(0.95, activeStage.frac + creepBoost) : 0;
     const smoothPct = Math.min(99, Math.round(((completed + inFlightBoost) / Math.max(1, files.length)) * 100));
+    const timerSuffix = elapsedSec >= 2 ? ` (${elapsedSec}s)` : "";
     updateOcrProcessingModal({
       completed,
       total: files.length,
       pctOverride: completed >= files.length ? 100 : smoothPct,
-      phase: completed >= files.length ? "Finalizing review workbench\u2026" : activeStage.phase,
+      phase: completed >= files.length ? "Finalizing review workbench\u2026" : `${activeStage.phase}${timerSuffix}`,
     });
   };
   openOcrProcessingModal(files.length);
   renderProgress();
   stageTimer = setInterval(() => {
     if (cancelled || completed >= files.length) { stopStageTimer(); return; }
-    if (stageStep < STAGE_STEPS.length - 1) stageStep++;
+    const elapsedSec = Math.floor((Date.now() - startTimeMs) / 1000);
+    stageStep = Math.min(STAGE_STEPS.length - 1, Math.floor(elapsedSec / 2));
     renderProgress();
-  }, 2200);
+  }, 1000);
 
   const worker = async () => {
     while (true) {

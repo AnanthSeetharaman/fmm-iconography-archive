@@ -1309,13 +1309,16 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                 if image_bytes:
                     contents.append(gtypes.Part.from_bytes(data=image_bytes, mime_type=image_mime))
 
-                # Try prioritized (model, vertex_location) pairs so model retirements or regional
-                # differences never silently break GITD V1.0 spatial extraction.
+                # Try prioritized (model, vertex_location) pairs so admin param_config overrides
+                # take top priority and model retirements never silently break GITD V1.0 extraction.
                 from config import LLM_FALLBACK_MODELS
-                preferred_loc = os.environ.get("VERTEX_AI_LOCATION") or "global"
+                from ocr_service import get_active_gemini_model, get_active_vertex_location
+                active_mdl = get_active_gemini_model()
+                preferred_loc = get_active_vertex_location()
+                model_chain = list(dict.fromkeys([active_mdl] + list(LLM_FALLBACK_MODELS)))
                 candidate_pairs = []
                 for loc_cand in dict.fromkeys([preferred_loc, "global", "us-central1"]):
-                    for mdl_cand in LLM_FALLBACK_MODELS:
+                    for mdl_cand in model_chain:
                         candidate_pairs.append((mdl_cand, loc_cand))
 
                 resp = None
