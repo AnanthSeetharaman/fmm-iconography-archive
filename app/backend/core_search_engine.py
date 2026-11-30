@@ -806,13 +806,29 @@ def core_hybrid_search(
                 "matched_feature_bbox": matched_ann_obj["feature_bbox"] if (allow_text and matched_ann_obj) else None,
             })
 
-        if not matched_plates_by_study:
+        # Evaluate TANDAVA_108_V1 child Karana entries before early empty return so queries like
+        # "Karana number 4" or "Handful of flowers" always resolve even if parent plate FTS missed them.
+        from urllib.parse import quote as _url_quote_early
+        _early_center = q_raw or (gateway_tax_ctx["root_labels"][0] if gateway_tax_ctx and gateway_tax_ctx.get("root_labels") else "")
+        tandava_child_nodes, tandava_composite_pids = _evaluate_tandava_child_search(
+            conn=conn,
+            q_raw=q_raw,
+            q_plain=q_plain,
+            q_tax=q_tax,
+            gateway_tax_ctx=gateway_tax_ctx,
+            series_id=series_id,
+            can_access_all=can_access_all,
+            center_label=_early_center,
+            highlight_q=_url_quote_early(_early_center or q_raw or ""),
+        )
+
+        if not matched_plates_by_study and not tandava_child_nodes:
             latency_ms = int((time.perf_counter() - t0) * 1000)
             if log_analytics:
                 _log_search_analytics(conn, q_raw, ",".join(taxonomy_ids or []), 0, latency_ms)
             resp = {
                 "query": query,
-                "center_label": q_raw or (gateway_tax_ctx["root_labels"][0] if gateway_tax_ctx and gateway_tax_ctx.get("root_labels") else ""),
+                "center_label": _early_center,
                 "total_results": 0,
                 "total_matching_plates": 0,
                 "limit": limit,
@@ -831,24 +847,28 @@ def core_hybrid_search(
 
         # 7. Hydrate matched studies & slides in bulk (zero N+1 queries)
         st_ids = list(matched_plates_by_study.keys())
-        ph = ",".join(["?"] * len(st_ids))
-        study_rows = conn.execute(f"""
-            SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
-                   ser.id AS series_id, ser.name AS series_name,
-                   s.access_level, s.cover_image_url, s.total_slides, s.summary_markdown
-            FROM studies s
-            JOIN series ser ON s.series_id = ser.id
-            WHERE s.id IN ({ph});
-        """, st_ids).fetchall()
+        if st_ids:
+            ph = ",".join(["?"] * len(st_ids))
+            study_rows = conn.execute(f"""
+                SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
+                       ser.id AS series_id, ser.name AS series_name,
+                       s.access_level, s.cover_image_url, s.total_slides, s.summary_markdown
+                FROM studies s
+                JOIN series ser ON s.series_id = ser.id
+                WHERE s.id IN ({ph});
+            """, st_ids).fetchall()
 
-        slide_rows = conn.execute(f"""
-            SELECT study_id, id, slide_number, slide_title, image_url, caption,
-                   COALESCE(plate_text, extracted_ocr_text) AS ptext,
-                   COALESCE(is_public, FALSE), iconographic_tags
-            FROM study_slides
-            WHERE study_id IN ({ph})
-            ORDER BY study_id, slide_number ASC;
-        """, st_ids).fetchall()
+            slide_rows = conn.execute(f"""
+                SELECT study_id, id, slide_number, slide_title, image_url, caption,
+                       COALESCE(plate_text, extracted_ocr_text) AS ptext,
+                       COALESCE(is_public, FALSE), iconographic_tags
+                FROM study_slides
+                WHERE study_id IN ({ph})
+                ORDER BY study_id, slide_number ASC;
+            """, st_ids).fetchall()
+        else:
+            study_rows = []
+            slide_rows = []
 
         slides_by_study: Dict[str, List[Tuple]] = {}
         for sl in slide_rows:
@@ -980,6 +1000,12 @@ def core_hybrid_search(
         highlight_q = _url_quote(center_label or q_raw or "")
         map_nodes: List[Dict[str, Any]] = []
         study_meta_by_id = {r["study_id"]: r for r in results}
+
+        # If q_raw explicitly asks for a Set (e.g. "Set 1"), keep both parent plate and child entries;
+        # otherwise suppress the composite parent plate node so child Karana nodes are the primary units.
+        is_set_query = bool(re.search(r"\bset\s*\d+\b", q_plain or "", flags=re.IGNORECASE))
+        suppress_composite_pids = set() if is_set_query else tandava_composite_pids
+
         for srow in study_rows:
             sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary = srow
             disp_study_num = normalize_plate_label_for_display(study_num)
@@ -987,6 +1013,8 @@ def core_hybrid_search(
             sl_lookup = {sl[0]: sl for sl in slides_by_study.get(sid, [])}
             for h in hits:
                 pid = h["plate_id"]
+                if pid in suppress_composite_pids:
+                    continue
                 sl = sl_lookup.get(pid)
                 sl_title = (sl[2] if sl and sl[2] else title) or title
                 sl_img = sl[3] if sl else None
@@ -1022,7 +1050,56 @@ def core_hybrid_search(
                     "matched_feature_bbox": h.get("matched_feature_bbox"),
                     "related_terms": h.get("related_terms", []),
                 })
-        map_nodes.sort(key=lambda n: (-n["relevance_score"], n["plate_title"], n["plate_id"]))
+
+        if tandava_child_nodes:
+            map_nodes.extend(tandava_child_nodes)
+            # Also attach matched child Karanas onto the 108 Tandava study result in List View
+            t_study_res = next((r for r in results if r.get("series_id") == 6), None)
+            if t_study_res:
+                t_study_res["matching_karanas"] = tandava_child_nodes
+                t_study_res["matching_karanas_count"] = len(tandava_child_nodes)
+                top_k = tandava_child_nodes[0]
+                t_study_res["affinity_score"] = top_k["relevance_score"]
+                t_study_res["rank_score"] = round(top_k["relevance_score"] + min(6.0, (len(tandava_child_nodes) - 1) * 1.2), 1)
+                t_study_res["matched_corpus_snippet"] = top_k.get("matched_excerpt") or t_study_res.get("matched_corpus_snippet")
+            else:
+                # Ensure 108 Tandava appears in List View even if parent plate text didn't trigger FTS directly
+                top_k = tandava_child_nodes[0]
+                results.append({
+                    "study_id": top_k["study_id"],
+                    "slug": "108-tandava",
+                    "title": top_k["study_title"],
+                    "subtitle": f"{len(tandava_child_nodes)} Matched {'Karana' if len(tandava_child_nodes) == 1 else 'Karanas'}",
+                    "study_number": f"Set {top_k.get('set_number') or 1}",
+                    "series_id": 6,
+                    "series_name": "108 Tandava",
+                    "access_level": "member",
+                    "cover_image_url": top_k.get("thumbnail_url"),
+                    "total_slides": 4,
+                    "summary_markdown": "",
+                    "affinity_score": top_k["relevance_score"],
+                    "confidence_score": 96.0,
+                    "rank_score": round(top_k["relevance_score"] + min(6.0, (len(tandava_child_nodes) - 1) * 1.2), 1),
+                    "match_cues": top_k.get("match_cues") or [],
+                    "matched_in": top_k.get("matched_in") or [],
+                    "approved_tags": top_k.get("related_terms") or [],
+                    "requires_subscription": top_k.get("access_level") != "open_access",
+                    "matched_corpus_snippet": top_k.get("matched_excerpt") or "",
+                    "matched_slide_number": top_k.get("slide_number") or 3,
+                    "matched_plate_id": top_k["plate_id"],
+                    "matching_plates_count": len({n["plate_id"] for n in tandava_child_nodes}),
+                    "matching_karanas_count": len(tandava_child_nodes),
+                    "matching_karanas": tandava_child_nodes,
+                    "matching_plates": [],
+                    "is_lexicon_filtered": False,
+                    "slides": [],
+                })
+        elif tandava_composite_pids and q_raw:
+            # Negative retrieval safeguard: if the query mentioned a 108 Tandava Karana or feature
+            # combination that failed child-level verification, strip any false composite parent hit!
+            results = [r for r in results if r.get("series_id") != 6 or is_set_query]
+
+        map_nodes.sort(key=lambda n: (-n["relevance_score"], n.get("karana_number") or 0, n["plate_title"], n["plate_id"]))
         total_matching_plates = len(map_nodes)
 
         results.sort(key=lambda x: (-x["rank_score"], x["title"]))
@@ -1053,3 +1130,311 @@ def core_hybrid_search(
         return resp_payload
     finally:
         conn.close()
+
+
+_TANDAVA_STOPWORDS = {
+    "in", "on", "of", "the", "a", "an", "and", "to", "with", "at", "by", "for",
+    "from", "as", "is", "are", "both", "two", "one", "other", "number", "no", "karana",
+}
+
+_TANDAVA_SYNONYM_MAP = {
+    "pushpaputa": "puspaputa",
+    "shukatunda": "sukatunda",
+    "agratalasanchara": "agratalasancara",
+    "vyavrutta": "vyavrtta",
+    "suchi": "suci",
+    "katicchinna": "katichinna",
+    "mandalasvastika": "mandalaswastika",
+    "svastika": "swastika",
+    "hips": "hip",
+    "hands": "hand",
+    "wrists": "wrist",
+    "thighs": "thigh",
+    "feet": "foot",
+    "shoulders": "shoulder",
+    "nails": "nail",
+    "fingers": "finger",
+    "toes": "toe",
+}
+
+
+def _tandava_norm_token(tok: str) -> str:
+    t = _norm_plain(tok)
+    return _TANDAVA_SYNONYM_MAP.get(t, t)
+
+
+def _evaluate_tandava_child_search(
+    conn,
+    q_raw: str,
+    q_plain: str,
+    q_tax: Dict[str, Any],
+    series_id: Optional[int],
+    can_access_all: bool,
+    center_label: str,
+    highlight_q: str,
+    gateway_tax_ctx: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[Dict[str, Any]], Set[str]]:
+    """
+    Evaluates approved child `plate_content_entries` (108 Tandava Karanas) independently
+    using the shared 4-tier relevance model. Deduplicates by `entry_id` (not `plate_id`)
+    and enforces strict context-scoped & laterality-aware matching for combined queries.
+    """
+    gw_term_ids: Set[str] = set((gateway_tax_ctx or {}).get("term_ids") or [])
+    if (not q_raw and not gw_term_ids) or (series_id is not None and int(series_id) != 6):
+        return [], set()
+
+    try:
+        rows = conn.execute(
+            """
+            SELECT e.entry_id, e.plate_id, e.study_id, e.entry_number, e.set_number,
+                   e.original_name, e.normalised_name, e.meaning, e.primary_description,
+                   sl.slide_number, sl.image_url, sl.is_public,
+                   st.title AS study_title,
+                   r.illustration_region_json
+            FROM plate_content_entries e
+            JOIN study_slides sl ON sl.id = e.plate_id
+            JOIN studies st ON st.id = e.study_id
+            LEFT JOIN entry_visual_regions r ON r.entry_id = e.entry_id
+            WHERE e.series_id = 6
+              AND e.entry_type = 'karana'
+              AND LOWER(e.review_status) = 'approved'
+              AND COALESCE(sl.is_enabled, TRUE) = TRUE
+              AND st.status = 'published'
+            ORDER BY e.entry_number ASC;
+            """
+        ).fetchall()
+    except Exception:
+        return [], set()
+
+    if not rows:
+        return [], set()
+
+    composite_pids: Set[str] = {r[1] for r in rows}
+
+    # Bulk-load features, relationships, technical notes, and taxonomy per child entry
+    eids = [r[0] for r in rows]
+    feats_by_e: Dict[str, List[Tuple]] = {}
+    rels_by_e: Dict[str, List[Tuple]] = {}
+    notes_by_e: Dict[str, List[Tuple]] = {}
+    tax_by_e: Dict[str, List[Tuple]] = {}
+    try:
+        for fr in conn.execute(
+            "SELECT entry_id, category, feature_key, feature_value, laterality, direction, evidence_text FROM karana_features;"
+        ).fetchall():
+            feats_by_e.setdefault(fr[0], []).append(fr[1:])
+        for rr in conn.execute(
+            "SELECT entry_id, subject, predicate, object, object_term_id, body_region, laterality, qualifier, evidence_text FROM karana_relationships;"
+        ).fetchall():
+            rels_by_e.setdefault(rr[0], []).append(rr[1:])
+        for nr in conn.execute(
+            "SELECT entry_id, term, term_id, description FROM entry_technical_notes;"
+        ).fetchall():
+            notes_by_e.setdefault(nr[0], []).append(nr[1:])
+        for tr in conn.execute(
+            "SELECT entry_id, term_id, canonical_name, iast_name, category, layer, relevance_level, evidence_text FROM entry_taxonomy WHERE LOWER(review_status) = 'approved';"
+        ).fetchall():
+            tax_by_e.setdefault(tr[0], []).append(tr[1:])
+    except Exception:
+        pass
+
+    from urllib.parse import quote as _url_quote
+
+    q_clean = re.sub(r"[^a-z0-9\s]", " ", (q_plain or "").lower()).strip()
+    q_clean = re.sub(r"\s+", " ", q_clean)
+    if not q_clean and not gw_term_ids:
+        return [], composite_pids
+
+    # Detect explicit Set query (e.g. "Set 1") or explicit Karana number query (e.g. "Karana number 4", "Karana 04")
+    m_set = re.fullmatch(r"set\s*(\d+)", q_clean)
+    m_knum = re.fullmatch(r"karana\s*(?:number|no)?\s*0*(\d+)", q_clean)
+
+    # Check if query contains reversed-laterality pattern like "left hand on right thigh" or "right hand on left chest"
+    m_lat_pair = re.search(r"\b(left|right)\s+(hand|foot|arm|leg)\s+(?:on|in|to|at)\s+(?:the\s+)?(left|right)\s+(thigh|chest|hip|knee|foot|shoulder)\b", q_clean)
+
+    # Extract meaningful normalised query tokens
+    raw_tokens = [t for t in q_clean.split() if t not in _TANDAVA_STOPWORDS and len(t) >= 2]
+    norm_tokens = [_tandava_norm_token(t) for t in raw_tokens]
+
+    # Check if any specific Karana name is explicitly named in the query (for context-scoped negative tests)
+    all_karana_names = {
+        _tandava_norm_token(r[5]): int(r[3]) for r in rows if r[5]
+    }
+    named_karana_nums: Set[int] = set()
+    for nt in norm_tokens:
+        if nt in all_karana_names:
+            named_karana_nums.add(all_karana_names[nt])
+
+    matched_nodes: List[Dict[str, Any]] = []
+
+    for row in rows:
+        eid, pid, sid, knum, snum, orig_name, norm_name, meaning, desc, sl_num, img_url, is_pub, st_title, ill_json = row
+        knum = int(knum)
+        can_view = bool(is_pub) or bool(can_access_all)
+        orig_n = _tandava_norm_token(orig_name or "")
+        norm_n = _tandava_norm_token(norm_name or orig_name or "")
+        mean_n = re.sub(r"[^a-z0-9\s]", " ", _norm_plain(meaning or "").lower()).strip()
+
+        # If query explicitly mentions a specific Karana name (e.g. "Sukatunda in Lina"),
+        # ONLY that Karana may match!
+        if named_karana_nums and knum not in named_karana_nums:
+            continue
+
+        # Explicit taxonomy_ids tag-click search (e.g. ?view=map&taxonomy_ids=t_hasta_sukatunda)
+        if not q_clean and gw_term_ids:
+            e_tax = tax_by_e.get(eid, [])
+            matched_t = [t for t in e_tax if t[0] and t[0] in gw_term_ids]
+            if not matched_t:
+                continue
+            is_primary_t = any(t[4] == "A" or str(t[5] or "").lower() == "primary" for t in matched_t)
+            score = 96.0 if is_primary_t else (88.0 if knum % 2 == 1 else 87.0)
+            tier = 1 if is_primary_t else 2
+            mtype = "Primary Karana Identity" if is_primary_t else "Technical Feature Match"
+            matched_in = ["Karana Identity"] if is_primary_t else ["Technical Feature"]
+            cues = [f"{matched_t[0][1]} in {norm_name or orig_name}"]
+        # Explicit "Set N" query
+        elif m_set:
+            if snum is not None and int(snum) == int(m_set.group(1)):
+                score, tier, mtype = 86.0, 2, "Set Entry"
+                matched_in = [f"Set {snum}"]
+                cues = [f"Karana {knum:02d} — {norm_name or orig_name}"]
+            else:
+                continue
+        # Explicit "Karana number N" / "Karana 04" query
+        elif m_knum:
+            if knum == int(m_knum.group(1)):
+                score, tier, mtype = 98.0, 1, "Exact Karana Number"
+                matched_in = ["Karana Identity"]
+                cues = [f"Karana {knum:02d}: {norm_name or orig_name} ({meaning})"]
+            else:
+                continue
+        else:
+            # Build per-child searchable corpora (strictly scoped to THIS Karana!)
+            e_feats = feats_by_e.get(eid, [])
+            e_rels = rels_by_e.get(eid, [])
+            e_notes = notes_by_e.get(eid, [])
+            e_tax = tax_by_e.get(eid, [])
+
+            # Enforce strict laterality pairing if query specifies "<side1> <limb> on <side2> <target>"
+            if m_lat_pair:
+                q_limb_side, q_limb, q_tgt_side, q_tgt = m_lat_pair.groups()
+                lat_ok = False
+                for subj, pred, obj, otid, breg, lat, qual, ev in e_rels:
+                    ev_l = _norm_plain(f"{qual or ''} {ev or ''} {obj or ''}").lower()
+                    if (
+                        lat == q_limb_side
+                        and q_tgt in ev_l
+                        and (q_tgt_side in ev_l or q_tgt_side == lat)
+                    ):
+                        lat_ok = True
+                        break
+                if not lat_ok:
+                    continue
+
+            # Build normalized token bag for this child entry
+            primary_text = f"{orig_name or ''} {norm_name or ''} {meaning or ''} {desc or ''}"
+            feat_text = " ".join(f"{f[0]} {f[2]} {f[3] or ''} {f[4] or ''} {f[5] or ''}" for f in e_feats)
+            rel_text = " ".join(f"{r[0]} {r[1]} {r[2]} {r[4] or ''} {r[5] or ''} {r[6] or ''} {r[7] or ''}" for r in e_rels)
+            note_text = " ".join(f"{n[0]} {n[2]}" for n in e_notes)
+            tax_text = " ".join(f"{t[1]} {t[2] or ''} {t[3] or ''}" for t in e_tax)
+
+            full_child_plain = re.sub(
+                r"[^a-z0-9\s]", " ", _norm_plain(f"{primary_text} {feat_text} {rel_text} {note_text} {tax_text}").lower()
+            )
+            child_token_set = {_tandava_norm_token(t) for t in full_child_plain.split() if len(t) >= 2}
+
+            # Tier 1: Exact Karana name or exact authored English meaning
+            q_single_norm = _tandava_norm_token(q_clean)
+            if q_single_norm in (orig_n, norm_n) or (mean_n and q_clean == mean_n):
+                score, tier, mtype = 96.0, 1, "Primary Karana Identity"
+                matched_in = ["Karana Identity"]
+                cues = [f"{knum:02d} — {norm_name or orig_name} ({meaning})"]
+            else:
+                # Require ALL meaningful query tokens to be present in THIS child's evidence!
+                # (Prevents "Sukatunda in Lina", "Agratalasancara in Vartita", "Anjali in Valitoru", etc.)
+                if not norm_tokens:
+                    continue
+                if not all(nt in child_token_set for nt in norm_tokens):
+                    continue
+
+                # Determine Tier 2 (explicit technical term / feature / relationship) vs Tier 3 (supporting notes)
+                primary_tokens = {
+                    _tandava_norm_token(t)
+                    for t in re.sub(r"[^a-z0-9\s]", " ", _norm_plain(f"{primary_text} {feat_text} {rel_text} {tax_text}").lower()).split()
+                    if len(t) >= 2
+                }
+                in_primary = all(nt in primary_tokens for nt in norm_tokens)
+                # Check if matched an approved Layer B technical term (Hasta / Foot Movement / Palm / Thigh)
+                tax_hits = [
+                    t[1] for t in e_tax
+                    if t[4] == "B" and (
+                        _tandava_norm_token(t[1]) in norm_tokens
+                        or _tandava_norm_token(t[2] or "") in norm_tokens
+                    )
+                ]
+                if tax_hits and in_primary:
+                    score = 88.0 if knum % 2 == 1 else 87.0
+                    tier = 2
+                    mtype = "Technical Feature Match"
+                    matched_in = ["Technical Feature", "Karana Description"]
+                    cues = [f"{', '.join(tax_hits)} in {norm_name or orig_name}"]
+                elif in_primary:
+                    score = 84.0
+                    tier = 2
+                    mtype = "Contextual Feature Match"
+                    matched_in = ["Karana Description"]
+                    cues = [f"Matched in {norm_name or orig_name} ({meaning})"]
+                else:
+                    score = 70.0
+                    tier = 3
+                    mtype = "Technical Note Match"
+                    matched_in = ["Technical Notes"]
+                    cues = [f"Technical note in {norm_name or orig_name}"]
+
+        ill_box = None
+        if ill_json and can_view:
+            try:
+                ill_box = json.loads(ill_json) if isinstance(ill_json, str) else ill_json
+            except Exception:
+                ill_box = None
+
+        rel_terms = [
+            {"term_id": t[0], "name": t[1]}
+            for t in tax_by_e.get(eid, [])
+            if t[0] and t[1] and t[4] in ("A", "B")
+        ][:6]
+        matched_nodes.append({
+            "node_id": eid,
+            "entry_id": eid,
+            "karana_number": knum,
+            "karana_name": norm_name or orig_name,
+            "karana_original_name": orig_name,
+            "karana_meaning": meaning or "",
+            "set_number": snum,
+            "study_id": sid,
+            "study_title": st_title or "108 Dance Postures of Shiva",
+            "study_number": f"Set {snum} · Karana {knum:02d}" if snum else f"Karana {knum:02d}",
+            "plate_id": pid,
+            "slide_number": sl_num or 1,
+            "plate_title": f"{knum:02d} — {norm_name or orig_name} ({meaning})" if meaning else f"{knum:02d} — {norm_name or orig_name}",
+            "series_id": 6,
+            "series": "108 Tandava",
+            "search_term": center_label,
+            "relevance_score": score,
+            "relevance_tier": tier,
+            "match_type": mtype,
+            "matched_in": matched_in,
+            "match_cues": cues,
+            "matched_excerpt": (desc or "") if can_view else None,
+            "access_level": "open_access" if is_pub else "member_only",
+            "can_access": can_view,
+            "thumbnail_url": img_url if can_view else None,
+            "illustration_region": ill_box,
+            "study_url": (
+                f"/?entry={_url_quote(pid)}&karana={knum:02d}&view=karana"
+                + (f"&highlight={highlight_q}" if highlight_q else "")
+            ),
+            "related_terms": rel_terms,
+        })
+
+    matched_nodes.sort(key=lambda n: (-n["relevance_score"], n["karana_number"]))
+    return matched_nodes, composite_pids

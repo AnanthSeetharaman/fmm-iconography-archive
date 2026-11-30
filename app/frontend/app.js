@@ -12903,11 +12903,15 @@ window.checkAuthQueryParams = function () {
     const entryId = (params.get("entry") || "").trim();
     const highlightTerm = (params.get("highlight") || "").trim();
     const annId = (params.get("ann") || "").trim();
+    const karanaParam = (params.get("karana") || "").trim();
     if (highlightTerm) {
       _uavState.highlightTerm = highlightTerm;
     }
     if (annId) {
       _uavState.highlightAnnotationId = annId;
+    }
+    if (karanaParam) {
+      _uavState.selectedKaranaNumber = parseInt(karanaParam, 10) || null;
     }
     if (entryId) {
       setTimeout(() => {
@@ -13234,33 +13238,46 @@ async function _renderCurrentUavPlate() {
     window.renderUavGitdDetails(plate);
   }
 
-  // 2. Plate Text (Copy Text copies ONLY this transcription; highlight searched term when arriving from Relevance Map)
+  // 2. Plate Text (Collapsible & collapsed by default across all studies; Copy Text copies ONLY this transcription)
   const ptSec = document.getElementById("uavPlateTextSec");
   const ptBody = document.getElementById("uavPlateTextBody");
   const ptTxt = (plate.plate_text || plate.cleaned_text || "").trim();
   _uavState.currentPlateTextPlain = ptTxt;
   if (ptSec && ptBody) {
     if (ptTxt) {
-      ptBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(ptTxt), _uavState.highlightTerm);
+      // Preserve clean paragraph breaks for multi-entry composite plates (e.g. 108 Tandava "01 — ...")
+      const formattedPt = ptTxt.replace(/\n(?=\d{2}\s*[—–-]\s*)/g, "\n\n");
+      ptBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(formattedPt), _uavState.highlightTerm);
       ptSec.style.display = "block";
     } else {
       ptBody.innerHTML = "<p class='uav-muted-note'>No transcribed text recorded on this plate.</p>";
       ptSec.style.display = "block";
     }
+    if (typeof window.toggleUavPlateText === "function") {
+      window.toggleUavPlateText(false);
+    } else {
+      ptBody.style.display = "none";
+    }
   }
 
-  // 3. Additional Notes (Reviewed material ONLY; hide when GITD/Ayudha structured details table is already shown to avoid duplicate display)
+  // 3. Additional Notes (Reviewed material ONLY; collapsed by default, and hidden when GITD/Ayudha/Tandava structured view already renders the same content)
   const anSec = document.getElementById("uavAdditionalNotesSec");
   const anBody = document.getElementById("uavAdditionalNotesBody");
   const anTxt = (plate.additional_notes || "").trim();
   const hasGitdStructured = !!(
     (plate.gitd && plate.gitd.has_gitd_data && Array.isArray(plate.gitd.annotations) && plate.gitd.annotations.length) ||
-    (plate.ayudha && plate.ayudha.has_ayudha_data && Array.isArray(plate.ayudha.segments) && plate.ayudha.segments.length)
+    (plate.ayudha && plate.ayudha.has_ayudha_data && Array.isArray(plate.ayudha.segments) && plate.ayudha.segments.length) ||
+    (plate.tandava && plate.tandava.has_tandava_data && Array.isArray(plate.tandava.entries) && plate.tandava.entries.length)
   );
   if (anSec && anBody) {
     if (anTxt && !hasGitdStructured) {
       anBody.innerHTML = _applyHighlightHtml(_renderCleanScholarlyHtml(anTxt), _uavState.highlightTerm);
       anSec.style.display = "block";
+      if (typeof window.toggleUavAdditionalNotes === "function") {
+        window.toggleUavAdditionalNotes(false);
+      } else {
+        anBody.style.display = "none";
+      }
     } else {
       anBody.innerHTML = "";
       anSec.style.display = "none";
@@ -14438,7 +14455,24 @@ window.uavZoomToAnnotationHotspot = function (annId, zoomIn) {
       }
     }
   }
+  if (!ann && plate?.tandava?.has_tandava_data) {
+    const ent = (plate.tandava.entries || []).find(e => e.entry_id === annId);
+    if (ent && ent.regions && Array.isArray(ent.regions.illustration_region)) {
+      ann = {
+        annotation_id: ent.entry_id,
+        feature_name: `Karana ${String(ent.karana_number).padStart(2, "0")} — ${ent.normalised_name || ent.original_name}`,
+        primary_category: "108 Tandava",
+        original_text: ent.meaning ? `${ent.meaning} · ${ent.primary_description || ""}` : (ent.primary_description || ""),
+        feature_bounding_box: ent.regions.illustration_region,
+      };
+    }
+  }
   if (!ann) return;
+
+  // On mobile or Notes-only mode, switch to Plate view before zooming so user sees the focused figure
+  if (zoomIn && _uavState.mode === "notes" && typeof window.uavSetMode === "function") {
+    window.uavSetMode(window.innerWidth <= 900 ? "plate" : "split");
+  }
 
   // Highlight annotation row in right-hand notes pane
   document.querySelectorAll(".uav-gitd-detail-row").forEach(r => {
@@ -14524,6 +14558,170 @@ window.renderUavGitdDetails = function (plate) {
   window.uavClearHotspotHighlight();
   if (hsLayer) hsLayer.innerHTML = "";
   if (!sec || !body) return;
+
+  // TANDAVA_108_V1 Karana View: Entry Selector + Illustration Crop Focus + Categorised Notes + Karana Index
+  const tandava = plate && plate.tandava;
+  if (tandava && tandava.has_tandava_data && Array.isArray(tandava.entries) && tandava.entries.length) {
+    if (headEl) headEl.textContent = "KARANA VIEW · INDIVIDUAL POSTURE RECORDS";
+    if (metaBadge) {
+      metaBadge.textContent = `108 Dance Postures of Shiva · Set ${tandava.set_number || 1} of ${tandava.total_sets || 18} · ${tandava.entries.length} Karanas`;
+    }
+
+    const entries = tandava.entries;
+    const hlTerm = (_uavState.highlightTerm || "").trim();
+    let activeNum = _uavState.selectedKaranaNumber;
+    if (activeNum !== "all" && !entries.some(e => Number(e.karana_number) === Number(activeNum))) {
+      activeNum = entries[0].karana_number;
+      _uavState.selectedKaranaNumber = activeNum;
+    }
+
+    // Render clickable hotspot boxes on the original composite plate for all 6 Karana figures
+    if (hsLayer) {
+      entries.forEach(ent => {
+        const b = ent.regions && ent.regions.illustration_region;
+        if (Array.isArray(b) && b.length === 4) {
+          const div = document.createElement("div");
+          div.className = "uav-hotspot-box" + (Number(activeNum) === Number(ent.karana_number) ? " is-active" : "");
+          div.dataset.annId = ent.entry_id;
+          div.title = `${String(ent.karana_number).padStart(2, "0")} — ${ent.normalised_name || ent.original_name} (${ent.meaning || ""})`;
+          div.style.left = `${(b[0] * 100).toFixed(2)}%`;
+          div.style.top = `${(b[1] * 100).toFixed(2)}%`;
+          div.style.width = `${(b[2] * 100).toFixed(2)}%`;
+          div.style.height = `${(b[3] * 100).toFixed(2)}%`;
+          div.onclick = (ev) => {
+            ev.stopPropagation();
+            window.uavSelectTandavaKarana(ent.karana_number, true);
+          };
+          hsLayer.appendChild(div);
+        }
+      });
+      window.syncUavHotspotLayerBounds();
+    }
+
+    const selectorBtns = entries.map(ent => {
+      const kNum = ent.karana_number;
+      const isAct = activeNum !== "all" && Number(activeNum) === Number(kNum);
+      return `<button type="button" class="uav-karana-pill ${isAct ? "is-active" : ""}"
+        onclick="window.uavSelectTandavaKarana(${kNum}, true)"
+        title="${_escHtml(ent.normalised_name || ent.original_name)} — ${_escHtml(ent.meaning || "")}"
+        style="padding:5px 11px; border-radius:7px; border:1px solid ${isAct ? "var(--gold, #d4a64a)" : "var(--line)"}; background:${isAct ? "rgba(212,166,74,0.18)" : "var(--paper-sunken)"}; color:${isAct ? "var(--gold, #e5bf6a)" : "var(--ink)"}; font-size:12px; font-weight:700; cursor:pointer;">
+        ${String(kNum).padStart(2, "0")}
+      </button>`;
+    }).join("");
+
+    const isAllMode = activeNum === "all";
+    const selectorBar = `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; padding:10px 12px; border-radius:9px; background:var(--paper-sunken); border:1px solid var(--line);">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+          <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; margin-right:4px;">Karana:</span>
+          ${selectorBtns}
+          <button type="button" onclick="window.uavSelectTandavaKarana('all', false)"
+            style="padding:5px 10px; border-radius:7px; border:1px solid ${isAllMode ? "var(--gold, #d4a64a)" : "var(--line)"}; background:${isAllMode ? "rgba(212,166,74,0.18)" : "transparent"}; color:${isAllMode ? "var(--gold, #e5bf6a)" : "var(--muted)"}; font-size:11.5px; font-weight:600; cursor:pointer;">
+            All ${entries.length}
+          </button>
+        </div>
+        <button type="button" onclick="window.openTandavaKaranaIndex()"
+          style="padding:5px 11px; border-radius:7px; border:1px solid rgba(212,166,74,0.45); background:rgba(212,166,74,0.1); color:var(--gold, #e5bf6a); font-size:11.5px; font-weight:600; cursor:pointer;">
+          &#9776; Karana Index (1–108)
+        </button>
+      </div>
+    `;
+
+    const renderSingleKaranaCard = (ent, idxInPlate) => {
+      const kPad = String(ent.karana_number).padStart(2, "0");
+      const hasIll = ent.regions && Array.isArray(ent.regions.illustration_region) && ent.regions.illustration_region.length === 4;
+      const descHtml = _applyHighlightHtml(_escHtml(ent.primary_description || ""), hlTerm);
+
+      const techNotesHtml = (ent.technical_notes || []).length
+        ? `<div style="margin-top:10px; padding:9px 12px; border-left:3px solid var(--gold, #d4a64a); background:rgba(212,166,74,0.06); border-radius:0 8px 8px 0;">
+            <div style="font-size:10px; text-transform:uppercase; letter-spacing:0.1em; color:var(--gold, #d4a64a); font-weight:700; margin-bottom:4px;">Supplementary Technical Notes (Authored)</div>
+            ${(ent.technical_notes || []).map(tn => `
+              <div style="font-size:12.5px; color:var(--ink-soft, var(--ink)); font-style:italic; line-height:1.5; margin-bottom:4px;">
+                <strong style="font-style:normal; color:var(--ink);">${_escHtml(tn.term)}:</strong> ${_applyHighlightHtml(_escHtml(tn.description || ""), hlTerm)}
+              </div>
+            `).join("")}
+          </div>`
+        : "";
+
+      const plateNotesHtml = (ent.plate_notes || []).length
+        ? `<div style="margin-top:12px;">
+            <div style="font-size:10px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; margin-bottom:6px;">Categorised Karana Notes</div>
+            <div style="display:grid; gap:5px;">
+              ${(ent.plate_notes || []).map(pn => `
+                <div style="font-size:12.5px; line-height:1.45; color:var(--ink);">
+                  <strong style="color:var(--gold, #d4a64a);">${_escHtml(pn.heading)}:</strong> ${_applyHighlightHtml(_escHtml(pn.text || ""), hlTerm)}
+                </div>
+              `).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const tagChips = (ent.contextual_tags || []).map(tg => {
+        const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tg) : `/?view=map&q=${encodeURIComponent(tg)}`;
+        const safeTg = _escHtml(tg).replace(/'/g, "\\'");
+        return `<a href="${href}" target="_blank" rel="noopener" class="uav-tag-chip uav-ctx-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')">${_escHtml(tg)}</a>`;
+      }).join("");
+
+      const prevEnt = idxInPlate > 0 ? entries[idxInPlate - 1] : null;
+      const nextEnt = idxInPlate < entries.length - 1 ? entries[idxInPlate + 1] : null;
+      const navFooter = !isAllMode
+        ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:14px; padding-top:10px; border-top:1px solid var(--line);">
+            <button type="button" ${prevEnt ? `onclick="window.uavSelectTandavaKarana(${prevEnt.karana_number}, true)"` : "disabled"}
+              style="padding:5px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12px; cursor:${prevEnt ? "pointer" : "not-allowed"}; opacity:${prevEnt ? "1" : "0.4"};">
+              &lsaquo; ${prevEnt ? `${String(prevEnt.karana_number).padStart(2, "0")} ${_escHtml(prevEnt.normalised_name || prevEnt.original_name)}` : "Prev"}
+            </button>
+            <button type="button" onclick="window.uavResetZoom()"
+              style="padding:5px 10px; border-radius:7px; border:1px solid var(--line); background:transparent; color:var(--muted); font-size:11.5px; cursor:pointer;">
+              Full Composite Plate
+            </button>
+            <button type="button" ${nextEnt ? `onclick="window.uavSelectTandavaKarana(${nextEnt.karana_number}, true)"` : "disabled"}
+              style="padding:5px 11px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12px; cursor:${nextEnt ? "pointer" : "not-allowed"}; opacity:${nextEnt ? "1" : "0.4"};">
+              ${nextEnt ? `${String(nextEnt.karana_number).padStart(2, "0")} ${_escHtml(nextEnt.normalised_name || nextEnt.original_name)}` : "Next"} &rsaquo;
+            </button>
+          </div>`
+        : "";
+
+      return `
+        <div style="padding:14px 16px; border-radius:10px; border:1px solid var(--line); background:var(--paper-raised, var(--paper)); margin-bottom:12px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <div>
+              <span style="font-size:11px; font-weight:700; color:var(--gold, #d4a64a); letter-spacing:0.08em; text-transform:uppercase;">KARANA ${kPad}</span>
+              <h4 style="margin:2px 0 0; font-family:var(--font-serif); font-size:20px; color:var(--ink);">
+                ${_escHtml(ent.normalised_name || ent.original_name)}
+                ${ent.meaning ? `<span style="font-size:14px; font-weight:400; font-style:italic; color:var(--muted); margin-left:6px;">— ${_escHtml(ent.meaning)}</span>` : ""}
+              </h4>
+            </div>
+            ${hasIll ? `<button type="button" class="uav-zoom-detail-btn" onclick="window.uavZoomToAnnotationHotspot('${_escHtml(ent.entry_id)}', true)">&#128269; Focus Illustration</button>` : ""}
+          </div>
+          <div style="font-size:13.5px; line-height:1.6; color:var(--ink);">${descHtml}</div>
+          ${techNotesHtml}
+          ${plateNotesHtml}
+          ${tagChips ? `<div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:10px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; margin-right:2px;">Tags:</span>${tagChips}</div>` : ""}
+          ${navFooter}
+        </div>
+      `;
+    };
+
+    const cardsHtml = isAllMode
+      ? entries.map((e, i) => renderSingleKaranaCard(e, i)).join("")
+      : (() => {
+          const idx = Math.max(0, entries.findIndex(e => Number(e.karana_number) === Number(activeNum)));
+          return renderSingleKaranaCard(entries[idx], idx);
+        })();
+
+    body.innerHTML = selectorBar + cardsHtml;
+    sec.style.display = "block";
+
+    // Auto-focus illustration crop on deep link (?karana=03)
+    if (!isAllMode && _uavState._autoFocusKaranaOnRender) {
+      const targetEnt = entries.find(e => Number(e.karana_number) === Number(activeNum));
+      _uavState._autoFocusKaranaOnRender = false;
+      if (targetEnt) {
+        setTimeout(() => window.uavZoomToAnnotationHotspot(targetEnt.entry_id, false), 220);
+      }
+    }
+    return;
+  }
 
   // AYUDHA V1.0 Structured Attribute Viewer: Checked Guna Bar + Categorised Segments + Illustration Hotspots
   const ayudha = plate && plate.ayudha;
@@ -14745,4 +14943,147 @@ window.renderUavGitdDetails = function (plate) {
       window.uavZoomToAnnotationHotspot(matchedAnnIdToFocus, false);
     }, 180);
   }
+};
+
+window.toggleUavPlateText = function (forceState) {
+  const body = document.getElementById("uavPlateTextBody");
+  const toggleBtn = document.getElementById("uavPlateTextToggle");
+  const hint = document.getElementById("uavPlateTextHint");
+  if (!body || !toggleBtn) return;
+  const currentlyOpen = toggleBtn.getAttribute("aria-expanded") === "true";
+  const nextOpen = typeof forceState === "boolean" ? forceState : !currentlyOpen;
+  body.style.display = nextOpen ? "block" : "none";
+  toggleBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+  if (hint) hint.textContent = nextOpen ? "Hide transcription" : "Show transcription";
+};
+
+window.dismissMobileDesktopTip = function () {
+  const el = document.getElementById("mobileDesktopTipBanner");
+  if (el) el.classList.add("is-dismissed");
+  try { localStorage.setItem("fmm_mobile_desktop_tip_dismissed", "1"); } catch (e) { }
+};
+
+(function _initMobileDesktopTip() {
+  try {
+    if (localStorage.getItem("fmm_mobile_desktop_tip_dismissed") === "1") {
+      const el = document.getElementById("mobileDesktopTipBanner");
+      if (el) el.classList.add("is-dismissed");
+    }
+  } catch (e) { }
+})();
+
+window.toggleUavAdditionalNotes = function (forceState) {
+  const body = document.getElementById("uavAdditionalNotesBody");
+  const toggleBtn = document.getElementById("uavAdditionalNotesToggle");
+  const hint = document.getElementById("uavAdditionalNotesHint");
+  if (!body || !toggleBtn) return;
+  const currentlyOpen = toggleBtn.getAttribute("aria-expanded") === "true";
+  const nextOpen = typeof forceState === "boolean" ? forceState : !currentlyOpen;
+  body.style.display = nextOpen ? "block" : "none";
+  toggleBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+  if (hint) hint.textContent = nextOpen ? "Hide notes" : "Show notes";
+};
+
+window.uavSelectTandavaKarana = function (karanaNum, shouldZoom = true) {
+  _uavState.selectedKaranaNumber = karanaNum;
+  _uavState._autoFocusKaranaOnRender = !!shouldZoom && karanaNum !== "all";
+  const plate = (_uavState.plates || [])[_uavState.index || 0];
+  if (plate) {
+    window.renderUavGitdDetails(plate);
+  }
+};
+
+window.openTandavaKaranaIndex = async function () {
+  let modal = document.getElementById("tandavaKaranaIndexModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "tandavaKaranaIndexModal";
+    modal.style.cssText = "position:fixed; inset:0; z-index:10050; background:rgba(8,6,4,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:18px;";
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = `
+    <div style="width:min(760px, 96vw); max-height:86vh; display:flex; flex-direction:column; border-radius:14px; border:1px solid var(--line); background:var(--paper); color:var(--ink); overflow:hidden; box-shadow:0 24px 70px rgba(0,0,0,0.6);">
+      <div style="padding:16px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.14em; color:var(--gold, #d4a64a); font-weight:700;">108 Tāṇḍava · Dynamic Karana Index</div>
+          <h3 style="margin:2px 0 0; font-family:var(--font-serif); font-size:21px; color:var(--ink);">108 Dance Postures of Shiva</h3>
+        </div>
+        <button type="button" onclick="document.getElementById('tandavaKaranaIndexModal')?.remove()"
+          style="width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:18px; cursor:pointer;">&times;</button>
+      </div>
+      <div style="padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--paper-sunken);">
+        <input id="tandavaIdxSearch" type="search" placeholder="Search Karana name, meaning, or number (e.g. Valitoru, 04, Handful of flowers)…"
+          oninput="window._refreshTandavaIndexList()"
+          style="flex:1; min-width:220px; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+        <select id="tandavaIdxSetFilter" onchange="window._refreshTandavaIndexList()"
+          style="padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:12.5px;">
+          <option value="">All Sets</option>
+        </select>
+        <span id="tandavaIdxCount" style="font-size:12px; color:var(--muted); font-weight:600;">Loading…</span>
+      </div>
+      <div id="tandavaIdxBody" style="padding:14px 20px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  `;
+
+  window._refreshTandavaIndexList = async () => {
+    const qVal = (document.getElementById("tandavaIdxSearch")?.value || "").trim();
+    const setVal = (document.getElementById("tandavaIdxSetFilter")?.value || "").trim();
+    const qs = new URLSearchParams();
+    if (qVal) qs.set("q", qVal);
+    if (setVal) qs.set("set_number", setVal);
+    try {
+      const res = await fetch(`${API_BASE}/api/tandava/index?${qs.toString()}`, { credentials: "include" });
+      const data = await res.json();
+      const sel = document.getElementById("tandavaIdxSetFilter");
+      if (sel && sel.options.length <= 1 && Array.isArray(data.sets_present)) {
+        data.sets_present.forEach(s => {
+          const opt = document.createElement("option");
+          opt.value = String(s);
+          opt.textContent = `Set ${s} of 18`;
+          sel.appendChild(opt);
+        });
+      }
+      const cntEl = document.getElementById("tandavaIdxCount");
+      if (cntEl) cntEl.textContent = `${data.approved_karanas_count || 0} of ${data.total_expected_karanas || 108} approved`;
+      const bodyEl = document.getElementById("tandavaIdxBody");
+      if (!bodyEl) return;
+      const items = data.items || [];
+      if (!items.length) {
+        bodyEl.innerHTML = `<div style="padding:28px; text-align:center; color:var(--muted); font-size:13px;">No approved Karanas match your filter.</div>`;
+        return;
+      }
+      bodyEl.innerHTML = items.map(it => {
+        const kPad = String(it.karana_number).padStart(2, "0");
+        return `
+          <button type="button" onclick="window._jumpToTandavaKarana('${_escHtml(it.plate_id)}', ${it.karana_number})"
+            style="width:100%; height:auto; min-height:0; white-space:normal; text-align:left; padding:11px 14px; border-radius:9px; border:1px solid var(--line); background:var(--paper-raised, var(--paper)); color:var(--ink); cursor:pointer; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-shrink:0;">
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:13.5px; font-weight:700; color:var(--ink);">
+                <span style="color:var(--gold, #d4a64a); margin-right:6px;">${kPad}</span>
+                ${_escHtml(it.normalised_name || it.original_name)}
+                ${it.meaning ? `<span style="font-weight:400; font-style:italic; color:var(--muted); margin-left:6px;">— ${_escHtml(it.meaning)}</span>` : ""}
+              </div>
+              ${it.primary_description ? `<div style="font-size:12px; color:var(--muted); margin-top:3px; line-height:1.4;">${_escHtml(it.primary_description.slice(0, 140))}${it.primary_description.length > 140 ? "…" : ""}</div>` : ""}
+            </div>
+            <span style="font-size:11px; color:var(--muted); white-space:nowrap; padding:3px 8px; border-radius:6px; border:1px solid var(--line);">Set ${it.set_number || 1}</span>
+          </button>
+        `;
+      }).join("");
+    } catch (e) {
+      const bodyEl = document.getElementById("tandavaIdxBody");
+      if (bodyEl) bodyEl.innerHTML = `<div style="padding:20px; color:#fca5a5;">Failed to load Karana Index.</div>`;
+    }
+  };
+
+  window._jumpToTandavaKarana = async (plateId, kNum) => {
+    document.getElementById("tandavaKaranaIndexModal")?.remove();
+    _uavState.selectedKaranaNumber = kNum;
+    _uavState._autoFocusKaranaOnRender = true;
+    if (typeof window.openArchivalViewerByPlateId === "function") {
+      await window.openArchivalViewerByPlateId(plateId, "auto");
+    }
+  };
+
+  window._refreshTandavaIndexList();
 };

@@ -4335,6 +4335,16 @@ def api_get_single_plate(plate_id: str, request: Request):
                     ayudha_bundle = ab
             except Exception:
                 pass
+            tandava_bundle = None
+            try:
+                from tandava_profile_service import get_plate_tandava_payload
+                tb = get_plate_tandava_payload(conn, pid)
+                if tb and tb.get("has_tandava_data"):
+                    tandava_bundle = tb
+            except Exception:
+                pass
+        else:
+            tandava_bundle = None
 
         from gitd_profile_service import (
             format_display_plate_number,
@@ -4409,6 +4419,7 @@ def api_get_single_plate(plate_id: str, request: Request):
             "can_access": can_access,
             "gitd": gitd_bundle,
             "ayudha": ayudha_bundle,
+            "tandava": tandava_bundle,
         }
     finally:
         conn.close()
@@ -4421,6 +4432,39 @@ class EditorialPlateUpdatePayload(BaseModel):
     references: Optional[str] = None
     iconographic_tags: Optional[List[str]] = None
     review_status: Optional[str] = None
+
+
+@app.get("/api/tandava/index")
+def api_tandava_karana_index(
+    request: Request,
+    q: Optional[str] = None,
+    set_number: Optional[int] = None,
+):
+    """Section 15: Dynamically generated 108 Tandava Karana Index from approved child records."""
+    user = get_current_user_from_request(request)
+    has_full_access = bool(
+        user and (
+            user.get("role") in ("admin", "curator")
+            or user.get("has_full_access")
+            or str(user.get("membership_tier") or "").lower() in ("scholar", "student", "trial", "patron")
+        )
+    )
+    from tandava_profile_service import get_tandava_karana_index
+    conn = get_db()
+    try:
+        return get_tandava_karana_index(conn, q=q, set_number=set_number, has_full_access=has_full_access)
+    finally:
+        conn.close()
+
+
+@app.get("/api/tandava/completeness")
+def api_tandava_completeness_report(request: Request):
+    """Section 20: Backend Completeness Validation Report for 108 Tandava."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+    from tandava_profile_service import generate_tandava_completeness_report
+    return generate_tandava_completeness_report()
 
 
 @app.put("/api/admin/plates/{plate_id}/editorial")

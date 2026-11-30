@@ -10,6 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="Indian Iconography Archives">
   <meta name="theme-color" content="#121418">
   <title>Indian Iconography Archives — A Digital Research Corpus by Five Metal Masonry</title>
+  <link rel="icon" href="/favicon.ico?v=1" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png?v=1" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/favicon-192x192.png?v=1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=1" />
 
   <!-- Inline Theme Detection & Persistence Engine (Zero-Flicker) -->
   <script>
@@ -68,7 +72,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=120">
+  <link rel="stylesheet" href="styles.css?v=123">
 </head>
 
 <body class="drm-protected">
@@ -243,6 +247,14 @@
         </div>
       </div>
     </header>
+
+    <!-- Quiet, dismissible mobile-only tip ribbon -->
+    <div id="mobileDesktopTipBanner" class="mobile-desktop-tip-banner" role="status" aria-live="polite">
+      <span class="mobile-desktop-tip-text">
+        Best experienced on a desktop or laptop for a richer visual exploration.
+      </span>
+      <button type="button" class="mobile-desktop-tip-close" onclick="dismissMobileDesktopTip()" aria-label="Dismiss tip">&times;</button>
+    </div>
 
     <!-- ==================================================================== -->
     <!-- SCREEN 1: SCHOLAR SEARCH & SACRED ICONOGRAPH ARCHIVE                 -->
@@ -1442,6 +1454,7 @@
         </p>
       </header>
 
+
       <!-- 02 · The Origins — Why the Archives? (Inline Editorial Split) -->
       <section class="why-section why-split-section" aria-labelledby="whyOriginsHeading">
         <div class="why-split-text">
@@ -2533,6 +2546,7 @@
         </div>
       </header>
 
+
       <!-- Mobile Collapsible Table of Contents -->
       <details class="policy-toc-mobile" id="policyTocMobile">
         <summary class="policy-toc-mobile-summary">Contents</summary>
@@ -2717,6 +2731,7 @@
         </div>
       </header>
 
+
       <!-- Main Workspace: Left Plate + Right Text & Notes -->
       <div class="uav-body" id="uavBody" data-view-mode="split">
         <!-- Left Pane: Original Archival Plate -->
@@ -2752,7 +2767,7 @@
             <div class="uav-prose" id="uavOverviewBody"></div>
           </section>
 
-          <!-- 1b. Series-Specific Categorised Details + Contextual Tags (GITD V1 / AYUDHA V1) -->
+          <!-- 1b. Series-Specific Categorised Details + Contextual Tags (GITD V1 / AYUDHA V1 / TANDAVA_108_V1) -->
           <section class="uav-section" id="uavGitdDetailsSec" style="display: none;">
             <div class="uav-sec-head-row">
               <h4 class="uav-sec-heading" id="uavStructuredSecHeading">ICONOGRAPHIC DETAILS &amp; ANNOTATIONS</h4>
@@ -2761,31 +2776,42 @@
             <div id="uavGitdDetailsBody"></div>
           </section>
 
-          <!-- 2. Plate Text (with Copy Text copying ONLY this section) -->
-          <section class="uav-section" id="uavPlateTextSec">
-            <div class="uav-sec-head-row">
-              <h4 class="uav-sec-heading">PLATE TEXT</h4>
-              <button type="button" class="uav-inline-action-btn" onclick="copyUavPlateText()">Copy Text</button>
-            </div>
-            <div class="uav-prose uav-plate-transcription" id="uavPlateTextBody"></div>
+          <!-- 2. Iconographic Tags (Promoted right below primary study content for rapid discovery) -->
+          <section class="uav-section" id="uavTagsSec" style="display: none;">
+            <h4 class="uav-sec-heading">ICONOGRAPHIC TAGS</h4>
+            <div class="uav-tags-wrap" id="uavTagsGrid"></div>
           </section>
 
-          <!-- 3. Additional Notes (Reviewed material only; hidden when empty) -->
-          <section class="uav-section" id="uavAdditionalNotesSec" style="display: none;">
-            <h4 class="uav-sec-heading">ADDITIONAL NOTES</h4>
-            <div class="uav-prose uav-additional-notes" id="uavAdditionalNotesBody"></div>
-          </section>
-
-          <!-- 4. References -->
+          <!-- 3. References -->
           <section class="uav-section" id="uavReferencesSec" style="display: none;">
             <h4 class="uav-sec-heading">REFERENCES</h4>
             <div class="uav-prose uav-references" id="uavReferencesBody"></div>
           </section>
 
-          <!-- 5. Iconographic Tags -->
-          <section class="uav-section" id="uavTagsSec" style="display: none;">
-            <h4 class="uav-sec-heading">ICONOGRAPHIC TAGS</h4>
-            <div class="uav-tags-wrap" id="uavTagsGrid"></div>
+          <!-- 4. Plate Text (Collapsible & collapsed by default across all studies) -->
+          <section class="uav-section uav-plate-text-section" id="uavPlateTextSec">
+            <div class="uav-sec-head-row uav-plate-text-head">
+              <button type="button" class="uav-plate-text-toggle" id="uavPlateTextToggle"
+                aria-expanded="false" aria-controls="uavPlateTextBody" onclick="toggleUavPlateText()">
+                <span class="uav-pt-chevron" id="uavPlateTextChevron" aria-hidden="true">&#9656;</span>
+                <span class="uav-sec-heading" style="margin:0;">PLATE TEXT</span>
+                <span class="uav-pt-hint" id="uavPlateTextHint">Show transcription</span>
+              </button>
+            </div>
+            <div class="uav-prose uav-plate-transcription" id="uavPlateTextBody" style="display: none;"></div>
+          </section>
+
+          <!-- 5. Additional Notes (Collapsible & collapsed by default; hidden when empty or duplicated by structured view) -->
+          <section class="uav-section uav-plate-text-section" id="uavAdditionalNotesSec" style="display: none;">
+            <div class="uav-sec-head-row uav-plate-text-head">
+              <button type="button" class="uav-plate-text-toggle" id="uavAdditionalNotesToggle"
+                aria-expanded="false" aria-controls="uavAdditionalNotesBody" onclick="toggleUavAdditionalNotes()">
+                <span class="uav-pt-chevron" id="uavAdditionalNotesChevron" aria-hidden="true">&#9656;</span>
+                <span class="uav-sec-heading" style="margin:0;">ADDITIONAL NOTES</span>
+                <span class="uav-pt-hint" id="uavAdditionalNotesHint">Show notes</span>
+              </button>
+            </div>
+            <div class="uav-prose uav-plate-transcription uav-additional-notes" id="uavAdditionalNotesBody" style="display: none;"></div>
           </section>
 
           <!-- 6. Citation -->
@@ -3968,7 +3994,7 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=158"></script>
+  <script src="app.js?v=163"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
@@ -3990,7 +4016,7 @@
   <!-- ==================================================================== -->
   <!-- MODAL: SUBSCRIPTION GATE (Premium Content Access)                     -->
   <!-- ==================================================================== -->
-  <div class="modal-backdrop" id="subscriptionGateModal">
+  <div class="modal-backdrop" id="subscriptionGateModal" style="z-index: 10090;">
     <div class="modal-dialog" style="max-width: 560px;">
       <div class="modal-header"
         style="background: linear-gradient(135deg, #1a1612 0%, #2d241c 100%); border-bottom: 1px solid rgba(181,139,75,0.3);">
