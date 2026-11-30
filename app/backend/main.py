@@ -5329,8 +5329,37 @@ async def api_ocr_upload(
                     detail=f"Upload rejected for '{f.filename}': Image is not related to Shilpa Shastra or sacred iconography. {validation_reason}"
                 )
 
-        # 2. Dispatch Dual-Engine OCR (GCP Vision / Gemini Vision / Windows Native)
-        raw_ocr, cleaned_ocr, engine_used = perform_ocr(str(file_path), engine=engine)
+        # 2 & 2b. Run Dual-Engine OCR and GCS persistence IN PARALLEL to shave 2-4s off every upload
+        from concurrent.futures import ThreadPoolExecutor as _TPE
+
+        def _upload_to_gcs_task() -> str:
+            _local_url = f"/storage/images/{study_slug}/{safe_filename}"
+            try:
+                _sc_conn = get_db()
+                _sp = dict(_sc_conn.execute(
+                    "SELECT param_key, param_value FROM param_config WHERE param_group = 'storage';"
+                ).fetchall())
+                _sc_conn.close()
+                if _sp.get("storage_provider") == "gcs" and _sp.get("gcs_bucket_name"):
+                    from google.cloud import storage as _gcs
+                    import mimetypes as _mt
+                    _bname = _sp["gcs_bucket_name"].strip()
+                    _prefix = (_sp.get("gcs_images_prefix") or "images").strip("/")
+                    _base = (_sp.get("gcs_public_base_url") or "https://storage.googleapis.com").rstrip("/")
+                    _client = _gcs.Client(project=_sp.get("gcs_project_id") or None)
+                    _blob = _client.bucket(_bname).blob(f"{_prefix}/{study_slug}/{safe_filename}")
+                    _blob.upload_from_filename(str(file_path), content_type=_mt.guess_type(safe_filename)[0] or "image/jpeg")
+                    return f"{_base}/{_bname}/{_prefix}/{study_slug}/{safe_filename}"
+            except Exception as _gcs_err:
+                print(f"[OCR Upload] GCS upload skipped/fallback to local: {_gcs_err}")
+            return _local_url
+
+        with _TPE(max_workers=2) as _pool:
+            _ocr_fut = _pool.submit(perform_ocr, str(file_path), engine)
+            _gcs_fut = _pool.submit(_upload_to_gcs_task)
+            raw_ocr, cleaned_ocr, engine_used = _ocr_fut.result()
+            rel_url = _gcs_fut.result()
+
         if not raw_ocr:
             if file_path.exists():
                 try:
@@ -5345,27 +5374,6 @@ async def api_ocr_upload(
                     f"or that Cloud Vision API is enabled on GCP project fivemetalmasonry-archive)."
                 ),
             )
-
-        # 2b. Persist to GCS bucket in production when storage_provider == 'gcs'
-        rel_url = f"/storage/images/{study_slug}/{safe_filename}"
-        try:
-            _sc_conn = get_db()
-            _sp = dict(_sc_conn.execute(
-                "SELECT param_key, param_value FROM param_config WHERE param_group = 'storage';"
-            ).fetchall())
-            _sc_conn.close()
-            if _sp.get("storage_provider") == "gcs" and _sp.get("gcs_bucket_name"):
-                from google.cloud import storage as _gcs
-                import mimetypes as _mt
-                _bname = _sp["gcs_bucket_name"].strip()
-                _prefix = (_sp.get("gcs_images_prefix") or "images").strip("/")
-                _base = (_sp.get("gcs_public_base_url") or "https://storage.googleapis.com").rstrip("/")
-                _client = _gcs.Client(project=_sp.get("gcs_project_id") or None)
-                _blob = _client.bucket(_bname).blob(f"{_prefix}/{study_slug}/{safe_filename}")
-                _blob.upload_from_filename(str(file_path), content_type=_mt.guess_type(safe_filename)[0] or "image/jpeg")
-                rel_url = f"{_base}/{_bname}/{_prefix}/{study_slug}/{safe_filename}"
-        except Exception as _gcs_err:
-            print(f"[OCR Upload] GCS upload skipped/fallback to local: {_gcs_err}")
 
         # 3. Series-Specific AI Processing Profile check (e.g. GITD V1.0 — God is in the Details)
         from gitd_profile_service import get_active_profile_for_series, run_gitd_spatial_extraction

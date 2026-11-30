@@ -1164,6 +1164,8 @@ def run_gitd_spatial_extraction(
 
     conn = get_db()
     try:
+        import time as _time
+        _t0 = _time.monotonic()
         ensure_gitd_schema_and_profile(conn)
         profile = get_active_profile_for_series(conn, series_id=GITD_SERIES_ID)
         examples = conn.execute(
@@ -1172,19 +1174,53 @@ def run_gitd_spatial_extraction(
             FROM ocr_reference_examples
             WHERE profile_id = ?
             ORDER BY is_gold_standard DESC, created_at ASC
-            LIMIT 3;
+            LIMIT 1;
             """,
             (GITD_PROFILE_ID,),
         ).fetchall()
         vocab_rows = conn.execute(
             """
-            SELECT t.id, t.canonical_name, tt.name
+            SELECT t.id, t.canonical_name, t.iast_name, tt.name
             FROM taxonomy_terms t
             JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
             WHERE COALESCE(t.is_active, TRUE) = TRUE
             ORDER BY tt.id, t.canonical_name;
             """
         ).fetchall()
+        alias_rows = conn.execute(
+            """
+            SELECT a.term_id, a.alias, t.canonical_name, tt.name
+            FROM term_aliases a
+            JOIN taxonomy_terms t ON t.id = a.term_id
+            JOIN taxonomy_types tt ON tt.id = t.taxonomy_type_id
+            WHERE COALESCE(a.is_searchable, TRUE) = TRUE AND COALESCE(t.is_active, TRUE) = TRUE;
+            """
+        ).fetchall()
+
+        # Build O(1) in-memory vocabulary lookup maps (eliminates 50+ remote DB queries per plate)
+        _vocab_by_id: Dict[str, Tuple[str, str, str]] = {}
+        _vocab_by_norm: Dict[str, Tuple[str, str, str]] = {}
+        for tid, cname, iast, gname in vocab_rows:
+            entry = (tid, cname, gname)
+            _vocab_by_id[tid] = entry
+            for cand_v in (cname, iast):
+                if cand_v:
+                    nk = re.sub(r"[\s\-–—]+", " ", strip_diacritics(cand_v).lower()).strip()
+                    if nk and nk not in _vocab_by_norm:
+                        _vocab_by_norm[nk] = entry
+        for tid, al, cname, gname in alias_rows:
+            if al:
+                nk = re.sub(r"[\s\-–—]+", " ", strip_diacritics(al).lower()).strip()
+                if nk and nk not in _vocab_by_norm:
+                    _vocab_by_norm[nk] = (tid, cname, gname)
+
+        def _fast_resolve_vocab(candidate: str, hinted_id: Optional[str] = None) -> Optional[Tuple[str, str, str]]:
+            if hinted_id and hinted_id in _vocab_by_id:
+                return _vocab_by_id[hinted_id]
+            nk = re.sub(r"[\s\-–—]+", " ", strip_diacritics(candidate or "").lower()).strip()
+            return _vocab_by_norm.get(nk) if nk else None
+
+        _t_db = _time.monotonic()
 
         image_mime = "image/jpeg"
         if image_bytes is None and image_path and os.path.exists(image_path):
@@ -1193,16 +1229,17 @@ def run_gitd_spatial_extraction(
                 from PIL import Image as _PILImage
                 with _PILImage.open(image_path) as _im:
                     _im = _im.convert("RGB")
-                    if max(_im.size) > 1600:
-                        _im.thumbnail((1600, 1600), _PILImage.Resampling.LANCZOS)
+                    if max(_im.size) > 1024:
+                        _im.thumbnail((1024, 1024), _PILImage.Resampling.LANCZOS)
                     _buf = _io.BytesIO()
-                    _im.save(_buf, format="JPEG", quality=86, optimize=True)
+                    _im.save(_buf, format="JPEG", quality=82, optimize=True)
                     image_bytes = _buf.getvalue()
                     image_mime = "image/jpeg"
             except Exception:
                 with open(image_path, "rb") as fh:
                     image_bytes = fh.read()
                 image_mime = "image/png" if (image_path or "").lower().endswith(".png") else "image/jpeg"
+        _t_img = _time.monotonic()
 
         client = get_genai_client()
         parsed_ai: Optional[Dict[str, Any]] = None
@@ -1213,16 +1250,15 @@ def run_gitd_spatial_extraction(
             try:
                 from google.genai import types as gtypes
 
-                vocab_str = "\n".join(f"- {r[0]}: {r[1]} ({r[2]})" for r in vocab_rows[:220])
+                vocab_str = "\n".join(f"- {r[0]}: {r[1]} ({r[3]})" for r in vocab_rows[:160])
                 ex_snippets = []
                 for ex_r in examples[:1]:
                     ex_snippets.append(
                         f"GOLD-STANDARD REFERENCE TRAINING EXAMPLE ({ex_r[0]}):\n"
                         f"object_metadata: {ex_r[1]}\n"
-                        f"sample_annotations (first 3): {json.dumps(json.loads(ex_r[2])[:3], ensure_ascii=False)}\n"
+                        f"sample_annotations (first 2): {json.dumps(json.loads(ex_r[2])[:2], ensure_ascii=False)}\n"
                         f"approved_tags: {ex_r[3]}\n"
-                        f"rejected_tags (MUST NOT GENERATE WITHOUT PLATE EVIDENCE): {ex_r[4]}\n"
-                        f"plate_notes_sections: {ex_r[5]}"
+                        f"rejected_tags (MUST NOT GENERATE WITHOUT PLATE EVIDENCE): {ex_r[4]}"
                     )
 
                 schema_instruction = """
@@ -1329,16 +1365,29 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                         if not c_try:
                             continue
                         try:
+                            # Use MINIMAL thinking on Gemini 3.x (cuts ~65s deep reasoning down to ~5-8s)
+                            _think_cfg = None
+                            if hasattr(gtypes, "ThinkingConfig"):
+                                if hasattr(gtypes, "ThinkingLevel") and "3." in str(mdl_cand):
+                                    _think_cfg = gtypes.ThinkingConfig(thinking_level=gtypes.ThinkingLevel.MINIMAL)
+                                elif "2.5" in str(mdl_cand):
+                                    _think_cfg = gtypes.ThinkingConfig(thinking_budget=0)
                             gen_cfg = gtypes.GenerateContentConfig(
                                 response_mime_type="application/json",
+                                **({"thinking_config": _think_cfg} if _think_cfg is not None else {}),
                             )
                             resp = c_try.models.generate_content(model=mdl_cand, contents=contents, config=gen_cfg)
                         except Exception as cfg_err:
                             err_s = str(cfg_err)
                             if "404" in err_s or "NOT_FOUND" in err_s or "403" in err_s or "PERMISSION_DENIED" in err_s:
                                 raise
-                            resp = c_try.models.generate_content(model=mdl_cand, contents=contents)
-                        print(f"[GITD_V1] Spatial AI succeeded with model={mdl_cand} location={loc_cand}")
+                            # Retry once with plain JSON mime_type (without thinking_config) if model rejects it
+                            resp = c_try.models.generate_content(
+                                model=mdl_cand,
+                                contents=contents,
+                                config=gtypes.GenerateContentConfig(response_mime_type="application/json"),
+                            )
+                        print(f"[GITD_V1] Spatial AI succeeded with model={mdl_cand} location={loc_cand} in {_time.monotonic() - _t_img:.2f}s")
                         break
                     except Exception as pair_err:
                         last_err = pair_err
@@ -1442,14 +1491,14 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
             obj_meta["current_location"] = normalize_location_metadata(obj_meta.get("current_location_original"))
         parsed_ai["object_metadata"] = obj_meta
 
-        # Reconcile suggested_tags against master vocabulary
+        # Reconcile suggested_tags against master vocabulary (O(1) in-memory lookup)
         reconciled_tags: List[Dict[str, Any]] = []
         seen_keys = set()
         for tg in parsed_ai.get("suggested_tags") or []:
             cand = (tg.get("candidate") or "").strip()
             if not cand:
                 continue
-            resolved = _resolve_term_in_vocab(conn, cand, tg.get("term_id"))
+            resolved = _fast_resolve_vocab(cand, tg.get("term_id"))
             tid = resolved[0] if resolved else None
             canon_lbl = resolved[1] if resolved else cand
             dedup_key = tid or strip_diacritics(canon_lbl).lower()
