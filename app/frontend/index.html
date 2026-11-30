@@ -2085,8 +2085,9 @@
             <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong><span id="cfgTrialDays">7</span>-Day Free Trial</strong> on registration (<span id="cfgTrialDownloads">1</span> PDF download)</span></li>
             <li class="apple-feature-yes"><span class="apple-check"></span><span>Valid Student ID required on signup</span></li>
             <li class="apple-feature-yes"><span class="apple-check"></span><span>Curator review &amp; expedited verification</span></li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>All Iconographs &amp; Slides</strong> unlocked</span></li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Unlimited 300 DPI PDF</strong> downloads</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Unlimited online reading</strong> across all studies</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>5 Plate PDFs / mo</strong> (or <strong>40 / yr</strong> Annual)</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>1 Full Study PDF / 60 days</strong> (Annual Day 1, or 45+ days Monthly)</span></li>
           </ul>
           <div class="apple-tier-cta">
             <button class="apple-btn apple-btn-fill" id="memberTabStudentBtn" onclick="openArchiveRegisterModal('student')"
@@ -2112,8 +2113,9 @@
           <ul class="apple-feature-list">
             <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong><span id="cfgTrialDaysFeature">7</span>-Day Free Trial</strong> on registration (1 PDF download)</span></li>
             <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Instant activation</strong> (No ID proof needed)</span></li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>All iconographs with full slide carousels</span></li>
-            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>Unlimited 300 DPI PDF downloads</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Unlimited online reading</strong> across all studies</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>12 Plate PDFs / mo</strong> (or <strong>120 / yr</strong> Annual)</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>1 Full Study PDF / 30 days</strong> (Annual Day 1, or 45+ days Monthly)</span></li>
             <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span>Early access to newly ingested studies</span></li>
           </ul>
 
@@ -2125,6 +2127,19 @@
           </div>
         </div>
 
+      </div>
+      <div id="membershipDownloadPolicyNote"
+        style="max-width:860px; margin:16px auto 0; padding:12px 16px; border-radius:10px; border:1px solid var(--line); background:var(--paper-sunken); font-size:12.5px; line-height:1.55; color:var(--muted); text-align:center;">
+        <strong style="color:var(--ink);">Fair-Use PDF Download Policy:</strong> Online reading across all studies, Relevance Map, Book View &amp; Karana View is <strong>unlimited</strong> for active members.
+        Plate PDFs: <strong>5/mo</strong> (Student Monthly) · <strong>40/yr</strong> (Student Annual) · <strong>12/mo</strong> (Scholar Monthly) · <strong>120/yr</strong> (Scholar Annual).
+        Full Study PDFs: <strong>1 per 60 days</strong> (Student) · <strong>1 per 30 days</strong> (Scholar) — unlocked immediately on Annual plans, or after <strong>45+ days</strong> of active Monthly membership.
+      </div>
+      <div id="membershipOnDemandStrip"
+        style="max-width:860px; margin:12px auto 0; padding:12px 18px; border-radius:10px; border:1px solid rgba(181,139,75,0.38); background:linear-gradient(135deg, rgba(181,139,75,0.08), rgba(181,139,75,0.02)); font-size:12.5px; line-height:1.55; color:var(--ink-soft); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong style="color:var(--ink);">On-Demand PDFs Available:</strong> Need a single Plate PDF (from <strong>&#8377;79</strong>) or an extra Full Study PDF (from <strong>&#8377;299</strong>) without waiting for your quota reset? Purchase individually at checkout — <strong>Annual members save 50%</strong> (Monthly members save 25%).
+        </div>
+        <span style="font-size:11.5px; font-weight:700; color:var(--bronze); white-space:nowrap;">PDF Only &middot; Instant License</span>
       </div>
       <p style="text-align:center; font-size:12px; color:var(--muted); margin:12px 0 0 0;">
         Displayed totals include 18% GST charged in addition to the base membership fee for domestic (India) plans. Manual renewal; no automatic debit.
@@ -2412,6 +2427,202 @@
             <span id="adminMembershipSaveStatus" style="font-size:13px; color:var(--muted);"></span>
             <button type="button" class="btn-primary btn-gold" onclick="saveAdminMembershipPlans()" style="padding:10px 22px;">
               Save Membership Plans &amp; Rates
+            </button>
+          </div>
+        </div>
+
+        <!-- PDF Download Quotas & IP Protection (Live Configurable) -->
+        <div id="adminDownloadLimitsCard" style="margin-top:20px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                IP Protection &amp; Fair-Use Quotas
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                PDF Download Limits &amp; Licensing
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Control Plate PDF and Full Study PDF allowances per plan, the Monthly tenure gate, anti-scraping velocity caps, and personalized PDF license footers. Changes apply immediately to both API enforcement and the public Membership Plans page.
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadAdminDownloadLimits()" style="padding:7px 14px; font-size:12.5px;">
+              Reload Limits
+            </button>
+          </div>
+
+          <div id="adminDownloadLimitsForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Free Trial Plate PDFs (total)</span>
+              <input type="number" min="0" id="dlLimTrialPlate" value="1" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Student Monthly Plate PDFs (/30d)</span>
+              <input type="number" min="0" id="dlLimStudentMoPlate" value="5" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Student Annual Plate PDFs (/yr)</span>
+              <input type="number" min="0" id="dlLimStudentYrPlate" value="40" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Scholar Monthly Plate PDFs (/30d)</span>
+              <input type="number" min="0" id="dlLimScholarMoPlate" value="12" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Scholar Annual Plate PDFs (/yr)</span>
+              <input type="number" min="0" id="dlLimScholarYrPlate" value="120" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Full Study PDF Monthly Gate (min days)</span>
+              <input type="number" min="0" id="dlLimStudyMinDays" value="45" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Student Full Study PDFs (count)</span>
+              <input type="number" min="0" id="dlLimStudentStudyCnt" value="1" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Student Study PDF Window (days)</span>
+              <input type="number" min="1" id="dlLimStudentStudyWin" value="60" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Scholar Full Study PDFs (count)</span>
+              <input type="number" min="0" id="dlLimScholarStudyCnt" value="1" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Scholar Study PDF Window (days)</span>
+              <input type="number" min="1" id="dlLimScholarStudyWin" value="30" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Velocity Cap (max PDFs / hour)</span>
+              <input type="number" min="0" id="dlLimVelHour" value="5" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Velocity Cap (max PDFs / 24h)</span>
+              <input type="number" min="0" id="dlLimVelDay" value="10" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+          </div>
+
+          <label style="display:flex; align-items:center; gap:10px; margin-top:14px; font-size:13px; color:var(--ink); cursor:pointer;">
+            <input type="checkbox" id="dlLimLicenseFooter" checked style="width:16px; height:16px; cursor:pointer;" />
+            <span>Stamp personalized archival license footer (Member Name &amp; Email) on every downloaded PDF</span>
+          </label>
+
+          <div style="display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line);">
+            <span id="adminDownloadLimitsStatus" style="font-size:13px; color:var(--muted);"></span>
+            <button type="button" class="btn-primary btn-gold" onclick="saveAdminDownloadLimits()" style="padding:10px 22px;">
+              Save PDF Download Limits
+            </button>
+          </div>
+        </div>
+
+        <!-- On-Demand PDF Downloads Pricing & Series Tier Assignment (Live Configurable) -->
+        <div id="adminOnDemandCard" style="margin-top:20px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--bronze); margin-bottom:4px;">
+                Pay-Per-Download Licensing
+              </div>
+              <h3 style="margin:0; font-family:var(--font-serif); font-size:19px; color:var(--ink);">
+                On-Demand PDF Downloads
+              </h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--muted);">
+                Configure flat-rate Single Plate PDF pricing, 3-tier Study/Series PDF rates (Compact, Standard, Flagship), member discounts, re-download limits, and per-study tier assignments. All On-Demand purchases remain strictly PDF-only.
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadAdminOnDemandConfig()" style="padding:7px 14px; font-size:12.5px;">
+              Reload On-Demand Settings
+            </button>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:20px; margin-bottom:16px;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); cursor:pointer;">
+              <input type="checkbox" id="odEnabled" checked style="width:16px; height:16px; cursor:pointer;" />
+              <span><strong>Enable On-Demand PDF Purchases</strong></span>
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); cursor:pointer;">
+              <input type="checkbox" id="odAllowGuest" checked style="width:16px; height:16px; cursor:pointer;" />
+              <span>Allow Guest / Non-Member Purchases</span>
+            </label>
+          </div>
+
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--bronze); margin-bottom:8px;">
+            Domestic (India &mdash; IN, excl. GST)
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Single Plate PDF &mdash; IN (&#8377;)</span>
+              <input type="number" min="0" id="odPlatePrice" value="79" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Compact Study &mdash; IN (&#8377;)</span>
+              <input type="number" min="0" id="odCompactPrice" value="299" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Standard Study &mdash; IN (&#8377;)</span>
+              <input type="number" min="0" id="odStandardPrice" value="499" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Flagship Study &mdash; IN (&#8377;)</span>
+              <input type="number" min="0" id="odFlagshipPrice" value="799" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+          </div>
+
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--bronze); margin-bottom:8px;">
+            International (INTL, 0% Export Tax &mdash; settled in INR)
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Single Plate PDF &mdash; INTL (&#8377;)</span>
+              <input type="number" min="0" id="odIntlPlatePrice" value="149" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Compact Study &mdash; INTL (&#8377;)</span>
+              <input type="number" min="0" id="odIntlCompactPrice" value="499" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Standard Study &mdash; INTL (&#8377;)</span>
+              <input type="number" min="0" id="odIntlStandardPrice" value="799" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Flagship Study &mdash; INTL (&#8377;)</span>
+              <input type="number" min="0" id="odIntlFlagshipPrice" value="1299" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+          </div>
+
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin-bottom:8px;">
+            Member Discounts, Tax &amp; License Limits
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Annual Member Discount (%)</span>
+              <input type="number" min="0" max="100" id="odAnnualDisc" value="50" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Monthly Member Discount (%)</span>
+              <input type="number" min="0" max="100" id="odMonthlyDisc" value="25" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Max Re-Downloads per License</span>
+              <input type="number" min="1" max="50" id="odMaxRedl" value="3" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);">
+              <span>Domestic GST (%)</span>
+              <input type="number" min="0" max="50" id="odGstPct" value="18" style="padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+          </div>
+
+          <div style="margin-top:18px;">
+            <div style="font-size:12.5px; font-weight:700; color:var(--ink); margin-bottom:8px;">
+              Per-Study / Series Pricing Tier Assignment
+            </div>
+            <div id="adminOnDemandSeriesTable" style="max-height:320px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; background:var(--paper);">
+              <div style="padding:16px; text-align:center; font-size:12.5px; color:var(--muted);">Loading series tier assignments...</div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line);">
+            <span id="adminOnDemandStatus" style="font-size:13px; color:var(--muted);"></span>
+            <button type="button" class="btn-primary btn-gold" onclick="saveAdminOnDemandConfig()" style="padding:10px 22px;">
+              Save On-Demand Settings
             </button>
           </div>
         </div>
@@ -3994,7 +4205,7 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=163"></script>
+  <script src="app.js?v=166"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
@@ -4076,6 +4287,116 @@
           <div style="text-align:center; margin-top:4px;">
             <a href="#" onclick="closeModal('subscriptionGateModal'); switchTab('member'); return false;"
               style="font-size:12px; color:var(--muted); text-decoration:underline;">Compare membership tiers</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: ON-DEMAND PDF PURCHASE / LICENSED DOWNLOAD                    -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="ondemandPurchaseModal" style="z-index: 10095;">
+    <div class="modal-dialog" style="max-width: 540px;">
+      <div class="modal-header"
+        style="background: linear-gradient(135deg, #1a1612 0%, #2d241c 100%); border-bottom: 1px solid rgba(181,139,75,0.35);">
+        <div class="modal-title-group">
+          <span class="modal-category" style="color:var(--gold);">On-Demand Archival PDF</span>
+          <h3 class="modal-title" id="odModalTitle" style="color:#fff; font-size:18px;">Purchase Licensed PDF</h3>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('ondemandPurchaseModal')" style="color:#fff;">&times;</button>
+      </div>
+      <div style="padding: 22px;">
+        <div id="odModalContextBanner" style="display:none; margin-bottom:14px; padding:10px 13px; border-radius:8px; border:1px solid rgba(181,139,75,0.35); background:rgba(181,139,75,0.09); font-size:12.5px; line-height:1.5; color:var(--ink);"></div>
+
+        <div id="odModalLoading" style="text-align:center; padding:26px 10px; color:var(--muted); font-size:13.5px;">
+          Calculating live archival PDF quote&hellip;
+        </div>
+
+        <div id="odModalError" style="display:none; padding:14px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.25); color:#b91c1c; font-size:13px; line-height:1.5;"></div>
+
+        <div id="odModalAlreadyLicensed" style="display:none; padding:16px; border-radius:10px; background:rgba(22,163,74,0.08); border:1px solid rgba(22,163,74,0.28); text-align:center;">
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#15803d; margin-bottom:4px;">Active License Found</div>
+          <div id="odLicensedTitle" style="font-family:var(--font-serif); font-size:16px; font-weight:700; color:var(--ink); margin-bottom:6px;"></div>
+          <div id="odLicensedRemaining" style="font-size:12.5px; color:var(--muted); margin-bottom:14px;"></div>
+          <button type="button" class="btn-primary btn-gold" id="odRedownloadBtn" style="width:100%; justify-content:center; padding:13px; font-size:14px;">
+            Download Licensed PDF Now
+          </button>
+        </div>
+
+        <div id="odModalQuoteBody" style="display:none;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+            <span style="font-size:12px; font-weight:600; color:var(--muted);">Billing Region</span>
+            <div style="display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--paper-sunken);">
+              <button type="button" id="odRegionBtnIN" onclick="switchOnDemandRegion('IN')"
+                style="padding:5px 12px; font-size:12px; font-weight:700; border:none; cursor:pointer; background:var(--bronze); color:#fff;">
+                India (IN)
+              </button>
+              <button type="button" id="odRegionBtnINTL" onclick="switchOnDemandRegion('INTL')"
+                style="padding:5px 12px; font-size:12px; font-weight:700; border:none; cursor:pointer; background:transparent; color:var(--muted);">
+                International
+              </button>
+            </div>
+          </div>
+          <div style="background:var(--paper-sunken); border:1px solid var(--line); border-radius:10px; padding:15px; margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+              <div>
+                <div id="odQuoteTierBadge" style="display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; padding:2px 8px; border-radius:999px; background:rgba(181,139,75,0.16); color:var(--bronze); margin-bottom:4px;"></div>
+                <div id="odQuoteResourceTitle" style="font-family:var(--font-serif); font-size:16px; font-weight:700; color:var(--ink); line-height:1.35;"></div>
+              </div>
+              <span id="odQuoteDiscountPill" style="display:none; font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:#dcfce7; color:#166534; white-space:nowrap;"></span>
+            </div>
+
+            <div style="border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--ink-soft);">
+              <div style="display:flex; justify-content:space-between;">
+                <span>Base License Fee</span>
+                <span id="odQuoteBase"></span>
+              </div>
+              <div id="odQuoteDiscountRow" style="display:none; justify-content:space-between; color:#15803d; font-weight:600;">
+                <span id="odQuoteDiscountLabel">Member Discount</span>
+                <span id="odQuoteDiscountAmt"></span>
+              </div>
+              <div style="display:flex; justify-content:space-between;">
+                <span id="odQuoteGstLabel">GST (18%)</span>
+                <span id="odQuoteGstAmt"></span>
+              </div>
+              <div style="display:flex; justify-content:space-between; border-top:1px solid var(--line); padding-top:8px; margin-top:2px; font-size:15px; font-weight:700; color:var(--ink);">
+                <span>Total Payable</span>
+                <span id="odQuoteTotal"></span>
+              </div>
+            </div>
+          </div>
+
+          <div id="odOngoingNote" style="display:none; margin-bottom:12px; padding:9px 12px; border-radius:8px; background:var(--paper-sunken); border:1px dashed var(--line); font-size:12px; color:var(--muted); line-height:1.45;">
+            <strong>Living Archive Edition:</strong> This study is actively expanding. Your On-Demand PDF includes all published plates as of today (up to <span id="odMaxRedlSpan">3</span> re-downloads).
+          </div>
+
+          <div id="odGuestFields" style="display:none; margin-bottom:14px; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); min-width:0;">
+              <span>Full Name (for PDF License Footer)</span>
+              <input type="text" id="odGuestName" placeholder="Your name" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); min-width:0;">
+              <span>Email (for Receipt &amp; License)</span>
+              <input type="email" id="odGuestEmail" placeholder="you@example.com" style="width:100%; box-sizing:border-box; padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </label>
+          </div>
+
+          <div id="odCheckoutStatus" style="display:none; margin-bottom:12px; font-size:12.5px; padding:9px 12px; border-radius:8px;"></div>
+
+          <div style="display:flex; flex-direction:column; gap:9px;">
+            <button type="button" class="btn-primary btn-gold" id="odPayDownloadBtn" onclick="proceedOnDemandCheckout()"
+              style="width:100%; justify-content:center; padding:13px; font-size:14px;">
+              Pay &amp; Download Archival PDF
+            </button>
+            <button type="button" class="btn-secondary" id="odUpgradeAnnualBtn"
+              onclick="closeModal('ondemandPurchaseModal'); if (typeof setBillingCycle === 'function') setBillingCycle('annual'); switchTab('member');"
+              style="width:100%; justify-content:center; padding:11px; font-size:13px;">
+              Upgrade to Annual Plan &amp; Save 50% on On-Demand PDFs
+            </button>
+          </div>
+          <div style="text-align:center; font-size:11.5px; color:var(--muted); margin-top:10px;">
+            Strictly archival PDF format &middot; Personalized license footer &middot; Secure checkout via Razorpay
           </div>
         </div>
       </div>

@@ -4051,42 +4051,43 @@ def api_download_study_pdf(study_id: str, request: Request):
 
     sid, slug, title, subtitle, study_num, ser_name, access_level, summary, cover_img, total_slides = study
 
-    # 2. Check access permissions
+    # 2. Check On-Demand License first (bypasses quotas), then access permissions & rolling PDF download quotas
+    license_footer: Optional[str] = None
     is_public = (access_level == "public" or sid == "s_ganesa_001" or slug == "ganesa-variations-in-iconography")
+    lic_id_param = (request.query_params.get("license_id") or "").strip()
+    lic_ok = None
     if not is_public:
-        if not user:
-            conn.close()
-            raise HTTPException(
-                status_code=401,
-                detail="Authentication required. Please sign in or activate your 7-day Free Trial to download research iconograph PDFs."
+        from ondemand_pdf_service import find_active_user_license, ensure_ondemand_schema
+        ensure_ondemand_schema(conn)
+        if lic_id_param:
+            lrow = conn.execute(
+                "SELECT license_id, user_name, user_email, max_downloads, download_count FROM user_pdf_licenses WHERE license_id = ? AND resource_type = 'study' AND resource_id = ? AND LOWER(status) = 'active' AND download_count < max_downloads LIMIT 1;",
+                (lic_id_param, str(sid)),
+            ).fetchone()
+            if lrow:
+                conn.execute("UPDATE user_pdf_licenses SET download_count = download_count + 1, updated_at = CURRENT_TIMESTAMP WHERE license_id = ?;", (lrow[0],))
+                conn.commit()
+                lic_ok = {"license_id": lrow[0], "user_name": lrow[1], "user_email": lrow[2]}
+        if not lic_ok and user:
+            lic_ok = find_active_user_license(conn, user.get("sub") or user.get("id"), "study", str(sid), consume=True)
+
+        if lic_ok:
+            ident = f"{lic_ok.get('user_name') or 'Archive Member'} ({lic_ok.get('user_email')})" if lic_ok.get("user_email") else (lic_ok.get("user_name") or "Archive Member")
+            license_footer = f"Licensed for personal scholarly use to {ident} · Indian Iconography Archives by Five Metal Masonry"
+        else:
+            if not user:
+                conn.close()
+                raise HTTPException(
+                    status_code=401,
+                    detail="Authentication required. Please sign in or purchase this Study PDF On-Demand."
+                )
+            from download_quota_service import check_and_record_pdf_download
+            ok_dl, dl_status, dl_err, license_footer = check_and_record_pdf_download(
+                conn, user, download_type="study", resource_id=str(sid), record_on_allow=True
             )
-
-        user_role = user.get("role", "scholar")
-        is_staff = user_role in ["admin", "curator"]
-
-        if not is_staff:
-            sub_row = conn.execute("""
-                SELECT tier, status FROM user_subscriptions 
-                WHERE user_id = ? AND status = 'active'
-            """, (user_id,)).fetchone()
-            
-            sub_tier = sub_row[0] if sub_row else "free"
-            
-            if sub_tier in ["trial_member", "trial", "free"]:
-                try:
-                    dl_limit = int(float(get_param(conn, "trial_download_limit", "1") or 1))
-                except Exception:
-                    dl_limit = 1
-                dl_count = conn.execute("""
-                    SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;
-                """, (user_id,)).fetchone()[0]
-
-                if dl_count >= dl_limit:
-                    conn.close()
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"7-Day Free Trial PDF download limit reached ({dl_limit} PDF allowed during free trial). Upgrade to Student (\u20b9350/month) or Scholar (\u20b9750/month) for unlimited 300 DPI PDF downloads."
-                    )
+            if not ok_dl:
+                conn.close()
+                raise HTTPException(status_code=dl_status, detail=dl_err)
 
     # Fetch all slides
     slides = conn.execute("""
@@ -4175,34 +4176,41 @@ def api_download_series_pdf(series_id: str, request: Request):
     is_staff = user_role in ["admin", "curator"]
     user_id = user.get("sub") if user else None
 
-    if not is_staff and (not user or not user_id):
+    lic_id_param = (request.query_params.get("license_id") or "").strip()
+    if not is_staff and (not user or not user_id) and not lic_id_param:
         raise HTTPException(
             status_code=401,
-            detail="Please sign in or start your 7-Day Free Trial to download archival series PDFs."
+            detail="Please sign in or purchase this Study PDF On-Demand to download."
         )
 
     conn = get_db()
+    license_footer: Optional[str] = None
     if not is_staff:
-        sub_row = conn.execute(
-            "SELECT tier, status FROM user_subscriptions WHERE user_id = ? AND status = 'active'",
-            (user_id,),
-        ).fetchone()
-        sub_tier = sub_row[0] if sub_row else "free"
-        if sub_tier in ["trial_member", "trial", "free"]:
-            try:
-                dl_limit = int(float(get_param(conn, "trial_download_limit", "1") or 1))
-            except Exception:
-                dl_limit = 1
-            dl_count = conn.execute(
-                "SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;",
-                (user_id,),
-            ).fetchone()[0]
-            if dl_count >= dl_limit:
+        from ondemand_pdf_service import find_active_user_license, ensure_ondemand_schema
+        ensure_ondemand_schema(conn)
+        lic_ok = None
+        if lic_id_param:
+            lrow = conn.execute(
+                "SELECT license_id, user_name, user_email FROM user_pdf_licenses WHERE license_id = ? AND resource_type = 'series' AND LOWER(status) = 'active' AND download_count < max_downloads LIMIT 1;",
+                (lic_id_param,),
+            ).fetchone()
+            if lrow:
+                conn.execute("UPDATE user_pdf_licenses SET download_count = download_count + 1, updated_at = CURRENT_TIMESTAMP WHERE license_id = ?;", (lrow[0],))
+                conn.commit()
+                lic_ok = {"license_id": lrow[0], "user_name": lrow[1], "user_email": lrow[2]}
+        if not lic_ok and user_id:
+            lic_ok = find_active_user_license(conn, user_id, "series", str(series_id), consume=True)
+        if lic_ok:
+            ident = f"{lic_ok.get('user_name') or 'Archive Member'} ({lic_ok.get('user_email')})" if lic_ok.get("user_email") else (lic_ok.get("user_name") or "Archive Member")
+            license_footer = f"Licensed for personal scholarly use to {ident} · Indian Iconography Archives by Five Metal Masonry"
+        else:
+            from download_quota_service import check_and_record_pdf_download
+            ok_dl, dl_status, dl_err, license_footer = check_and_record_pdf_download(
+                conn, user, download_type="study", resource_id=f"series_{series_id}", record_on_allow=True
+            )
+            if not ok_dl:
                 conn.close()
-                raise HTTPException(
-                    status_code=403,
-                    detail=f"7-Day Free Trial PDF download limit reached ({dl_limit} PDF allowed during free trial). Upgrade to Student (\u20b9350/month) or Scholar (\u20b9750/month) for unlimited 300 DPI PDF downloads."
-                )
+                raise HTTPException(status_code=dl_status, detail=dl_err)
 
     series = None
     try:
@@ -4248,6 +4256,15 @@ def api_download_series_pdf(series_id: str, request: Request):
         raise HTTPException(status_code=404, detail="No plate images found for this series.")
 
     series_slug = ser_slug or ser_name
+    if license_footer:
+        from pdf_service import generate_image_only_pdf, sanitize_filename_part
+        pdf_buf = generate_image_only_pdf(image_urls, license_footer=license_footer)
+        canonical_filename = f"{sanitize_filename_part(series_slug, 'series')}.pdf"
+        return StreamingResponse(
+            pdf_buf,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{canonical_filename}"'},
+        )
     cached_pdf_path, canonical_filename = get_or_create_series_pdf(series_slug, image_urls)
 
     return FileResponse(
@@ -4256,6 +4273,193 @@ def api_download_series_pdf(series_id: str, request: Request):
         filename=canonical_filename,
         headers={"Content-Disposition": f'attachment; filename="{canonical_filename}"'}
     )
+
+
+class DownloadLimitsUpdatePayload(BaseModel):
+    trial_plate_limit: Optional[int] = None
+    student_monthly_plate_limit: Optional[int] = None
+    student_annual_plate_limit: Optional[int] = None
+    scholar_monthly_plate_limit: Optional[int] = None
+    scholar_annual_plate_limit: Optional[int] = None
+    student_study_pdf_limit: Optional[int] = None
+    student_study_pdf_window_days: Optional[int] = None
+    scholar_study_pdf_limit: Optional[int] = None
+    scholar_study_pdf_window_days: Optional[int] = None
+    study_pdf_min_membership_days: Optional[int] = None
+    velocity_hourly_limit: Optional[int] = None
+    velocity_daily_limit: Optional[int] = None
+    enable_pdf_license_footer: Optional[bool] = None
+
+
+@app.get("/api/membership/download-policy")
+def api_public_download_policy():
+    """Public: Returns current PDF download allowances for Membership Plans transparency."""
+    from download_quota_service import get_download_policy
+    return get_download_policy()
+
+
+@app.get("/api/admin/download-limits")
+def api_admin_get_download_limits(request: Request):
+    """Admin: Returns all configurable PDF download quota & IP protection settings."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    from download_quota_service import get_download_policy
+    return get_download_policy()
+
+
+@app.put("/api/admin/download-limits")
+def api_admin_update_download_limits(payload: DownloadLimitsUpdatePayload, request: Request):
+    """Admin: Updates PDF download quotas, 45+ day gate, velocity caps, and license footer toggle."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    from download_quota_service import update_download_policy
+    actor = user.get("email") or user.get("username") or "admin"
+    updated = update_download_policy(payload.model_dump(exclude_none=True), actor=actor)
+    return {"status": "updated", "policy": updated}
+
+
+# ==============================================================================
+# ON-DEMAND PDF DOWNLOADS: CONFIG, PRICING QUOTE, RAZORPAY CHECKOUT & LICENSES
+# ==============================================================================
+
+class OnDemandConfigUpdatePayload(BaseModel):
+    enabled: Optional[bool] = None
+    allow_guest_purchase: Optional[bool] = None
+    plate_base_price_inr: Optional[int] = None
+    compact_study_price_inr: Optional[int] = None
+    standard_study_price_inr: Optional[int] = None
+    flagship_study_price_inr: Optional[int] = None
+    intl_plate_base_price_inr: Optional[int] = None
+    intl_compact_study_price_inr: Optional[int] = None
+    intl_standard_study_price_inr: Optional[int] = None
+    intl_flagship_study_price_inr: Optional[int] = None
+    annual_member_discount_pct: Optional[int] = None
+    monthly_member_discount_pct: Optional[int] = None
+    max_redownloads: Optional[int] = None
+    gst_pct: Optional[int] = None
+    series_tiers: Optional[Dict[str, str]] = None
+
+
+class OnDemandQuotePayload(BaseModel):
+    resource_type: str  # 'plate' | 'series' | 'study'
+    resource_id: str
+    pricing_region: Optional[str] = "IN"
+
+
+class OnDemandOrderPayload(BaseModel):
+    resource_type: str
+    resource_id: str
+    guest_email: Optional[str] = None
+    guest_name: Optional[str] = None
+    pricing_region: Optional[str] = "IN"
+
+
+class OnDemandVerifyPayload(BaseModel):
+    resource_type: str
+    resource_id: str
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: Optional[str] = None
+    guest_email: Optional[str] = None
+    guest_name: Optional[str] = None
+    pricing_region: Optional[str] = "IN"
+
+
+@app.get("/api/ondemand/config")
+def api_public_ondemand_config():
+    """Public: Returns live On-Demand PDF rates, discounts, and enabled state."""
+    from ondemand_pdf_service import get_ondemand_config
+    return get_ondemand_config(include_series_list=False)
+
+
+@app.get("/api/admin/ondemand/config")
+def api_admin_get_ondemand_config(request: Request):
+    """Admin: Returns full On-Demand PDF config including per-series tier list."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    from ondemand_pdf_service import get_ondemand_config
+    return get_ondemand_config(include_series_list=True)
+
+
+@app.put("/api/admin/ondemand/config")
+def api_admin_update_ondemand_config(payload: OnDemandConfigUpdatePayload, request: Request):
+    """Admin: Updates On-Demand PDF rates, discounts, and per-series tier assignments."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    from ondemand_pdf_service import update_ondemand_config
+    actor = user.get("email") or user.get("username") or "admin"
+    updated = update_ondemand_config(payload.model_dump(exclude_none=True), actor=actor)
+    return {"status": "updated", "config": updated}
+
+
+@app.post("/api/ondemand/quote")
+def api_ondemand_quote(payload: OnDemandQuotePayload, request: Request):
+    """Returns exact live On-Demand price breakdown (member discount, GST, total, or existing license)."""
+    user = get_current_user_from_request(request)
+    from ondemand_pdf_service import quote_ondemand_pdf
+    conn = get_db()
+    try:
+        return quote_ondemand_pdf(conn, user, payload.resource_type, payload.resource_id, pricing_region=payload.pricing_region)
+    finally:
+        conn.close()
+
+
+@app.post("/api/ondemand/create-order")
+def api_ondemand_create_order(payload: OnDemandOrderPayload, request: Request):
+    """Creates a Razorpay order for a single Plate PDF or full Study/Series PDF."""
+    user = get_current_user_from_request(request)
+    from ondemand_pdf_service import create_ondemand_razorpay_order
+    conn = get_db()
+    try:
+        return create_ondemand_razorpay_order(
+            conn, user, payload.resource_type, payload.resource_id,
+            guest_email=payload.guest_email, guest_name=payload.guest_name,
+            pricing_region=payload.pricing_region,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        conn.close()
+
+
+@app.post("/api/ondemand/verify-payment")
+def api_ondemand_verify_payment(payload: OnDemandVerifyPayload, request: Request):
+    """Verifies Razorpay payment, issues permanent user_pdf_licenses record, and returns download URL."""
+    user = get_current_user_from_request(request)
+    from ondemand_pdf_service import verify_and_issue_ondemand_license
+    conn = get_db()
+    try:
+        return verify_and_issue_ondemand_license(
+            conn, user, payload.resource_type, payload.resource_id,
+            razorpay_order_id=payload.razorpay_order_id,
+            razorpay_payment_id=payload.razorpay_payment_id,
+            razorpay_signature=payload.razorpay_signature,
+            guest_email=payload.guest_email, guest_name=payload.guest_name,
+            pricing_region=payload.pricing_region,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        conn.close()
+
+
+@app.get("/api/ondemand/my-licenses")
+def api_ondemand_my_licenses(request: Request):
+    """Returns all active On-Demand PDF licenses owned by the signed-in user."""
+    user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to view your licensed PDF downloads.")
+    uid = str(user.get("sub") or user.get("id") or "")
+    from ondemand_pdf_service import list_user_ondemand_licenses
+    conn = get_db()
+    try:
+        return {"licenses": list_user_ondemand_licenses(conn, uid)}
+    finally:
+        conn.close()
 
 
 @app.get("/api/plates/{plate_id}")
@@ -4562,41 +4766,58 @@ def api_download_plate(plate_id: str, request: Request, format: str = "pdf"):
     pid, slide_num, slide_title, image_url, ser_slug, ser_name, study_id = row
     series_slug = ser_slug or ser_name or "series"
 
+    license_footer: Optional[str] = None
+    lic_id_param = (request.query_params.get("license_id") or "").strip()
     if not is_admin:
-        if not user or not user_id:
-            conn.close()
-            raise HTTPException(
-                status_code=401,
-                detail="Please sign in or start your 7-Day Free Trial to download your archival plate PDF."
-            )
-
-        sub_row = conn.execute("""
-            SELECT tier FROM user_subscriptions
-            WHERE user_id = ? AND status = 'active'
-              AND (next_billing_date IS NULL OR next_billing_date >= CURRENT_TIMESTAMP)
-            ORDER BY created_at DESC LIMIT 1;
-        """, (user_id,)).fetchone()
-        sub_tier = sub_row[0] if sub_row else "free"
-        is_paid = sub_tier in ["student", "scholar", "scholar_pro", "member", "patron"]
-
-        if not is_paid:
-            try:
-                dl_limit = int(float(get_param(conn, "trial_download_limit", "1") or 1))
-            except Exception:
-                dl_limit = 1
-
-            dl_count = conn.execute("""
-                SELECT COUNT(*) FROM user_downloads WHERE user_id = ?;
-            """, (user_id,)).fetchone()[0]
-
-            if dl_count >= dl_limit:
+        from ondemand_pdf_service import find_active_user_license, ensure_ondemand_schema
+        ensure_ondemand_schema(conn)
+        lic_ok = None
+        if lic_id_param:
+            lrow = conn.execute(
+                "SELECT license_id, user_name, user_email FROM user_pdf_licenses WHERE license_id = ? AND resource_type = 'plate' AND resource_id = ? AND LOWER(status) = 'active' AND download_count < max_downloads LIMIT 1;",
+                (lic_id_param, str(pid)),
+            ).fetchone()
+            if lrow:
+                conn.execute("UPDATE user_pdf_licenses SET download_count = download_count + 1, updated_at = CURRENT_TIMESTAMP WHERE license_id = ?;", (lrow[0],))
+                conn.commit()
+                lic_ok = {"license_id": lrow[0], "user_name": lrow[1], "user_email": lrow[2]}
+        if not lic_ok and user_id:
+            lic_ok = find_active_user_license(conn, user_id, "plate", str(pid), consume=True)
+        if lic_ok:
+            ident = f"{lic_ok.get('user_name') or 'Archive Member'} ({lic_ok.get('user_email')})" if lic_ok.get("user_email") else (lic_ok.get("user_name") or "Archive Member")
+            license_footer = f"Licensed for personal scholarly use to {ident} · Indian Iconography Archives by Five Metal Masonry"
+        else:
+            if not user or not user_id:
                 conn.close()
                 raise HTTPException(
-                    status_code=403,
-                    detail=f"Free Trial download quota reached ({dl_limit} plate limit). Upgrade to Student (₹350/mo) or Scholar (₹750/mo) for unlimited 300 DPI PDF downloads."
+                    status_code=401,
+                    detail="Please sign in or purchase this Plate PDF On-Demand."
                 )
+            from download_quota_service import check_and_record_pdf_download
+            ok_dl, dl_status, dl_err, license_footer = check_and_record_pdf_download(
+                conn, user, download_type="plate", resource_id=str(pid), record_on_allow=True
+            )
+            if not ok_dl:
+                conn.close()
+                raise HTTPException(status_code=dl_status, detail=dl_err)
 
     try:
+        if license_footer:
+            from pdf_service import generate_image_only_pdf, sanitize_filename_part
+            pdf_buf = generate_image_only_pdf([image_url], license_footer=license_footer)
+            safe_ser = sanitize_filename_part(series_slug, "series")
+            safe_title = sanitize_filename_part(slide_title or f"plate_{slide_num or 1}", "plate")
+            filename = f"{safe_ser}_plate_{int(slide_num or 1):02d}_{safe_title}.pdf"
+            dl_id = f"dl_pl_{uuid.uuid4().hex[:8]}"
+            conn.close()
+            return StreamingResponse(
+                pdf_buf,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "X-Download-License": dl_id,
+                },
+            )
         file_path, filename, media_type = get_or_create_plate_file(
             plate_id=pid,
             series_slug=series_slug,

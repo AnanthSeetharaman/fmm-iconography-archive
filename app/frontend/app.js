@@ -1667,32 +1667,80 @@ window.handleMobileAccountClick = function () {
   }
 };
 
-window.openMyDownloads = function () {
+window.openMyDownloads = async function () {
   const modal = document.getElementById("myDownloadsModal");
   const listEl = document.getElementById("myDownloadsList");
   if (!modal || !listEl) return;
 
-  if (state.currentUser) {
-    listEl.innerHTML = `
-      <div class="download-item-card">
-        <div>
-          <strong style="display:block; font-size:14px; color:var(--ink);">Panchaloha Primer — Sacred Bronze Foundations</strong>
-          <span style="font-size:12px; color:var(--muted);">58 Canonical Archival Plates (300 DPI) · Folio PDF License Active</span>
-        </div>
-        <button class="btn-primary" style="padding:8px 14px; font-size:12px;" onclick="downloadStudyPack('series_panchaloha_primer')">
-          <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
-        </button>
-      </div>
-    `;
-  } else {
+  if (!state.currentUser) {
     listEl.innerHTML = `
       <div style="text-align:center; padding:20px; color:var(--muted);">
-        Please <a href="#" onclick="closeModal('myDownloadsModal'); openAuthModal(); return false;" style="color:var(--accent); font-weight:700;">Sign in</a> to view your active study licenses.
+        Please <a href="#" onclick="closeModal('myDownloadsModal'); openAuthModal(); return false;" style="color:var(--accent); font-weight:700;">Sign in</a> to view your active study licenses and On-Demand PDF downloads.
       </div>
     `;
+    modal.classList.add("active");
+    return;
   }
 
+  listEl.innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); font-size:13px;">Loading your licensed archival PDFs&hellip;</div>`;
   modal.classList.add("active");
+
+  let odHtml = "";
+  try {
+    const res = await fetch(`${API_BASE}/api/ondemand/my-licenses`, { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      const licenses = Array.isArray(data.licenses) ? data.licenses : [];
+      if (licenses.length > 0) {
+        const itemsHtml = licenses.map(lic => {
+          const rem = Number(lic.remaining_downloads ?? 0);
+          const maxDl = Number(lic.max_downloads ?? 3);
+          const safeTitle = String(lic.resource_title || "Archival PDF").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          const safeUrl = String(lic.download_url || "").replace(/'/g, "\\'");
+          const safeTitleArg = String(lic.resource_title || "archival_pdf").replace(/'/g, "\\'");
+          const bandLabel = (lic.tier_band || lic.resource_type || "pdf").toUpperCase();
+          return `
+            <div class="download-item-card" style="margin-bottom:10px;">
+              <div>
+                <div style="font-size:10px; font-weight:700; letter-spacing:0.1em; color:var(--bronze); text-transform:uppercase;">On-Demand License &middot; ${bandLabel}</div>
+                <strong style="display:block; font-size:13.5px; color:var(--ink); margin-top:2px;">${safeTitle}</strong>
+                <span style="font-size:11.5px; color:var(--muted);">${rem} of ${maxDl} downloads remaining &middot; Paid &#8377;${Number(lic.total_amount_inr || 0).toFixed(2)}</span>
+              </div>
+              ${rem > 0
+                ? `<button class="btn-primary btn-gold" style="padding:7px 13px; font-size:12px; white-space:nowrap;" onclick="_downloadLicensedOnDemandPdf('${safeUrl}', '${safeTitleArg}')">Download PDF</button>`
+                : `<span style="font-size:11.5px; color:var(--muted); font-weight:600;">Limit Reached</span>`}
+            </div>
+          `;
+        }).join("");
+        odHtml = `
+          <div style="margin-bottom:14px;">
+            <div style="font-size:11px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:var(--bronze); margin-bottom:8px;">On-Demand PDF Licenses</div>
+            ${itemsHtml}
+          </div>
+        `;
+      } else {
+        odHtml = `
+          <div style="padding:12px 14px; border-radius:8px; border:1px dashed var(--line); background:var(--paper-sunken); font-size:12.5px; color:var(--muted); margin-bottom:14px;">
+            No individual On-Demand PDF purchases yet. Any single Plate PDF or Full Study PDF you purchase On-Demand will appear here for instant re-download.
+          </div>
+        `;
+      }
+    }
+  } catch (_) {}
+
+  listEl.innerHTML = `
+    ${odHtml}
+    <div style="font-size:11px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); margin-bottom:8px;">Included Membership Library</div>
+    <div class="download-item-card">
+      <div>
+        <strong style="display:block; font-size:14px; color:var(--ink);">Panchaloha Primer — Sacred Bronze Foundations</strong>
+        <span style="font-size:12px; color:var(--muted);">58 Canonical Archival Plates (300 DPI) · Folio PDF License Active</span>
+      </div>
+      <button class="btn-primary" style="padding:8px 14px; font-size:12px;" onclick="downloadStudyPack('series_panchaloha_primer')">
+        <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
+      </button>
+    </div>
+  `;
 };
 
 window.downloadStudyPack = function (studyId) {
@@ -7024,11 +7072,13 @@ window.downloadStudyPdf = async function (studyId) {
   try {
     const res = await fetch(`${API_BASE}/api/studies/${studyId}/pdf`);
 
-    if (res.status === 403) {
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
       const errData = await res.json().catch(() => ({}));
-      const msg = errData.detail || "Free trial download limit reached. Upgrade to Student Scholar (₹149/mo) or Scholar Pro (₹399/mo) for unlimited downloads.";
-
-      // Open Subscription Gate or Alert
+      const msg = errData.detail || "Your current plan does not include this Full Study PDF download right now.";
+      if (window._liveOnDemandConfig?.enabled !== false && typeof window.openOnDemandPdfModal === "function") {
+        window.openOnDemandPdfModal("study", String(studyId), msg);
+        return;
+      }
       alert(`Download Limit Notice:\n\n${msg}`);
       switchTab("member");
       return;
@@ -7071,9 +7121,13 @@ window.downloadSeriesPdf = async function (seriesId, seriesName) {
   try {
     const res = await fetch(`${API_BASE}/api/series/${seriesId}/pdf`);
 
-    if (res.status === 403) {
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
       const errData = await res.json().catch(() => ({}));
-      const msg = errData.detail || "Full-series export is available to Student (\u20b9350/mo) or Scholar (\u20b9750/mo) members.";
+      const msg = errData.detail || "Full-series PDF export requires an eligible membership or an On-Demand PDF license.";
+      if (window._liveOnDemandConfig?.enabled !== false && typeof window.openOnDemandPdfModal === "function") {
+        window.openOnDemandPdfModal("series", String(seriesId), msg);
+        return;
+      }
       alert(`Series Download Notice:\n\n${msg}`);
       switchTab("member");
       return;
@@ -7128,12 +7182,16 @@ window.downloadPlate = async function (plateId, format = 'pdf') {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const msg = err.detail || `Server returned error ${res.status}`;
-      if (res.status === 401) {
-        alert(msg);
-        if (typeof openAuthModal === "function") openAuthModal();
-        return;
-      }
-      if (res.status === 403) {
+      if (res.status === 401 || res.status === 403 || res.status === 429) {
+        if (window._liveOnDemandConfig?.enabled !== false && typeof window.openOnDemandPdfModal === "function") {
+          window.openOnDemandPdfModal("plate", String(plateId), msg);
+          return;
+        }
+        if (res.status === 401) {
+          alert(msg);
+          if (typeof openAuthModal === "function") openAuthModal();
+          return;
+        }
         alert(msg);
         if (typeof switchTab === "function") switchTab("member");
         return;
@@ -11400,7 +11458,36 @@ window.setBillingCycle = function (cycle) {
         }
       }
 
-      const feats = (t.features || []).map(f =>
+      const dlPol = window._liveDownloadPolicy || {
+        trial_plate_limit: 1,
+        student_monthly_plate_limit: 5,
+        student_annual_plate_limit: 40,
+        scholar_monthly_plate_limit: 12,
+        scholar_annual_plate_limit: 120,
+        student_study_pdf_limit: 1,
+        student_study_pdf_window_days: 60,
+        scholar_study_pdf_limit: 1,
+        scholar_study_pdf_window_days: 30,
+        study_pdf_min_membership_days: 45,
+      };
+      const rawFeats = (t.features || []).filter(f => !/unlimited\s+300\s*dpi\s*pdf/i.test(String(f || "")));
+      const tIdLow = String(t.id || t.name || "").toLowerCase();
+      if (tIdLow.includes("student")) {
+        const pLim = isAnnual ? `${dlPol.student_annual_plate_limit} Plate PDFs / year` : `${dlPol.student_monthly_plate_limit} Plate PDFs / month`;
+        const sWinLbl = dlPol.student_study_pdf_window_days === 60 ? "bi-monthly (every 60 days)" : `every ${dlPol.student_study_pdf_window_days} days`;
+        const sGate = isAnnual ? "unlocked Day 1" : `unlocks after ${dlPol.study_pdf_min_membership_days}+ days active`;
+        rawFeats.push(`Unlimited online reading across all studies`);
+        rawFeats.push(`${pLim} (300 DPI archival PDF)`);
+        rawFeats.push(`${dlPol.student_study_pdf_limit} Full Study PDF ${sWinLbl} (${sGate})`);
+      } else if (tIdLow.includes("scholar") || tIdLow.includes("pro")) {
+        const pLim = isAnnual ? `${dlPol.scholar_annual_plate_limit} Plate PDFs / year` : `${dlPol.scholar_monthly_plate_limit} Plate PDFs / month`;
+        const sWinLbl = dlPol.scholar_study_pdf_window_days === 30 ? "per month" : `every ${dlPol.scholar_study_pdf_window_days} days`;
+        const sGate = isAnnual ? "unlocked Day 1" : `unlocks after ${dlPol.study_pdf_min_membership_days}+ days active`;
+        rawFeats.push(`Unlimited online reading across all studies`);
+        rawFeats.push(`${pLim} (300 DPI archival PDF)`);
+        rawFeats.push(`${dlPol.scholar_study_pdf_limit} Full Study PDF ${sWinLbl} (${sGate})`);
+      }
+      const feats = rawFeats.map(f =>
         `<li class="apple-feature-yes"><span class="apple-check"></span><span>${sanitizeHTML(f)}</span></li>`
       ).join("");
       const exFeats = (t.excluded_features || []).map(f =>
@@ -11425,16 +11512,537 @@ window.setBillingCycle = function (cycle) {
   }
 };
 
+window._renderMembershipDownloadPolicyNote = function (p) {
+  const el = document.getElementById("membershipDownloadPolicyNote");
+  if (!el || !p) return;
+  el.innerHTML = `
+    <strong style="color:var(--ink);">Fair-Use PDF Download Policy:</strong>
+    Online reading across all studies, Relevance Map, Book View &amp; Karana View is <strong>unlimited</strong> for active members.
+    Plate PDFs: <strong>${p.student_monthly_plate_limit}/mo</strong> (Student Monthly) &middot; <strong>${p.student_annual_plate_limit}/yr</strong> (Student Annual)
+    &middot; <strong>${p.scholar_monthly_plate_limit}/mo</strong> (Scholar Monthly) &middot; <strong>${p.scholar_annual_plate_limit}/yr</strong> (Scholar Annual).
+    Full Study PDFs: <strong>${p.student_study_pdf_limit} per ${p.student_study_pdf_window_days} days</strong> (Student)
+    &middot; <strong>${p.scholar_study_pdf_limit} per ${p.scholar_study_pdf_window_days} days</strong> (Scholar) &mdash;
+    unlocked immediately on Annual plans, or after <strong>${p.study_pdf_min_membership_days}+ days</strong> of active Monthly membership.
+  `;
+};
+
 window.fetchLiveMembershipPlans = async function () {
   try {
-    const res = await fetch(`${API_BASE}/api/membership-plans`);
-    if (res.ok) {
-      window._liveMembershipPlans = await res.json();
+    const [plansRes, polRes, odRes] = await Promise.all([
+      fetch(`${API_BASE}/api/membership-plans`),
+      fetch(`${API_BASE}/api/membership/download-policy`),
+      fetch(`${API_BASE}/api/ondemand/config`),
+    ]);
+    if (polRes.ok) {
+      window._liveDownloadPolicy = await polRes.json();
+      window._renderMembershipDownloadPolicyNote(window._liveDownloadPolicy);
+    }
+    if (odRes.ok) {
+      window._liveOnDemandConfig = await odRes.json();
+      if (typeof window._renderMembershipOnDemandStrip === "function") {
+        window._renderMembershipOnDemandStrip(window._liveOnDemandConfig);
+      }
+    }
+    if (plansRes.ok) {
+      window._liveMembershipPlans = await plansRes.json();
       if (typeof setBillingCycle === "function") {
         setBillingCycle(window._selectedBillingCycle || "monthly");
       }
     }
   } catch (_) {}
+};
+
+window.loadAdminDownloadLimits = async function () {
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/download-limits`, { credentials: "include" });
+    if (!res.ok) return;
+    const p = await res.json();
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    setV("dlLimTrialPlate", p.trial_plate_limit ?? 1);
+    setV("dlLimStudentMoPlate", p.student_monthly_plate_limit ?? 5);
+    setV("dlLimStudentYrPlate", p.student_annual_plate_limit ?? 40);
+    setV("dlLimScholarMoPlate", p.scholar_monthly_plate_limit ?? 12);
+    setV("dlLimScholarYrPlate", p.scholar_annual_plate_limit ?? 120);
+    setV("dlLimStudyMinDays", p.study_pdf_min_membership_days ?? 45);
+    setV("dlLimStudentStudyCnt", p.student_study_pdf_limit ?? 1);
+    setV("dlLimStudentStudyWin", p.student_study_pdf_window_days ?? 60);
+    setV("dlLimScholarStudyCnt", p.scholar_study_pdf_limit ?? 1);
+    setV("dlLimScholarStudyWin", p.scholar_study_pdf_window_days ?? 30);
+    setV("dlLimVelHour", p.velocity_hourly_limit ?? 5);
+    setV("dlLimVelDay", p.velocity_daily_limit ?? 10);
+    const chk = document.getElementById("dlLimLicenseFooter");
+    if (chk) chk.checked = p.enable_pdf_license_footer !== false;
+  } catch (_) {}
+};
+
+window.saveAdminDownloadLimits = async function () {
+  const stEl = document.getElementById("adminDownloadLimitsStatus");
+  const getN = (id, def) => {
+    const el = document.getElementById(id);
+    const n = el ? parseInt(el.value, 10) : def;
+    return Number.isFinite(n) && n >= 0 ? n : def;
+  };
+  const payload = {
+    trial_plate_limit: getN("dlLimTrialPlate", 1),
+    student_monthly_plate_limit: getN("dlLimStudentMoPlate", 5),
+    student_annual_plate_limit: getN("dlLimStudentYrPlate", 40),
+    scholar_monthly_plate_limit: getN("dlLimScholarMoPlate", 12),
+    scholar_annual_plate_limit: getN("dlLimScholarYrPlate", 120),
+    study_pdf_min_membership_days: getN("dlLimStudyMinDays", 45),
+    student_study_pdf_limit: getN("dlLimStudentStudyCnt", 1),
+    student_study_pdf_window_days: Math.max(1, getN("dlLimStudentStudyWin", 60)),
+    scholar_study_pdf_limit: getN("dlLimScholarStudyCnt", 1),
+    scholar_study_pdf_window_days: Math.max(1, getN("dlLimScholarStudyWin", 30)),
+    velocity_hourly_limit: getN("dlLimVelHour", 5),
+    velocity_daily_limit: getN("dlLimVelDay", 10),
+    enable_pdf_license_footer: !!(document.getElementById("dlLimLicenseFooter")?.checked),
+  };
+  if (stEl) { stEl.style.color = "var(--muted)"; stEl.textContent = "Saving…"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/download-limits`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Save failed");
+    window._liveDownloadPolicy = data.policy || payload;
+    window._renderMembershipDownloadPolicyNote(window._liveDownloadPolicy);
+    if (typeof setBillingCycle === "function") setBillingCycle(window._selectedBillingCycle || "monthly");
+    if (stEl) { stEl.style.color = "#86efac"; stEl.textContent = "✓ Download limits saved & live on Membership page"; }
+    if (typeof showToast === "function") showToast("PDF download limits updated!");
+  } catch (err) {
+    if (stEl) { stEl.style.color = "#fca5a5"; stEl.textContent = `Error: ${err.message}`; }
+  }
+};
+
+// ============================================================================
+// ON-DEMAND PDF DOWNLOADS — ADMIN CONFIG, MEMBERSHIP STRIP & CHECKOUT MODAL
+// ============================================================================
+window._renderMembershipOnDemandStrip = function (cfg) {
+  const el = document.getElementById("membershipOnDemandStrip");
+  if (!el || !cfg) return;
+  if (cfg.enabled === false) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "flex";
+  const platePrice = cfg.plate_base_price_inr ?? 79;
+  const compactPrice = cfg.compact_study_price_inr ?? 299;
+  const annualDisc = cfg.annual_member_discount_pct ?? 50;
+  const monthlyDisc = cfg.monthly_member_discount_pct ?? 25;
+  el.innerHTML = `
+    <div>
+      <strong style="color:var(--ink);">On-Demand PDFs Available:</strong> Need a single Plate PDF (from <strong>&#8377;${platePrice}</strong>) or an extra Full Study PDF (from <strong>&#8377;${compactPrice}</strong>) without waiting for your quota reset? Purchase individually at checkout — <strong>Annual members save ${annualDisc}%</strong>${monthlyDisc > 0 ? ` (Monthly members save ${monthlyDisc}%)` : ""}.
+    </div>
+    <span style="font-size:11.5px; font-weight:700; color:var(--bronze); white-space:nowrap;">PDF Only &middot; Instant License</span>
+  `;
+};
+
+window.loadAdminOnDemandConfig = async function () {
+  const tbl = document.getElementById("adminOnDemandSeriesTable");
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/ondemand/config`, { credentials: "include" });
+    if (!res.ok) return;
+    const cfg = await res.json();
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+    setC("odEnabled", cfg.enabled !== false);
+    setC("odAllowGuest", cfg.allow_guest_purchase !== false);
+    setV("odPlatePrice", cfg.plate_base_price_inr ?? 79);
+    setV("odCompactPrice", cfg.compact_study_price_inr ?? 299);
+    setV("odStandardPrice", cfg.standard_study_price_inr ?? 499);
+    setV("odFlagshipPrice", cfg.flagship_study_price_inr ?? 799);
+    setV("odIntlPlatePrice", cfg.intl_plate_base_price_inr ?? 149);
+    setV("odIntlCompactPrice", cfg.intl_compact_study_price_inr ?? 499);
+    setV("odIntlStandardPrice", cfg.intl_standard_study_price_inr ?? 799);
+    setV("odIntlFlagshipPrice", cfg.intl_flagship_study_price_inr ?? 1299);
+    setV("odAnnualDisc", cfg.annual_member_discount_pct ?? 50);
+    setV("odMonthlyDisc", cfg.monthly_member_discount_pct ?? 25);
+    setV("odMaxRedl", cfg.max_redownloads ?? 3);
+    setV("odGstPct", cfg.gst_pct ?? 18);
+
+    if (tbl && Array.isArray(cfg.series_list)) {
+      const rows = cfg.series_list.map(s => {
+        const sid = s.series_id ?? s.id;
+        const tier = (s.tier || "standard").toLowerCase();
+        const safeName = String(s.name || `Series #${sid}`).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const statusTag = String(s.study_status || "ongoing").toLowerCase() === "completed"
+          ? `<span style="font-size:10px; padding:2px 6px; border-radius:999px; background:rgba(22,163,74,0.12); color:#15803d; font-weight:700;">Completed</span>`
+          : `<span style="font-size:10px; padding:2px 6px; border-radius:999px; background:rgba(181,139,75,0.14); color:var(--bronze); font-weight:700;">Ongoing</span>`;
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap;">
+            <div style="min-width:200px; flex:1;">
+              <div style="font-size:13px; font-weight:600; color:var(--ink);">${safeName}</div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:2px; display:flex; align-items:center; gap:8px;">
+                <span>ID #${sid} &middot; ${s.plate_count ?? 0} plates</span>
+                ${statusTag}
+              </div>
+            </div>
+            <select class="od-series-tier-select" data-series-id="${sid}"
+              style="padding:6px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper-raised); color:var(--ink); font-size:12.5px; min-width:205px;">
+              <option value="compact" ${tier === "compact" ? "selected" : ""}>Compact (&#8377;${cfg.compact_study_price_inr ?? 299} IN / &#8377;${cfg.intl_compact_study_price_inr ?? 499} INTL)</option>
+              <option value="standard" ${tier === "standard" ? "selected" : ""}>Standard (&#8377;${cfg.standard_study_price_inr ?? 499} IN / &#8377;${cfg.intl_standard_study_price_inr ?? 799} INTL)</option>
+              <option value="flagship" ${tier === "flagship" ? "selected" : ""}>Flagship (&#8377;${cfg.flagship_study_price_inr ?? 799} IN / &#8377;${cfg.intl_flagship_study_price_inr ?? 1299} INTL)</option>
+              <option value="disabled" ${tier === "disabled" ? "selected" : ""}>Not for Sale</option>
+            </select>
+          </div>
+        `;
+      }).join("");
+      tbl.innerHTML = rows || `<div style="padding:14px; text-align:center; color:var(--muted); font-size:12.5px;">No series found.</div>`;
+    }
+  } catch (_) {}
+};
+
+window.saveAdminOnDemandConfig = async function () {
+  const stEl = document.getElementById("adminOnDemandStatus");
+  const getN = (id, def) => {
+    const el = document.getElementById(id);
+    const n = el ? parseInt(el.value, 10) : def;
+    return Number.isFinite(n) && n >= 0 ? n : def;
+  };
+  const seriesTiers = {};
+  document.querySelectorAll(".od-series-tier-select").forEach(sel => {
+    const sid = sel.dataset.seriesId;
+    if (sid) seriesTiers[String(sid)] = sel.value || "standard";
+  });
+  const payload = {
+    enabled: !!(document.getElementById("odEnabled")?.checked),
+    allow_guest_purchase: !!(document.getElementById("odAllowGuest")?.checked),
+    plate_base_price_inr: getN("odPlatePrice", 79),
+    compact_study_price_inr: getN("odCompactPrice", 299),
+    standard_study_price_inr: getN("odStandardPrice", 499),
+    flagship_study_price_inr: getN("odFlagshipPrice", 799),
+    intl_plate_base_price_inr: getN("odIntlPlatePrice", 149),
+    intl_compact_study_price_inr: getN("odIntlCompactPrice", 499),
+    intl_standard_study_price_inr: getN("odIntlStandardPrice", 799),
+    intl_flagship_study_price_inr: getN("odIntlFlagshipPrice", 1299),
+    annual_member_discount_pct: Math.min(100, getN("odAnnualDisc", 50)),
+    monthly_member_discount_pct: Math.min(100, getN("odMonthlyDisc", 25)),
+    max_redownloads: Math.max(1, getN("odMaxRedl", 3)),
+    gst_pct: Math.min(50, getN("odGstPct", 18)),
+    series_tiers: seriesTiers,
+  };
+  if (stEl) { stEl.style.color = "var(--muted)"; stEl.textContent = "Saving\u2026"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/ondemand/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Save failed");
+    window._liveOnDemandConfig = data.config || payload;
+    window._renderMembershipOnDemandStrip(window._liveOnDemandConfig);
+    window.loadAdminOnDemandConfig();
+    if (stEl) { stEl.style.color = "#86efac"; stEl.textContent = "\u2713 On-Demand PDF settings saved & applied live"; }
+    if (typeof showToast === "function") showToast("On-Demand PDF settings updated!");
+  } catch (err) {
+    if (stEl) { stEl.style.color = "#fca5a5"; stEl.textContent = `Error: ${err.message}`; }
+  }
+};
+
+let _activeOnDemandQuote = null;
+let _activeOnDemandRequest = { resourceType: null, resourceId: null, contextMessage: null, pricingRegion: "IN" };
+
+function _syncOnDemandRegionButtons(region) {
+  const isIntl = region === "INTL";
+  const btnIn = document.getElementById("odRegionBtnIN");
+  const btnIntl = document.getElementById("odRegionBtnINTL");
+  if (btnIn) {
+    btnIn.style.background = isIntl ? "transparent" : "var(--bronze)";
+    btnIn.style.color = isIntl ? "var(--muted)" : "#fff";
+  }
+  if (btnIntl) {
+    btnIntl.style.background = isIntl ? "var(--bronze)" : "transparent";
+    btnIntl.style.color = isIntl ? "#fff" : "var(--muted)";
+  }
+}
+
+window.switchOnDemandRegion = function (region) {
+  const r = region === "INTL" ? "INTL" : "IN";
+  _activeOnDemandRequest.pricingRegion = r;
+  _syncOnDemandRegionButtons(r);
+  if (_activeOnDemandRequest.resourceType && _activeOnDemandRequest.resourceId) {
+    window.openOnDemandPdfModal(
+      _activeOnDemandRequest.resourceType,
+      _activeOnDemandRequest.resourceId,
+      _activeOnDemandRequest.contextMessage,
+      r
+    );
+  }
+};
+
+window._downloadLicensedOnDemandPdf = async function (url, title) {
+  if (!url) return;
+  if (typeof showToast === "function") showToast("Preparing your licensed archival PDF...");
+  try {
+    const fullUrl = url.startsWith("http") ? url : `${API_BASE}${url}`;
+    const res = await fetch(fullUrl, { credentials: "include" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Download failed (${res.status})`);
+    }
+    const disp = res.headers.get("Content-Disposition") || "";
+    const m = disp.match(/filename=["']?([^"';]+)["']?/i);
+    const safeSlug = String(title || "archival_pdf").replace(/[^a-z0-9]+/gi, "_").toLowerCase().replace(/^_+|_+$/g, "");
+    const fname = (m && m[1]) || `${safeSlug || "archival_pdf"}.pdf`;
+    const blob = await res.blob();
+    const objUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(objUrl);
+    if (typeof showToast === "function") showToast(`Downloaded ${fname}`);
+  } catch (err) {
+    alert(err.message || "Unable to download licensed PDF.");
+  }
+};
+
+window.openOnDemandPdfModal = async function (resourceType, resourceId, contextMessage, pricingRegion) {
+  const modal = document.getElementById("ondemandPurchaseModal");
+  if (!modal) return;
+  _activeOnDemandQuote = null;
+  const region = pricingRegion === "INTL"
+    ? "INTL"
+    : (pricingRegion === "IN" ? "IN" : (window._selectedPricingRegion === "INTL" ? "INTL" : "IN"));
+  _activeOnDemandRequest = { resourceType, resourceId: String(resourceId), contextMessage, pricingRegion: region };
+  _syncOnDemandRegionButtons(region);
+
+  const ctxEl = document.getElementById("odModalContextBanner");
+  const loadEl = document.getElementById("odModalLoading");
+  const errEl = document.getElementById("odModalError");
+  const licEl = document.getElementById("odModalAlreadyLicensed");
+  const bodyEl = document.getElementById("odModalQuoteBody");
+  const stEl = document.getElementById("odCheckoutStatus");
+  const titleEl = document.getElementById("odModalTitle");
+
+  if (titleEl) titleEl.textContent = resourceType === "plate" ? "On-Demand Plate PDF" : "On-Demand Full Study PDF";
+  if (ctxEl) {
+    if (contextMessage) {
+      ctxEl.textContent = contextMessage;
+      ctxEl.style.display = "block";
+    } else {
+      ctxEl.style.display = "none";
+    }
+  }
+  if (loadEl) loadEl.style.display = "block";
+  if (errEl) errEl.style.display = "none";
+  if (licEl) licEl.style.display = "none";
+  if (bodyEl) bodyEl.style.display = "none";
+  if (stEl) stEl.style.display = "none";
+
+  modal.classList.add("active");
+
+  try {
+    const res = await fetch(`${API_BASE}/api/ondemand/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ resource_type: resourceType, resource_id: String(resourceId), pricing_region: region }),
+    });
+    const q = await res.json();
+    if (loadEl) loadEl.style.display = "none";
+    if (!res.ok || !q.available) {
+      if (errEl) {
+        errEl.textContent = q.reason || q.detail || "On-Demand purchase is not available for this item.";
+        errEl.style.display = "block";
+      }
+      return;
+    }
+
+    _activeOnDemandQuote = q;
+
+    // If user already holds an active license with remaining downloads, offer 1-click download
+    if (q.already_licensed && q.already_licensed.remaining_downloads > 0) {
+      const lic = q.already_licensed;
+      const dlPath = q.resource_type === "plate"
+        ? `/api/plates/${encodeURIComponent(q.resource_id)}/download?format=pdf&license_id=${encodeURIComponent(lic.license_id)}`
+        : q.resource_type === "series"
+          ? `/api/series/${encodeURIComponent(q.resource_id)}/pdf?license_id=${encodeURIComponent(lic.license_id)}`
+          : `/api/studies/${encodeURIComponent(q.resource_id)}/pdf?license_id=${encodeURIComponent(lic.license_id)}`;
+      const lt = document.getElementById("odLicensedTitle");
+      const lr = document.getElementById("odLicensedRemaining");
+      const btn = document.getElementById("odRedownloadBtn");
+      if (lt) lt.textContent = q.resource_title || "Licensed Archival PDF";
+      if (lr) lr.textContent = `You already own this license (${lic.remaining_downloads} of ${lic.max_downloads} downloads remaining). No additional payment needed.`;
+      if (btn) {
+        btn.onclick = async () => {
+          closeModal("ondemandPurchaseModal");
+          await window._downloadLicensedOnDemandPdf(dlPath, q.resource_title);
+        };
+      }
+      if (licEl) licEl.style.display = "block";
+      return;
+    }
+
+    const tierLabelMap = { plate: "Single Plate PDF", compact: "Compact Study PDF", standard: "Standard Study PDF", flagship: "Flagship Study PDF" };
+    const badge = document.getElementById("odQuoteTierBadge");
+    if (badge) badge.textContent = tierLabelMap[q.tier_band] || "Archival PDF";
+    const rt = document.getElementById("odQuoteResourceTitle");
+    if (rt) rt.textContent = q.resource_title || "";
+
+    const discPill = document.getElementById("odQuoteDiscountPill");
+    const discRow = document.getElementById("odQuoteDiscountRow");
+    if (q.discount_pct > 0 && q.discount_label) {
+      if (discPill) { discPill.textContent = q.discount_label; discPill.style.display = "inline-block"; }
+      if (discRow) discRow.style.display = "flex";
+      const dl = document.getElementById("odQuoteDiscountLabel");
+      const da = document.getElementById("odQuoteDiscountAmt");
+      const saved = Math.max(0, (q.base_price_inr || 0) - (q.discounted_base_inr || 0));
+      if (dl) dl.textContent = q.discount_label;
+      if (da) da.textContent = `-\u20b9${saved.toFixed(2)}`;
+    } else {
+      if (discPill) discPill.style.display = "none";
+      if (discRow) discRow.style.display = "none";
+    }
+
+    const setT = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    setT("odQuoteBase", `\u20b9${Number(q.base_price_inr || 0).toFixed(2)}`);
+    setT("odQuoteGstLabel", q.tax_label || `GST (${q.gst_pct ?? 18}%)`);
+    setT("odQuoteGstAmt", `\u20b9${Number(q.gst_inr || 0).toFixed(2)}`);
+    setT("odQuoteTotal", `\u20b9${Number(q.total_inr || 0).toFixed(2)}`);
+
+    const ongoingEl = document.getElementById("odOngoingNote");
+    if (ongoingEl) {
+      ongoingEl.style.display = q.is_ongoing_snapshot ? "block" : "none";
+      const redlSpan = document.getElementById("odMaxRedlSpan");
+      if (redlSpan) redlSpan.textContent = String(q.max_redownloads ?? 3);
+    }
+
+    const guestEl = document.getElementById("odGuestFields");
+    if (guestEl) guestEl.style.display = state.currentUser ? "none" : "grid";
+
+    const payBtn = document.getElementById("odPayDownloadBtn");
+    if (payBtn) {
+      payBtn.disabled = false;
+      payBtn.textContent = `Pay \u20b9${Number(q.total_inr || 0).toFixed(2)} & Download PDF`;
+    }
+
+    const upgBtn = document.getElementById("odUpgradeAnnualBtn");
+    if (upgBtn) {
+      const annualDisc = window._liveOnDemandConfig?.annual_member_discount_pct ?? 50;
+      upgBtn.style.display = q.discount_pct >= annualDisc ? "none" : "flex";
+      upgBtn.textContent = `Upgrade to Annual Plan & Save ${annualDisc}% on On-Demand PDFs`;
+    }
+
+    if (bodyEl) bodyEl.style.display = "block";
+  } catch (err) {
+    if (loadEl) loadEl.style.display = "none";
+    if (errEl) {
+      errEl.textContent = err.message || "Unable to fetch On-Demand quote.";
+      errEl.style.display = "block";
+    }
+  }
+};
+
+window.proceedOnDemandCheckout = async function () {
+  if (!_activeOnDemandQuote) return;
+  const q = _activeOnDemandQuote;
+  const payBtn = document.getElementById("odPayDownloadBtn");
+  const stEl = document.getElementById("odCheckoutStatus");
+  const setStatus = (msg, isErr) => {
+    if (!stEl) return;
+    stEl.style.display = "block";
+    stEl.style.background = isErr ? "rgba(220,38,38,0.08)" : "rgba(181,139,75,0.12)";
+    stEl.style.color = isErr ? "#b91c1c" : "var(--ink)";
+    stEl.textContent = msg;
+  };
+
+  let guestName = null;
+  let guestEmail = null;
+  if (!state.currentUser) {
+    guestName = (document.getElementById("odGuestName")?.value || "").trim();
+    guestEmail = (document.getElementById("odGuestEmail")?.value || "").trim();
+    if (!guestEmail || !guestEmail.includes("@")) {
+      setStatus("Please enter a valid email address for your archival PDF license & receipt.", true);
+      return;
+    }
+  }
+
+  if (payBtn) payBtn.disabled = true;
+  setStatus("Creating secure On-Demand PDF order\u2026", false);
+
+  try {
+    const orderRes = await fetch(`${API_BASE}/api/ondemand/create-order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        resource_type: q.resource_type,
+        resource_id: q.resource_id,
+        guest_name: guestName,
+        guest_email: guestEmail,
+        pricing_region: q.pricing_region || _activeOnDemandRequest.pricingRegion || "IN",
+      }),
+    });
+    const orderData = await orderRes.json();
+    if (!orderRes.ok) throw new Error(orderData.detail || "Unable to initialize order.");
+
+    const finalizePayment = async (rzpPaymentId, rzpSignature) => {
+      setStatus("Verifying payment & issuing your archival PDF license\u2026", false);
+      const verRes = await fetch(`${API_BASE}/api/ondemand/verify-payment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          resource_type: q.resource_type,
+          resource_id: q.resource_id,
+          razorpay_order_id: orderData.order_id,
+          razorpay_payment_id: rzpPaymentId,
+          razorpay_signature: rzpSignature || "",
+          guest_name: guestName,
+          guest_email: guestEmail,
+          pricing_region: q.pricing_region || _activeOnDemandRequest.pricingRegion || "IN",
+        }),
+      });
+      const verData = await verRes.json();
+      if (!verRes.ok) throw new Error(verData.detail || "Payment verification failed.");
+      setStatus("\u2713 License issued! Starting your archival PDF download\u2026", false);
+      await window._downloadLicensedOnDemandPdf(verData.download_url, verData.resource_title || q.resource_title);
+      closeModal("ondemandPurchaseModal");
+    };
+
+    if (orderData.mode === "razorpay" && orderData.razorpay_key_id && typeof window.Razorpay === "function") {
+      setStatus("Opening Razorpay Checkout\u2026", false);
+      const rzp = new window.Razorpay({
+        key: orderData.razorpay_key_id,
+        amount: orderData.amount_paise,
+        currency: orderData.currency || "INR",
+        name: "Indian Iconography Archives",
+        description: q.resource_title || "On-Demand Archival PDF",
+        order_id: orderData.order_id,
+        prefill: orderData.prefill || {},
+        theme: { color: "#B58B4B" },
+        handler: async function (response) {
+          try {
+            await finalizePayment(response.razorpay_payment_id, response.razorpay_signature);
+          } catch (e) {
+            setStatus(e.message || "Payment verification failed.", true);
+            if (payBtn) payBtn.disabled = false;
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setStatus("Checkout cancelled. You were not charged.", false);
+            if (payBtn) payBtn.disabled = false;
+          },
+        },
+      });
+      rzp.open();
+    } else {
+      // Local demo / sandbox checkout when live Razorpay keys are not active
+      await finalizePayment(`pay_demo_${Date.now()}`, "demo_sig");
+    }
+  } catch (err) {
+    setStatus(err.message || "Checkout failed.", true);
+    if (payBtn) payBtn.disabled = false;
+  }
 };
 setTimeout(() => window.fetchLiveMembershipPlans(), 300);
 
@@ -11475,7 +12083,11 @@ window.switchAdminConfigTab = function (tabName) {
     if (typeof loadArchiveRegistrations === "function") loadArchiveRegistrations();
   }
   if (tabName === "members") window.loadAdminMembersDirectory();
-  if (tabName === "membership") window.loadAdminMembershipPlans();
+  if (tabName === "membership") {
+    window.loadAdminMembershipPlans();
+    if (typeof window.loadAdminDownloadLimits === "function") window.loadAdminDownloadLimits();
+    if (typeof window.loadAdminOnDemandConfig === "function") window.loadAdminOnDemandConfig();
+  }
   if (tabName === "gateway" && typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
   if (tabName === "analytics") {
     if (typeof loadAdminTagReview === "function") loadAdminTagReview();
@@ -13573,20 +14185,26 @@ window.handleUavTagClick = function (tagTerm) {
   }
 };
 
-async function _triggerAuthenticatedPdfDownload(url, fallbackFilename, startMsg) {
+async function _triggerAuthenticatedPdfDownload(url, fallbackFilename, startMsg, onDemandTarget) {
   if (typeof showToast === "function" && startMsg) showToast(startMsg);
   try {
     const res = await fetch(url, { credentials: "same-origin" });
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
       const err = await res.json().catch(() => ({}));
-      if (typeof showToast === "function") showToast(err.detail || "Please sign in to download archival PDFs.");
-      closeArchivalViewer();
-      openAuthModal();
-      return;
-    }
-    if (res.status === 403) {
-      const err = await res.json().catch(() => ({}));
-      alert(err.detail || "Upgrade your membership for unlimited archival PDF downloads.");
+      const msg = err.detail || (res.status === 401
+        ? "Sign in with a membership or purchase this archival PDF On-Demand."
+        : "Your current plan quota is reached. Purchase this PDF On-Demand or upgrade your membership.");
+      if (onDemandTarget && window._liveOnDemandConfig?.enabled !== false && typeof window.openOnDemandPdfModal === "function") {
+        window.openOnDemandPdfModal(onDemandTarget.type, String(onDemandTarget.id), msg);
+        return;
+      }
+      if (res.status === 401) {
+        if (typeof showToast === "function") showToast(msg);
+        closeArchivalViewer();
+        openAuthModal();
+        return;
+      }
+      alert(msg);
       closeArchivalViewer();
       switchTab("member");
       return;
@@ -13620,7 +14238,8 @@ window.downloadUavPlatePdf = function () {
   _triggerAuthenticatedPdfDownload(
     `${API_BASE}/api/plates/${encodeURIComponent(pid)}/download?format=pdf`,
     `plate_${pid}.pdf`,
-    "Preparing Plate PDF..."
+    "Preparing Plate PDF...",
+    { type: "plate", id: pid }
   );
 };
 

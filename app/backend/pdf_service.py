@@ -194,10 +194,53 @@ def _load_image_for_pdf(path: Path) -> Optional[Image.Image]:
     return img
 
 
-def generate_image_only_pdf(image_urls: List[str], target_path: Optional[Path] = None) -> io.BytesIO:
+def stamp_pdf_license_footer(img: Image.Image, footer_text: str) -> Image.Image:
+    """Appends a clean, subtle archival license footer strip to the bottom margin of a PDF page."""
+    if not footer_text or not str(footer_text).strip():
+        return img
+    import os
+    from PIL import ImageDraw, ImageFont
+    base = img.convert("RGB")
+    w, h = base.size
+    bar_h = max(32, int(h * 0.026))
+    canvas = Image.new("RGB", (w, h + bar_h), (20, 16, 12))
+    canvas.paste(base, (0, 0))
+    draw = ImageDraw.Draw(canvas)
+    font_size = max(12, int(bar_h * 0.44))
+    font = None
+    for fpath in [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial.ttf",
+    ]:
+        if os.path.exists(fpath):
+            try:
+                font = ImageFont.truetype(fpath, font_size)
+                break
+            except Exception:
+                pass
+    if font is None:
+        font = ImageFont.load_default()
+    draw.line([(0, h), (w, h)], fill=(180, 140, 74), width=1)
+    try:
+        bbox = draw.textbbox((0, 0), footer_text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    except Exception:
+        tw, th = len(footer_text) * 7, 14
+    tx = max(12, (w - tw) // 2)
+    ty = h + max(4, (bar_h - th) // 2)
+    draw.text((tx, ty), footer_text, fill=(212, 198, 174), font=font)
+    return canvas
+
+
+def generate_image_only_pdf(
+    image_urls: List[str],
+    target_path: Optional[Path] = None,
+    license_footer: Optional[str] = None,
+) -> io.BytesIO:
     """
     Build a PDF containing the plate images — one image per page, each page sized
-    to its image — with the mandatory archival watermark stamped on every page.
+    to its image — with the mandatory archival watermark and optional license footer stamped on every page.
     Optionally saves directly to target_path on disk for persistent caching.
     """
     pages: List[Image.Image] = []
@@ -208,7 +251,10 @@ def generate_image_only_pdf(image_urls: List[str], target_path: Optional[Path] =
             continue
         img = _load_image_for_pdf(path)
         if img is not None:
-            pages.append(apply_pdf_watermark(img))
+            stamped = apply_pdf_watermark(img)
+            if license_footer:
+                stamped = stamp_pdf_license_footer(stamped, license_footer)
+            pages.append(stamped)
 
     buffer = io.BytesIO()
     if not pages:
