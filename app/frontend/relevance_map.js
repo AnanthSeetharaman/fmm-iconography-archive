@@ -791,15 +791,18 @@
             { r: OUTER_R, label: 'T4' }
         ];
         const ringsG = svgEl('g', { class: 'rmap-rings' });
+        const labelAngle = -Math.PI / 4; // Upper-right 45° diagonal (keeps clear of 12 o'clock nodes)
         for (const rt of ringThresholds) {
             ringsG.appendChild(svgEl('circle', {
                 cx: CX, cy: CY, r: rt.r.toFixed(1),
                 class: 'rmap-ring-circle'
             }));
+            const lx = CX + (rt.r + 10) * Math.cos(labelAngle);
+            const ly = CY + (rt.r + 10) * Math.sin(labelAngle);
             const lbl = svgEl('text', {
-                x: CX, y: (CY - rt.r + 12).toFixed(1),
+                x: lx.toFixed(1), y: ly.toFixed(1),
                 class: 'rmap-ring-label',
-                'text-anchor': 'middle'
+                'text-anchor': 'start'
             });
             lbl.textContent = rt.label;
             ringsG.appendChild(lbl);

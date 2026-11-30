@@ -16431,27 +16431,28 @@ a.sr-v2-tag-chip {
 
 .rmap-ring-circle {
   fill: none;
-  stroke: rgba(235, 196, 111, 0.16);
-  stroke-width: 1;
+  stroke: rgba(235, 196, 111, 0.28);
+  stroke-width: 1.1;
   stroke-dasharray: 4 5;
 }
 
 .rmap-ring-label {
-  fill: rgba(235, 196, 111, 0.36);
+  fill: rgba(235, 196, 111, 0.62);
   font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.08em;
 }
 
 .rmap-spoke {
-  stroke-width: 1;
+  stroke-width: 1.2;
   stroke-dasharray: 3 4;
-  opacity: 0.28;
+  opacity: 0.44;
   transition: opacity 0.18s ease, stroke-width 0.18s ease;
 }
 
 .rmap-spoke.active {
-  opacity: 0.78;
-  stroke-width: 1.6;
+  opacity: 0.95;
+  stroke-width: 2;
 }
 
 .rmap-sub-spoke {
@@ -16931,27 +16932,29 @@ body.light-theme .rmap-canvas-pane {
 
 [data-theme="light"] .rmap-ring-circle,
 body.light-theme .rmap-ring-circle {
-  stroke: rgba(138, 100, 35, 0.36);
-  stroke-width: 1.15;
+  stroke: rgba(122, 86, 28, 0.48);
+  stroke-width: 1.2;
 }
 
 [data-theme="light"] .rmap-ring-label,
 body.light-theme .rmap-ring-label {
-  fill: #8a6423;
+  fill: #7d581c;
   font-weight: 700;
-  opacity: 0.92;
+  opacity: 0.95;
 }
 
 [data-theme="light"] .rmap-spoke,
 body.light-theme .rmap-spoke {
-  stroke-opacity: 0.44;
-  stroke-width: 1.25;
+  opacity: 0.62;
+  stroke-opacity: 1;
+  stroke-width: 1.35;
 }
 
 [data-theme="light"] .rmap-spoke.active,
 body.light-theme .rmap-spoke.active {
-  stroke-opacity: 0.92;
-  stroke-width: 2;
+  opacity: 1;
+  stroke-opacity: 1;
+  stroke-width: 2.2;
 }
 
 [data-theme="light"] .rmap-center-circle,
