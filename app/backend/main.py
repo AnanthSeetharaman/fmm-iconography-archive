@@ -6000,7 +6000,7 @@ def api_list_draft_batches(request: Request):
                 """
                 SELECT sl.id, sl.study_id, sl.slide_title, st.study_number,
                        sl.image_url, sl.thumbnail_url, sl.cleaned_text, sl.iconographic_tags,
-                       sl.is_public, st.series_id
+                       sl.is_public, st.series_id, sl.overview, sl.plate_text, sl.additional_notes
                 FROM study_slides sl
                 JOIN studies st ON st.id = sl.study_id
                 WHERE sl.draft_batch_id = ? AND (sl.review_status = 'draft' OR COALESCE(sl.is_enabled, TRUE) = FALSE)
@@ -6012,7 +6012,7 @@ def api_list_draft_batches(request: Request):
                 continue
             plates = []
             for pr in p_rows:
-                pid, pstid, ptitle, pstnum, pimg, pthumb, ptext, ptags, ppub, pserid = pr
+                pid, pstid, ptitle, pstnum, pimg, pthumb, ptext, ptags, ppub, pserid, pov, pptext, padd = pr
                 wc = len((ptext or "").split())
                 try:
                     tlist = json.loads(ptags) if isinstance(ptags, str) and ptags.strip().startswith("[") else []
@@ -6020,15 +6020,26 @@ def api_list_draft_batches(request: Request):
                     tlist = []
                 plates.append({
                     "id": pid,
+                    "slide_id": pid,
                     "study_id": pstid,
                     "title": ptitle or "Untitled Plate",
+                    "study_title": ptitle or "Untitled Plate",
                     "study_number": pstnum or "",
+                    "plate_badge": pstnum or "Draft",
                     "image_url": pimg or "",
                     "thumbnail_url": pthumb or pimg or "",
+                    "overview": pov or "",
+                    "plate_text": pptext or ptext or "",
+                    "cleaned_text": ptext or "",
+                    "additional_notes": padd or "",
+                    "iconographic_tags": tlist,
                     "word_count": wc,
                     "tag_count": len(tlist),
                     "is_public": bool(ppub),
+                    "is_enabled": False,
+                    "can_access": True,
                     "series_id": pserid,
+                    "series_name": bsname,
                 })
             total_draft_plates += len(plates)
             batches.append({

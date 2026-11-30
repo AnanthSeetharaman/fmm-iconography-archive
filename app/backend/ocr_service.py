@@ -354,11 +354,15 @@ def extract_plate_structured_metadata(raw_text: str, image_filename: Optional[st
             if p_match:
                 period = p_match.group(0).strip(" .,;")
         if not provenance:
-            prov_match = re.search(r"((?:Govt\.?\s+)?(?:Museum|Temple)[^.\n]*(?:,\s*[^.\n]+)*)", ln, re.I)
-            if prov_match:
-                provenance = prov_match.group(0).strip(" .–—•\t")
-            elif "museum" in ln.lower() or "temple" in ln.lower():
-                provenance = re.sub(r"^[.\-•–—\s]+", "", ln).strip()
+            if any(k in ln.lower() for k in ("museum", "temple", "gallery", "collection")):
+                cleaned_loc = re.sub(r"^[.\-•–—\s,]+", "", ln).strip(" .–—•\t")
+                # Capture full institution name including preceding city/qualifier (e.g. "Thanjavur Museum, TN")
+                prov_match = re.search(
+                    r"((?:[A-Za-z][A-Za-z.'\-]+\s+){0,4}(?:Museum|Temple|Gallery|Collection)[^.\n]*(?:,\s*[^.\n]+)*)",
+                    cleaned_loc,
+                    re.I,
+                )
+                provenance = prov_match.group(1).strip(" .–—•\t") if prov_match else cleaned_loc
 
     # 3. Extract Study Title Header
     from ocr_grouping_service import extract_study_header

@@ -3732,6 +3732,7 @@ window.loadOcrDraftBatches = async function () {
     if (!res.ok) return;
     const data = await res.json();
     const batches = data.batches || [];
+    window._ocrLoadedDraftBatches = batches;
     const totalPlates = data.total_draft_plates || 0;
     if (badge) badge.textContent = String(totalPlates);
     if (!listEl) return;
@@ -3748,13 +3749,15 @@ window.loadOcrDraftBatches = async function () {
     }
 
     listEl.innerHTML = batches.map(b => {
-      const platesHtml = (b.plates || []).map(p => `
+      const platesHtml = (b.plates || []).map((p, pIdx) => `
         <div class="ocr-draft-plate-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--paper);">
           <input type="checkbox" class="draft-plate-chk" data-batch-id="${sanitizeHTML(b.id)}" value="${sanitizeHTML(p.id)}"
             onchange="updateDraftBatchSelectedBar('${sanitizeHTML(b.id)}')" style="width:16px; height:16px; cursor:pointer; flex-shrink:0;" />
           <img src="${sanitizeHTML(formatThumbUrl(p.thumbnail_url || p.image_url, 160))}" alt=""
-            style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--line); flex-shrink:0;" />
-          <div style="flex:1; min-width:0;">
+            onclick="previewDraftPlateInPopup('${sanitizeHTML(b.id)}', ${pIdx})"
+            title="Click to inspect full plate in popup viewer"
+            style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--line); flex-shrink:0; cursor:pointer;" />
+          <div style="flex:1; min-width:0; cursor:pointer;" onclick="previewDraftPlateInPopup('${sanitizeHTML(b.id)}', ${pIdx})" title="Click to inspect full plate in popup viewer">
             <div style="font-weight:700; font-size:14px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${sanitizeHTML(p.title)}
             </div>
@@ -3764,6 +3767,11 @@ window.loadOcrDraftBatches = async function () {
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; flex-shrink:0;">
+            <button type="button" class="sample-btn"
+              onclick="previewDraftPlateInPopup('${sanitizeHTML(b.id)}', ${pIdx})"
+              style="padding:5px 10px; font-size:12px; border-color:rgba(181,139,75,0.55); color:var(--gold); font-weight:600;">
+              👁 Preview
+            </button>
             <button type="button" class="sample-btn"
               onclick="ocrPublishDraftBatch('${sanitizeHTML(b.id)}', ['${sanitizeHTML(p.id)}'])"
               style="padding:5px 10px; font-size:12px; border-color:rgba(22,163,74,0.55); color:#22c55e; background:rgba(22,163,74,0.1); font-weight:600;">
@@ -3831,6 +3839,20 @@ window.loadOcrDraftBatches = async function () {
     }).join("");
   } catch (err) {
     console.warn("Could not load draft batches:", err);
+  }
+};
+
+window.previewDraftPlateInPopup = function (batchId, plateIdx) {
+  const batches = window._ocrLoadedDraftBatches || [];
+  const batch = batches.find(b => b.id === batchId);
+  if (!batch || !Array.isArray(batch.plates) || !batch.plates[plateIdx]) return;
+  if (typeof window.openArchivalViewer === "function") {
+    window.openArchivalViewer({
+      plates: batch.plates,
+      index: plateIdx,
+      series: { id: batch.series_id, name: batch.series_name },
+      initialMode: window.innerWidth <= 900 ? "plate" : "split",
+    });
   }
 };
 

@@ -1186,6 +1186,7 @@ def run_gitd_spatial_extraction(
             """
         ).fetchall()
 
+        image_mime = "image/jpeg"
         if image_bytes is None and image_path and os.path.exists(image_path):
             try:
                 import io as _io
@@ -1197,9 +1198,11 @@ def run_gitd_spatial_extraction(
                     _buf = _io.BytesIO()
                     _im.save(_buf, format="JPEG", quality=86, optimize=True)
                     image_bytes = _buf.getvalue()
+                    image_mime = "image/jpeg"
             except Exception:
                 with open(image_path, "rb") as fh:
                     image_bytes = fh.read()
+                image_mime = "image/png" if (image_path or "").lower().endswith(".png") else "image/jpeg"
 
         client = get_genai_client()
         parsed_ai: Optional[Dict[str, Any]] = None
@@ -1302,10 +1305,16 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                 )
                 contents: List[Any] = [full_prompt]
                 if image_bytes:
-                    mime = "image/png" if (image_path or "").lower().endswith(".png") else "image/jpeg"
-                    contents.append(gtypes.Part.from_bytes(data=image_bytes, mime_type=mime))
+                    contents.append(gtypes.Part.from_bytes(data=image_bytes, mime_type=image_mime))
 
-                resp = client.models.generate_content(model=LLM_MODEL, contents=contents)
+                try:
+                    gen_cfg = gtypes.GenerateContentConfig(
+                        thinking_config=gtypes.ThinkingConfig(thinking_budget=0),
+                        response_mime_type="application/json",
+                    )
+                    resp = client.models.generate_content(model=LLM_MODEL, contents=contents, config=gen_cfg)
+                except Exception:
+                    resp = client.models.generate_content(model=LLM_MODEL, contents=contents)
                 txt = (resp.text or "").strip()
                 txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
                 txt = re.sub(r"\s*```$", "", txt).strip()
