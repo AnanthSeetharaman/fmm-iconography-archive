@@ -14173,9 +14173,20 @@ window.renderOcrGitdReviewPanel = function (plateIdx) {
   const obj = sm.object_metadata || {};
   const loc = obj.current_location || {};
   const anns = sm.annotations || [];
+  const bboxCnt = anns.filter(a => Array.isArray(a.feature_bounding_box) && a.feature_bounding_box.length === 4).length;
+  const isFallback = sm.ai_mode === "regex_fallback";
+  const aiStatusBanner = isFallback
+    ? `<div style="margin-bottom:12px; padding:10px 14px; border-radius:9px; background:rgba(220,38,38,0.12); border:1px solid rgba(220,38,38,0.45); color:#fca5a5; font-size:12.5px; line-height:1.45;">
+        <strong>⚠️ GITD V1.0 Spatial AI Fallback Active:</strong> Gemini Vision could not structure this plate (${_escHtml(sm.ai_error || "fallback")}). Categories &amp; Zoom-to-Detail bounding boxes are missing — click <strong>Discard Plate</strong> and retry once resolved.
+      </div>`
+    : `<div style="margin-bottom:12px; padding:8px 13px; border-radius:9px; background:rgba(22,163,74,0.1); border:1px solid rgba(22,163,74,0.38); color:#86efac; font-size:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span><strong>✓ GITD V1.0 Spatial AI Active</strong> &middot; ${anns.length} structured annotations &middot; ${bboxCnt} Zoom-to-Detail regions</span>
+        <span>Vertex AI Gemini</span>
+      </div>`;
 
   container.innerHTML = `
     <div class="gitd-review-wrap">
+      ${aiStatusBanner}
       <div class="gitd-review-card">
         <div class="gitd-review-eyebrow">1 · OBJECT IDENTIFICATION METADATA (STRICT EVIDENCE ONLY)</div>
         <div class="gitd-meta-grid">

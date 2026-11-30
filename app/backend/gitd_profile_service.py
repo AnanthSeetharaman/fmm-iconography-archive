@@ -1206,6 +1206,8 @@ def run_gitd_spatial_extraction(
 
         client = get_genai_client()
         parsed_ai: Optional[Dict[str, Any]] = None
+        ai_mode = "regex_fallback"
+        ai_error_msg: Optional[str] = None
 
         if client and (image_bytes or raw_ocr):
             try:
@@ -1319,7 +1321,9 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                 txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.IGNORECASE)
                 txt = re.sub(r"\s*```$", "", txt).strip()
                 parsed_ai = json.loads(txt)
+                ai_mode = "vertex_gemini"
             except Exception as e:
+                ai_error_msg = str(e)[:300]
                 print(f"[GITD_V1] Gemini Vision extraction fallback triggered: {e}")
 
         if not parsed_ai or not isinstance(parsed_ai, dict):
@@ -1363,6 +1367,8 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
             ]
             parsed_ai = {
                 "profile_id": GITD_PROFILE_ID,
+                "ai_mode": "regex_fallback",
+                "ai_error": ai_error_msg or "Gemini Vision client unavailable",
                 "series": GITD_SERIES_NAME,
                 "object_metadata": {
                     "plate_title": meta_fb.get("study_title") or "Sculptural Study",
@@ -1436,6 +1442,8 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
 
         parsed_ai["suggested_tags"] = reconciled_tags
         parsed_ai["profile_version"] = profile["version"] if profile else "1.0"
+        parsed_ai["ai_mode"] = ai_mode
+        parsed_ai["ai_error"] = ai_error_msg
         parsed_ai["verbatim_spatial_text"] = format_verbatim_spatial_text(parsed_ai.get("annotations") or [])
         parsed_ai["plate_notes_markdown"] = format_plate_notes_markdown(
             obj_meta, parsed_ai.get("plate_notes_sections") or []
