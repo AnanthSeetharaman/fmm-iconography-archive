@@ -685,9 +685,101 @@ window.openAllStudiesFromNav = function() {
   closeDesktopStudiesDropdown(false);
   closeMobileStudiesMenu();
   closeMobileNavDrawer();
+  currentSeriesDrilldownId = null;
   window._skipNextCollectionsLoad = false;
   switchTab("collections");
   window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+window.openBookViewFromNav = function() {
+  closeDesktopStudiesDropdown(false);
+  closeMobileStudiesMenu();
+  closeMobileNavDrawer();
+  // Opening Book View from navigation always shows the Bookshelf with the shared status filter
+  currentBookSeriesId = null;
+  currentBookData = null;
+  if (typeof syncSharedStudyFilter === "function") {
+    syncSharedStudyFilter(activeCollectionFilter || activeShelfFilter || "all");
+  }
+  switchTab("book_view");
+  if (typeof setLibraryViewMode === "function") {
+    setLibraryViewMode("shelves");
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+function syncSharedStudyFilter(theme) {
+  const normalized = (theme === "completed" || theme === "ongoing") ? theme : "all";
+  activeCollectionFilter = normalized;
+  activeShelfFilter = normalized;
+  document.querySelectorAll(".col-filter-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.filter === normalized);
+  });
+  document.querySelectorAll(".shelf-pill-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.filter === normalized);
+  });
+}
+
+function syncPresentationSwitchers(tabId) {
+  const isStudy = tabId === "collections";
+  const isBook = tabId === "book_view";
+  document.querySelectorAll(".pres-switch-btn").forEach(btn => {
+    const mode = btn.dataset.presMode;
+    const active = (mode === "study" && isStudy) || (mode === "book" && isBook);
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.querySelectorAll("[data-studies-mode]").forEach(card => {
+    const mode = card.dataset.studiesMode;
+    const isCurrent = (mode === "study" && isStudy) || (mode === "book" && isBook);
+    card.classList.toggle("is-current", isCurrent);
+  });
+}
+
+window.switchPresentationMode = function(mode) {
+  const sharedFilter = (state.activeTab === "book_view" ? activeShelfFilter : activeCollectionFilter) || "all";
+  syncSharedStudyFilter(sharedFilter);
+
+  if (mode === "book") {
+    if (state.activeTab === "book_view") return;
+    // Preserve current individual study when switching from Study drilldown to Book View
+    if (currentSeriesDrilldownId && typeof openSeriesBook === "function") {
+      const targetSeriesId = currentSeriesDrilldownId;
+      window._skipNextBookShelvesLoad = true;
+      switchTab("book_view");
+      openSeriesBook(targetSeriesId);
+      return;
+    }
+    // Otherwise open the Bookshelf with the shared All / Completed / Ongoing filter
+    currentBookSeriesId = null;
+    currentBookData = null;
+    switchTab("book_view");
+    if (typeof setLibraryViewMode === "function") {
+      setLibraryViewMode("shelves");
+    }
+    return;
+  }
+
+  if (mode === "study") {
+    if (state.activeTab === "collections") return;
+    // Preserve current study when switching from Book Reader to Study View
+    const readerStage = document.getElementById("bookReaderStage");
+    const inReader = readerStage && readerStage.style.display !== "none" && currentBookSeriesId;
+    if (inReader && typeof window.openStudyFromNav === "function") {
+      window.openStudyFromNav(currentBookSeriesId);
+      return;
+    }
+    // Otherwise open Study View grid with the shared All / Completed / Ongoing filter
+    currentSeriesDrilldownId = null;
+    const drillHeader = document.getElementById("seriesDrilldownHeader");
+    if (drillHeader) drillHeader.style.display = "none";
+    const heroHeader = document.getElementById("collectionsHeroHeader");
+    if (heroHeader) heroHeader.style.display = "block";
+    switchTab("collections");
+    if (loadedCollectionsData && loadedCollectionsData.length > 0 && typeof renderCollectionsGrid === "function") {
+      renderCollectionsGrid(activeCollectionFilter);
+    }
+  }
 };
 
 window.openStudyFromNav = function(seriesId) {
@@ -883,17 +975,29 @@ function switchTab(tabId, opts = {}) {
     }
   } catch (e) { }
 
-  // Update desktop navigation buttons
+  // Update desktop navigation buttons (Iconographic Studies stays highlighted on both Study View and Book View)
   document.querySelectorAll(".nav-tab-btn").forEach(b => {
-    b.classList.toggle("active", b.dataset.tab === tabId);
+    const isStudiesTrigger = b.dataset.tab === "collections";
+    const isActive = isStudiesTrigger
+      ? (tabId === "collections" || tabId === "book_view")
+      : (b.dataset.tab === tabId);
+    b.classList.toggle("active", isActive);
   });
 
   // Update mobile bottom tab buttons
   document.querySelectorAll(".mobile-tab-btn").forEach(b => {
     if (b.dataset.tab) {
-      b.classList.toggle("active", b.dataset.tab === tabId);
+      const isStudiesTab = b.dataset.tab === "collections";
+      const isActive = isStudiesTab
+        ? (tabId === "collections" || tabId === "book_view")
+        : (b.dataset.tab === tabId);
+      b.classList.toggle("active", isActive);
     }
   });
+
+  if (typeof syncPresentationSwitchers === "function") {
+    syncPresentationSwitchers(tabId);
+  }
 
   // Toggle visible pane
   document.querySelectorAll(".screen-pane").forEach(p => {
@@ -6032,14 +6136,11 @@ function renderCollectionsGrid(filterStatus) {
 }
 
 window.filterCollections = function (theme) {
-  activeCollectionFilter = theme;
-  document.querySelectorAll(".col-filter-btn").forEach(b => {
-    b.classList.toggle("active", b.dataset.filter === theme);
-  });
+  syncSharedStudyFilter(theme);
   if (currentSeriesDrilldownId) {
     backToCollections();
   }
-  renderCollectionsGrid(theme);
+  renderCollectionsGrid(activeCollectionFilter);
 };
 
 window.backToCollections = function () {
@@ -6600,6 +6701,182 @@ window.handleStudentApplySubmit = async function (event) {
   }
 };
 
+let _studentQueueCache = [];
+let _studentQueueFilter = "all";
+
+window.setStudentQueueFilter = function (filterKey) {
+  _studentQueueFilter = filterKey || "all";
+  window.renderStudentApplicationsTable();
+};
+
+window.runStudentPaymentWindowSync = async function () {
+  const btn = document.getElementById("syncStudentWindowsBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "Syncing…"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/process-student-payment-windows`, {
+      method: "POST",
+      credentials: "include",
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (typeof showToast === "function") {
+      showToast(`Checked ${data.checked} awaiting payment: ${data.reminders_24h_sent} (24h) + ${data.reminders_36h_sent} (36h) reminders sent, ${data.marked_dormant} moved to Dormant.`);
+    }
+    await window.loadStudentApplications();
+  } catch (err) {
+    alert("Sync failed: " + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Sync Reminders & Dormancy"; }
+  }
+};
+
+window.renderStudentApplicationsTable = function () {
+  const container = document.getElementById("studentQueueContainer");
+  const filterBar = document.getElementById("studentQueueFilterBar");
+  if (!container) return;
+  const apps = _studentQueueCache || [];
+
+  const counts = {
+    all: apps.length,
+    pending: apps.filter(a => a.workflow_state === "pending").length,
+    awaiting_payment: apps.filter(a => a.workflow_state === "awaiting_payment").length,
+    dormant: apps.filter(a => a.workflow_state === "dormant").length,
+    active: apps.filter(a => a.workflow_state === "active").length,
+    rejected: apps.filter(a => a.workflow_state === "rejected").length,
+  };
+
+  if (filterBar) {
+    const pills = [
+      { key: "all", label: `All (${counts.all})` },
+      { key: "pending", label: `Pending Review (${counts.pending})` },
+      { key: "awaiting_payment", label: `Awaiting Payment 48h (${counts.awaiting_payment})` },
+      { key: "dormant", label: `Dormant (${counts.dormant})` },
+      { key: "active", label: `Active (${counts.active})` },
+      { key: "rejected", label: `Rejected (${counts.rejected})` },
+    ];
+    filterBar.innerHTML = pills.map(p => `
+      <button type="button" class="sample-btn ${_studentQueueFilter === p.key ? "active" : ""}"
+        onclick="setStudentQueueFilter('${p.key}')"
+        style="padding:5px 11px; font-size:11.5px; ${_studentQueueFilter === p.key ? "background:var(--gold,#ebc46f); color:#12100d; font-weight:700; border-color:var(--gold,#ebc46f);" : ""}">
+        ${p.label}
+      </button>
+    `).join("");
+  }
+
+  const filtered = _studentQueueFilter === "all"
+    ? apps
+    : apps.filter(a => a.workflow_state === _studentQueueFilter);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div style="text-align:center; padding:42px 20px; color:var(--muted); font-size:13.5px;">
+        <img src="assets/icons/padma-scholar.svg" class="fmm-icon" style="width:38px; height:38px; opacity:0.6; margin-bottom:10px;" alt="" />
+        <div style="font-weight:600; color:var(--ink); font-size:15px; margin-bottom:4px;">No Student Applications in This View</div>
+        <p style="margin:0 auto; max-width:440px; line-height:1.5; color:var(--muted); font-size:13px;">
+          ${apps.length === 0
+            ? "When students submit their academic ID cards during onboarding, they will appear here for ID validation, 48-hour payment tracking, and activation."
+            : "Switch filter pills above to inspect other lifecycle stages."}
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  const stateMeta = {
+    pending: { label: "Pending Review", bg: "rgba(234,179,8,0.16)", fg: "#eab308" },
+    awaiting_payment: { label: "Awaiting Payment (48h)", bg: "rgba(245,158,11,0.16)", fg: "#f59e0b" },
+    dormant: { label: "Dormant (>48h Unpaid)", bg: "rgba(148,163,184,0.16)", fg: "#94a3b8" },
+    active: { label: "Active Student", bg: "rgba(34,197,94,0.16)", fg: "#22c55e" },
+    rejected: { label: "Rejected", bg: "rgba(239,68,68,0.16)", fg: "#ef4444" },
+  };
+
+  container.innerHTML = `
+    <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--line); color:var(--muted); font-size:11px; text-transform:uppercase;">
+          <th style="padding:10px 8px;">Applicant</th>
+          <th style="padding:10px 8px;">Institution &amp; ID</th>
+          <th style="padding:10px 8px;">ID Proof</th>
+          <th style="padding:10px 8px;">Lifecycle &amp; 48h Window</th>
+          <th style="padding:10px 8px; text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map(a => {
+          const wf = a.workflow_state || "pending";
+          const sm = stateMeta[wf] || stateMeta.pending;
+          let windowSub = "";
+          if (wf === "awaiting_payment") {
+            const hrs = typeof a.hours_remaining === "number" ? a.hours_remaining : null;
+            const hrsTxt = hrs !== null
+              ? (hrs > 0 ? `${Math.ceil(hrs)}h left` : "Window expired (sync pending)")
+              : "48h window active";
+            windowSub = `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${hrsTxt} &middot; ${a.reminder_count || 0}/2 reminders (24h/36h)</div>`;
+          } else if (wf === "dormant") {
+            windowSub = `<div style="font-size:11px; color:var(--muted); margin-top:4px;">ID still approved &middot; self-activates on payment</div>`;
+          } else if (wf === "rejected" && a.review_notes) {
+            windowSub = `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Note: ${sanitizeHTML(a.review_notes)}</div>`;
+          }
+
+          let actionsHtml = "";
+          if (wf === "pending") {
+            actionsHtml = `
+              <button type="button" class="btn-primary" onclick="reviewStudentApplication('${a.id}', 'approve')" style="padding:5px 11px; font-size:11.5px; margin:2px;">✓ Approve (48h)</button>
+              <button type="button" class="btn-secondary" onclick="reviewStudentApplication('${a.id}', 'reject')" style="padding:5px 10px; font-size:11.5px; margin:2px; color:var(--danger); border-color:var(--danger);">Reject</button>
+            `;
+          } else if (wf === "awaiting_payment") {
+            actionsHtml = `
+              <button type="button" class="sample-btn" onclick="reviewStudentApplication('${a.id}', 'resend_payment')" style="padding:5px 10px; font-size:11.5px; margin:2px;">Resend Link</button>
+              <button type="button" class="btn-primary" onclick="reviewStudentApplication('${a.id}', 'activate')" style="padding:5px 11px; font-size:11.5px; margin:2px;">✓ Activate</button>
+            `;
+          } else if (wf === "dormant") {
+            actionsHtml = `
+              <button type="button" class="sample-btn" onclick="reviewStudentApplication('${a.id}', 'reopen_window')" style="padding:5px 10px; font-size:11.5px; margin:2px;">Re-open 48h</button>
+              <button type="button" class="btn-primary" onclick="reviewStudentApplication('${a.id}', 'activate')" style="padding:5px 11px; font-size:11.5px; margin:2px;">✓ Activate</button>
+            `;
+          } else if (wf === "rejected") {
+            actionsHtml = `
+              <button type="button" class="sample-btn" onclick="reviewStudentApplication('${a.id}', 'approve')" style="padding:5px 10px; font-size:11.5px; margin:2px;">Approve (48h)</button>
+            `;
+          } else {
+            actionsHtml = `<span style="font-size:11.5px; color:#22c55e; font-weight:600;">Active (${sanitizeHTML(a.verified_by || "verified")})</span>`;
+          }
+
+          return `
+            <tr style="border-bottom:1px solid var(--line);">
+              <td style="padding:12px 8px;">
+                <strong>${sanitizeHTML(a.full_name || "Student")}</strong><br/>
+                <span style="font-size:11.5px; color:var(--muted);">${sanitizeHTML(a.email || "")}</span>
+                ${a.llm_name ? `<br/><span style="font-size:11px; color:#60a5fa; font-weight:600;">Card Name: ${sanitizeHTML(a.llm_name)}</span>` : ""}
+              </td>
+              <td style="padding:12px 8px;">
+                <strong>${sanitizeHTML(a.institution_name || "N/A")}</strong>
+                ${a.llm_id_number ? `<br/><span style="font-size:11px; color:var(--muted);">ID No: ${sanitizeHTML(a.llm_id_number)}</span>` : ""}
+              </td>
+              <td style="padding:12px 8px;">
+                ${a.id_proof_url ? `
+                  <a href="${formatImageUrl(a.id_proof_url)}" target="_blank" rel="noopener" class="sample-btn" style="padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px;">
+                    <img src="assets/icons/drishti-lens.svg" class="fmm-icon" style="width:12px; height:12px;" alt="" /> View ID
+                  </a>
+                ` : '<span style="color:var(--muted);">No document</span>'}
+              </td>
+              <td style="padding:12px 8px;">
+                <span class="badge" style="background:${sm.bg}; color:${sm.fg}; font-size:11px; font-weight:700;">
+                  ${sm.label}
+                </span>
+                ${windowSub}
+              </td>
+              <td style="padding:12px 8px; text-align:right; white-space:nowrap;">
+                ${actionsHtml}
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+};
+
 window.loadStudentApplications = async function () {
   const container = document.getElementById("studentQueueContainer");
   if (!container) return;
@@ -6612,7 +6889,7 @@ window.loadStudentApplications = async function () {
   `;
 
   try {
-    const res = await fetch(`${API_BASE}/api/admin/student-applications`);
+    const res = await fetch(`${API_BASE}/api/admin/student-applications`, { credentials: "include" });
     if (res.status === 403 || res.status === 401) {
       container.innerHTML = `
         <div style="text-align:center; padding:40px 20px; max-width:480px; margin:0 auto;">
@@ -6625,9 +6902,6 @@ window.loadStudentApplications = async function () {
             <button class="btn-primary" onclick="openAuthModal()" style="padding:9px 18px; font-size:12.5px;">
               <span><img src="assets/icons/kunchika-key.svg" class="fmm-icon" alt="" /></span> Sign In
             </button>
-            <button class="btn-secondary" onclick="executeDemoLogin('admin')" style="padding:9px 18px; font-size:12.5px;">
-              <span><img src="assets/icons/chola-seal.svg" class="fmm-icon" alt="" /></span> Quick Admin Demo
-            </button>
           </div>
         </div>
       `;
@@ -6636,82 +6910,20 @@ window.loadStudentApplications = async function () {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const apps = data.applications || [];
+    _studentQueueCache = apps;
 
-    // Update KPI metric counters
-    const pendingCount = apps.filter(a => a.verification_status === 'pending' || a.verification_status === 'submitted').length;
-    const approvedCount = apps.filter(a => a.verification_status === 'approved').length;
-    const elPending = document.getElementById("statPendingStudents");
-    if (elPending) elPending.textContent = pendingCount;
-    const elApproved = document.getElementById("statApprovedStudents");
-    if (elApproved) elApproved.textContent = approvedCount;
-    const elTotal = document.getElementById("statTotalStudents");
-    if (elTotal) elTotal.textContent = apps.length;
+    const pendingCount = apps.filter(a => a.workflow_state === "pending").length;
+    const awaitingCount = apps.filter(a => a.workflow_state === "awaiting_payment").length;
+    const dormantCount = apps.filter(a => a.workflow_state === "dormant").length;
+    const activeCount = apps.filter(a => a.workflow_state === "active").length;
 
-    if (apps.length === 0) {
-      container.innerHTML = `
-        <div style="text-align:center; padding:48px 20px; color:var(--muted); font-size:13.5px;">
-          <img src="assets/icons/padma-scholar.svg" class="fmm-icon" style="width:40px; height:40px; opacity:0.6; margin-bottom:12px;" alt="" />
-          <div style="font-weight:600; color:var(--ink); font-size:15px; margin-bottom:4px;">No Student Applications in Queue</div>
-          <p style="margin:0 auto; max-width:440px; line-height:1.5; color:var(--muted); font-size:13px;">When students submit their academic ID cards during onboarding, their credentials and Gemini Vision-extracted verifications will appear here for review and one-click approval.</p>
-        </div>
-      `;
-      return;
-    }
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setVal("statPendingStudents", pendingCount);
+    setVal("statAwaitingPaymentStudents", awaitingCount);
+    setVal("statDormantStudents", dormantCount);
+    setVal("statApprovedStudents", activeCount);
 
-    container.innerHTML = `
-      <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">
-        <thead>
-          <tr style="border-bottom:1px solid var(--line); color:var(--muted); font-size:11px; text-transform:uppercase;">
-            <th style="padding:10px 8px;">Applicant</th>
-            <th style="padding:10px 8px;">Institution</th>
-            <th style="padding:10px 8px;">ID Proof Document</th>
-            <th style="padding:10px 8px;">Status</th>
-            <th style="padding:10px 8px; text-align:right;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${apps.map(a => `
-            <tr style="border-bottom:1px solid var(--line);">
-              <td style="padding:12px 8px;">
-                <strong>${sanitizeHTML(a.full_name || 'Student')}</strong><br/>
-                <span style="font-size:11.5px; color:var(--muted);">${sanitizeHTML(a.email || '')}</span>
-                ${a.llm_name ? `<br/><span style="font-size:11px; color:#2563eb; font-weight:600;">🤖 Card Name: ${sanitizeHTML(a.llm_name)}</span>` : ''}
-              </td>
-              <td style="padding:12px 8px;">
-                <strong>${sanitizeHTML(a.institution_name || 'N/A')}</strong>
-                ${a.llm_id_number ? `<br/><span style="font-size:11px; color:var(--muted);">ID No: ${sanitizeHTML(a.llm_id_number)}</span>` : ''}
-                ${a.llm_notes ? `<br/><span style="font-size:10.5px; color:var(--ink-soft); font-style:italic;">${sanitizeHTML(a.llm_notes)}</span>` : ''}
-              </td>
-              <td style="padding:12px 8px;">
-                ${a.id_proof_url ? `
-                  <a href="${formatImageUrl(a.id_proof_url)}" target="_blank" class="sample-btn" style="padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px;">
-                    <img src="assets/icons/drishti-lens.svg" class="fmm-icon" style="width:12px; height:12px;" alt="" /> View ID Proof
-                  </a>
-                ` : '<span style="color:var(--muted);">No document</span>'}
-              </td>
-              <td style="padding:12px 8px;">
-                <span class="badge" style="background:${a.verification_status === 'approved' ? 'rgba(34,197,94,0.15)' : 'rgba(234,179,8,0.15)'}; color:${a.verification_status === 'approved' ? '#15803d' : '#a16207'}; font-size:11px; font-weight:700;">
-                  ${sanitizeHTML(a.verification_status || 'pending')}
-                </span>
-                ${a.llm_status ? `<div style="font-size:10px; color:#16a34a; font-weight:600; margin-top:2px;">✓ ${sanitizeHTML(a.llm_status)}</div>` : ''}
-              </td>
-              <td style="padding:12px 8px; text-align:right;">
-                ${a.verification_status === 'pending' || a.verification_status === 'submitted' ? `
-                  <button class="btn-primary" onclick="reviewStudentApplication('${a.id}', 'approve')" style="padding:5px 12px; font-size:11.5px; margin-right:4px;">
-                    ✓ Approve (&#8377;350)
-                  </button>
-                  <button class="btn-secondary" onclick="reviewStudentApplication('${a.id}', 'reject')" style="padding:5px 10px; font-size:11.5px; color:var(--danger); border-color:var(--danger);">
-                    Reject
-                  </button>
-                ` : `
-                  <span style="font-size:11.5px; color:var(--muted);">Processed (${sanitizeHTML(a.verified_by || 'curator')})</span>
-                `}
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    `;
+    window.renderStudentApplicationsTable();
   } catch (err) {
     console.error("Failed to load applications:", err);
     container.innerHTML = `<div style="color:var(--danger); padding:20px;">Failed to load queue: ${err.message}</div>`;
@@ -6719,25 +6931,77 @@ window.loadStudentApplications = async function () {
 };
 
 window.reviewStudentApplication = async function (subId, action) {
-  if (!confirm(`Are you sure you want to ${action.toUpperCase()} this student application?`)) return;
+  let notes = null;
+  if (action === "reject") {
+    const r = prompt("Optional rejection reason to include in the student's email (leave blank for standard notice):", "");
+    if (r === null) return;
+    notes = r.trim() || null;
+  } else if (action === "activate") {
+    if (!confirm("Confirm that payment has been received and activate this Student Scholar membership?")) return;
+  } else if (action === "reopen_window") {
+    if (!confirm("Re-open a fresh 48-hour payment window and email a new signed payment link to this dormant student?")) return;
+  } else if (action === "approve") {
+    if (!confirm("Approve Student ID and send the 48-hour payment link email (with 24h & 36h reminders)?")) return;
+  }
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/student-applications/${subId}/review`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: action })
+      body: JSON.stringify({ action: action, notes: notes })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Review action failed");
 
     if (typeof showToast === "function") {
-      showToast(data.message || `Application ${action}d successfully`);
+      showToast(data.message || `Action '${action}' completed`);
     }
     loadStudentApplications();
   } catch (err) {
     alert("Error processing review: " + err.message);
   }
 };
+
+window.checkStudentPaymentLinkBanner = async function () {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tok = params.get("student_pay");
+    if (!tok) return;
+    const res = await fetch(`${API_BASE}/api/student/payment-link/validate?token=${encodeURIComponent(tok)}`);
+    const data = await res.json();
+    const memberTab = document.getElementById("tab-member");
+    if (!memberTab) return;
+    let banner = document.getElementById("studentPaymentLinkBanner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "studentPaymentLinkBanner";
+      banner.style.cssText = "max-width:780px; margin:0 auto 18px; padding:14px 18px; border-radius:12px; font-size:13.5px; line-height:1.55;";
+      memberTab.insertBefore(banner, memberTab.firstChild);
+    }
+    if (data.valid) {
+      banner.style.background = "rgba(22, 163, 74, 0.14)";
+      banner.style.border = "1px solid rgba(22, 163, 74, 0.45)";
+      banner.style.color = "#dcfce7";
+      banner.innerHTML = `<strong>&#10003; Student ID Verified &mdash; 48h Payment Window Active:</strong> ${_escHtml(data.message)}`;
+    } else if (data.state === "already_active") {
+      banner.style.background = "rgba(22, 163, 74, 0.14)";
+      banner.style.border = "1px solid rgba(22, 163, 74, 0.45)";
+      banner.style.color = "#dcfce7";
+      banner.innerHTML = `<strong>&#10003; Active Membership:</strong> ${_escHtml(data.message)}`;
+    } else {
+      banner.style.background = "rgba(245, 158, 11, 0.14)";
+      banner.style.border = "1px solid rgba(245, 158, 11, 0.45)";
+      banner.style.color = "#fef3c7";
+      banner.innerHTML = `<strong>Payment Link Expired (Dormant Application):</strong> ${_escHtml(data.message)}`;
+    }
+  } catch (e) {}
+};
+if (typeof window !== "undefined") {
+  window.addEventListener("DOMContentLoaded", () => {
+    setTimeout(() => { if (typeof window.checkStudentPaymentLinkBanner === "function") window.checkStudentPaymentLinkBanner(); }, 150);
+  });
+}
 
 
 // ============================================================================
@@ -8651,14 +8915,47 @@ window.setLibraryViewMode = function(mode) {
     if (btnShelves) btnShelves.classList.remove("active");
     if (btnReader) btnReader.classList.add("active");
     if (filterStrip) filterStrip.style.display = "none";
+    applyBookPaperTone();
   }
 };
 
+function applyBookPaperTone(explicitTone) {
+  let tone = explicitTone;
+  if (!tone) {
+    try {
+      tone = localStorage.getItem("fmm_book_paper_tone") || "dark";
+    } catch (_) {
+      tone = "dark";
+    }
+  }
+  const normalized = tone === "parchment" ? "parchment" : "dark";
+  const readerStage = document.getElementById("bookReaderStage");
+  if (readerStage) {
+    readerStage.setAttribute("data-book-paper", normalized);
+  }
+  const btn = document.getElementById("btnBookPaperTone");
+  const label = document.getElementById("bookPaperToneLabel");
+  if (btn) {
+    btn.classList.toggle("active", normalized === "parchment");
+    btn.setAttribute("aria-pressed", normalized === "parchment" ? "true" : "false");
+  }
+  if (label) {
+    label.textContent = normalized === "parchment" ? "🌙 Dark Paper" : "📜 Warm Parchment";
+  }
+}
+
+window.toggleBookPaperTone = function() {
+  const readerStage = document.getElementById("bookReaderStage");
+  const current = (readerStage && readerStage.getAttribute("data-book-paper")) || "dark";
+  const next = current === "parchment" ? "dark" : "parchment";
+  try {
+    localStorage.setItem("fmm_book_paper_tone", next);
+  } catch (_) {}
+  applyBookPaperTone(next);
+};
+
 window.filterBookShelves = function(theme) {
-  activeShelfFilter = theme;
-  document.querySelectorAll(".shelf-pill-btn").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.filter === theme);
-  });
+  syncSharedStudyFilter(theme);
   renderShelvesRack();
 };
 
@@ -8907,16 +9204,24 @@ window.openSeriesBook = async function(seriesId, initialStudyId = null) {
     // Setup Table of Contents
     populateBookToc(chapters);
 
-    // Initial page position
-    currentBookPageIndex = 0;
+    // Initial page position: start on the Closed Hardcover Front Cover unless jumping to a specific study
     if (initialStudyId) {
       const chIdx = chapters.findIndex(c => c.study_id === initialStudyId);
       if (chIdx !== -1) {
-        currentBookPageIndex = chapters[chIdx].first_plate_index;
+        const targetIdx = chapters[chIdx].first_plate_index;
+        const firstInside = getBookFirstInsideIndex(currentBookData);
+        isBookCoverClosed = false;
+        isBookOpeningEndpaper = usesOpeningEndpaper() && (targetIdx <= firstInside);
+        currentBookPageIndex = isBookOpeningEndpaper ? firstInside : alignInsideBookIndex(targetIdx);
+      } else {
+        isBookCoverClosed = true;
+        isBookOpeningEndpaper = false;
+        currentBookPageIndex = 0;
       }
-    }
-    if (isPlatesOnlyMode && currentBookPageIndex % 2 !== 0) {
-      currentBookPageIndex = Math.max(0, currentBookPageIndex - 1);
+    } else {
+      isBookCoverClosed = true;
+      isBookOpeningEndpaper = false;
+      currentBookPageIndex = 0;
     }
 
     // Sync default toolbar button states (Plates Only + Two-Page View)
@@ -8998,10 +9303,69 @@ window.filterBookToc = function(query) {
   });
 };
 
+let isBookCoverClosed = true;
+let isBookOpeningEndpaper = false;
+
+function bookHasTitlePlate(bookData) {
+  return Boolean(bookData && Array.isArray(bookData.plates) && bookData.plates[0] && bookData.plates[0].is_front_matter);
+}
+
+function getBookFirstInsideIndex(bookData) {
+  if (!bookData || !Array.isArray(bookData.plates)) return 0;
+  return (bookHasTitlePlate(bookData) && bookData.plates.length > 1) ? 1 : 0;
+}
+
+function usesOpeningEndpaper() {
+  return Boolean(isPlatesOnlyMode && isEffectivelyDualPage());
+}
+
+function alignInsideBookIndex(targetIdx) {
+  const firstInside = getBookFirstInsideIndex(currentBookData);
+  const clamped = Math.max(firstInside, targetIdx);
+  if (usesOpeningEndpaper()) {
+    if (clamped <= firstInside) return firstInside;
+    const pairStart = firstInside + 1;
+    return pairStart + Math.floor(Math.max(0, clamped - pairStart) / 2) * 2;
+  }
+  return clamped;
+}
+
+window.openClosedBookCover = function() {
+  if (!currentBookData || !isBookCoverClosed || isPageTurnAnimating) return;
+  isBookCoverClosed = false;
+  currentBookPageIndex = getBookFirstInsideIndex(currentBookData);
+  isBookOpeningEndpaper = usesOpeningEndpaper();
+  const binder = document.getElementById("antiqueBookBinder");
+  if (binder) {
+    binder.classList.remove("book-opening-anim");
+    void binder.offsetWidth;
+    binder.classList.add("book-opening-anim");
+    setTimeout(() => binder.classList.remove("book-opening-anim"), 380);
+  }
+  renderBookSpread();
+};
+
+function closeBookToCover() {
+  if (!currentBookData || isBookCoverClosed || isPageTurnAnimating) return;
+  isBookCoverClosed = true;
+  isBookOpeningEndpaper = false;
+  currentBookPageIndex = 0;
+  renderBookSpread();
+}
+
 window.jumpToBookChapter = function(chapterIndex) {
   if (!currentBookData || !currentBookData.chapters[chapterIndex]) return;
   const targetPlateIdx = currentBookData.chapters[chapterIndex].first_plate_index;
-  currentBookPageIndex = isPlatesOnlyMode ? Math.floor(targetPlateIdx / 2) * 2 : targetPlateIdx;
+  const firstInside = getBookFirstInsideIndex(currentBookData);
+  if (targetPlateIdx === 0 && bookHasTitlePlate(currentBookData)) {
+    isBookCoverClosed = true;
+    isBookOpeningEndpaper = false;
+    currentBookPageIndex = 0;
+  } else {
+    isBookCoverClosed = false;
+    isBookOpeningEndpaper = usesOpeningEndpaper() && (targetPlateIdx <= firstInside);
+    currentBookPageIndex = isBookOpeningEndpaper ? firstInside : alignInsideBookIndex(targetPlateIdx);
+  }
   
   const drawer = document.getElementById("bookTocDrawer");
   if (drawer) drawer.classList.remove("open");
@@ -9013,9 +9377,11 @@ let isPlatesOnlyMode = true;
 
 window.toggleTomeMode = function() {
   isPlatesOnlyMode = !isPlatesOnlyMode;
-  if (isPlatesOnlyMode) {
-    if (currentBookPageIndex % 2 !== 0) {
-      currentBookPageIndex = Math.max(0, currentBookPageIndex - 1);
+  if (!isBookCoverClosed) {
+    const firstInside = getBookFirstInsideIndex(currentBookData);
+    isBookOpeningEndpaper = usesOpeningEndpaper() && (currentBookPageIndex <= firstInside);
+    if (isPlatesOnlyMode && !isBookOpeningEndpaper) {
+      currentBookPageIndex = alignInsideBookIndex(currentBookPageIndex);
     }
   }
   const btn = document.getElementById("btnTomeMode");
@@ -9040,13 +9406,29 @@ window.toggleBookSpreadMode = function() {
   if (label) {
     label.textContent = isDualSpreadMode ? "📖 Two-Page View" : "📄 Single-Page View";
   }
+  if (!isBookCoverClosed) {
+    const firstInside = getBookFirstInsideIndex(currentBookData);
+    isBookOpeningEndpaper = usesOpeningEndpaper() && (currentBookPageIndex <= firstInside);
+    if (!isBookOpeningEndpaper && usesOpeningEndpaper()) {
+      currentBookPageIndex = alignInsideBookIndex(currentBookPageIndex);
+    }
+  }
   renderBookSpread();
 };
 
 window.onScrubberSlide = function(val) {
   const targetIdx = parseInt(val, 10) - 1;
   if (isNaN(targetIdx) || !currentBookData || !currentBookData.plates[targetIdx]) return;
-  currentBookPageIndex = isPlatesOnlyMode ? Math.floor(targetIdx / 2) * 2 : targetIdx;
+  const firstInside = getBookFirstInsideIndex(currentBookData);
+  if (targetIdx === 0 && bookHasTitlePlate(currentBookData)) {
+    isBookCoverClosed = true;
+    isBookOpeningEndpaper = false;
+    currentBookPageIndex = 0;
+  } else {
+    isBookCoverClosed = false;
+    isBookOpeningEndpaper = usesOpeningEndpaper() && (targetIdx <= firstInside);
+    currentBookPageIndex = isBookOpeningEndpaper ? firstInside : alignInsideBookIndex(targetIdx);
+  }
   renderBookSpread();
 };
 
@@ -9206,7 +9588,21 @@ function animateBookPageTurn(direction, targetIndex) {
 
 window.turnBookNext = function() {
   if (!currentBookData || isPageTurnAnimating) return;
+  if (isBookCoverClosed) {
+    openClosedBookCover();
+    return;
+  }
   const total = currentBookData.plates.length;
+  if (isBookOpeningEndpaper && usesOpeningEndpaper()) {
+    const nextIndex = getBookFirstInsideIndex(currentBookData) + 1;
+    if (nextIndex >= total) {
+      showToast("You have reached the final plate of this book.");
+      return;
+    }
+    isBookOpeningEndpaper = false;
+    animateBookPageTurn("next", nextIndex);
+    return;
+  }
   const step = (isPlatesOnlyMode && isEffectivelyDualPage()) ? 2 : 1;
   const nextIndex = currentBookPageIndex + step;
   if (nextIndex >= total) {
@@ -9218,12 +9614,31 @@ window.turnBookNext = function() {
 
 window.turnBookPrev = function() {
   if (!currentBookData || isPageTurnAnimating) return;
-  const step = (isPlatesOnlyMode && isEffectivelyDualPage()) ? 2 : 1;
-  if (currentBookPageIndex <= 0) {
-    showToast("You are at the first plate of this book.");
+  if (isBookCoverClosed) {
+    showToast("You are on the front cover of this book.");
     return;
   }
-  const prevIndex = Math.max(0, currentBookPageIndex - step);
+  const firstInside = getBookFirstInsideIndex(currentBookData);
+  if (isBookOpeningEndpaper && usesOpeningEndpaper()) {
+    closeBookToCover();
+    return;
+  }
+  if (usesOpeningEndpaper()) {
+    const pairStart = firstInside + 1;
+    if (currentBookPageIndex <= pairStart) {
+      isBookOpeningEndpaper = true;
+      animateBookPageTurn("prev", firstInside);
+      return;
+    }
+    const prevIndex = Math.max(pairStart, currentBookPageIndex - 2);
+    animateBookPageTurn("prev", prevIndex);
+    return;
+  }
+  if (currentBookPageIndex <= firstInside) {
+    closeBookToCover();
+    return;
+  }
+  const prevIndex = Math.max(firstInside, currentBookPageIndex - 1);
   animateBookPageTurn("prev", prevIndex);
 };
 
@@ -9383,9 +9798,114 @@ function renderBookSpread() {
   if (!currentBookData || !currentBookData.plates || currentBookData.plates.length === 0) return;
 
   const totalPlates = currentBookData.plates.length;
-  const plate = currentBookData.plates[currentBookPageIndex];
   const ser = currentBookData.series || {};
+  const binderEl = document.getElementById("antiqueBookBinder");
+  if (binderEl) {
+    binderEl.classList.toggle("is-cover-closed", isBookCoverClosed);
+  }
+
+  // ===========================================================================
+  // CLOSED HARDCOVER FRONT COVER (Physical Book Opening Experience)
+  // ===========================================================================
+  if (isBookCoverClosed) {
+    const hasTitle = bookHasTitlePlate(currentBookData);
+    const titlePlate = currentBookData.plates[0];
+    const contentPlatesCount = currentBookData.plates.filter(x => !x.is_front_matter).length || totalPlates;
+    const allBooksList = (loadedCollectionsData || []).filter(s => (s.total_plates || s.total_slides || 0) > 0);
+    const bookIdx = allBooksList.findIndex(b => b.id === ser.id);
+    const bookNumber = bookIdx >= 0 ? bookIdx + 1 : (ser.id || 1);
+    const seriesCatalogEntry = (loadedCollectionsData || []).find(s => s.id === ser.id) || {};
+
+    const volEl = document.getElementById("readerVolumeBadge");
+    const titleEl = document.getElementById("readerTomeTitle");
+    const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
+    if (volEl) volEl.textContent = `Book ${bookNumber}`;
+    if (titleEl) titleEl.textContent = ser.name || "Iconographic Study";
+    if (chapPillLabel) chapPillLabel.textContent = `Front Cover · ${ser.name || "Iconographic Study"}`;
+
+    const coverImg = document.getElementById("bookClosedCoverImg");
+    const artFrame = coverImg ? coverImg.closest(".book-cover-art-frame") : null;
+    const jacketOverlay = document.getElementById("bookCoverJacketOverlay");
+    const jacketTitle = document.getElementById("bookCoverJacketTitle");
+    const jacketMeta = document.getElementById("bookCoverJacketMeta");
+
+    if (hasTitle && titlePlate) {
+      // Dedicated Title Plate serves directly as the physical book cover
+      if (artFrame) artFrame.classList.remove("is-synthetic-cover");
+      if (jacketOverlay) jacketOverlay.style.display = "none";
+      if (coverImg) {
+        const coverSrc = formatThumbUrl(titlePlate.image_url || titlePlate.thumbnail_url, 960);
+        if (coverImg.dataset.loadedSrc !== coverSrc) {
+          coverImg.src = coverSrc;
+          coverImg.dataset.loadedSrc = coverSrc;
+        }
+        coverImg.alt = `${ser.name || "Book"} — Front Cover`;
+      }
+    } else {
+      // Edge case (e.g. God is in the Details): use Series Cover Artwork with hardcover jacket title
+      if (artFrame) artFrame.classList.add("is-synthetic-cover");
+      if (jacketOverlay) jacketOverlay.style.display = "flex";
+      if (jacketTitle) jacketTitle.textContent = ser.name || "Iconographic Study";
+      if (jacketMeta) jacketMeta.textContent = `${contentPlatesCount} Archival Plates · Click to Open`;
+      const seriesArtUrl =
+        ser.cover_image || ser.cover_url ||
+        seriesCatalogEntry.cover_image || seriesCatalogEntry.cover_url ||
+        (titlePlate && (titlePlate.image_url || titlePlate.thumbnail_url)) ||
+        "assets/shilpa_shastra_iconography.jpg";
+      if (coverImg) {
+        const coverSrc = formatThumbUrl(seriesArtUrl, 960);
+        if (coverImg.dataset.loadedSrc !== coverSrc) {
+          coverImg.src = coverSrc;
+          coverImg.dataset.loadedSrc = coverSrc;
+        }
+        coverImg.alt = `${ser.name || "Book"} — Series Cover`;
+      }
+    }
+
+    // Update Scrubber & Nav buttons for Closed Cover
+    const slider = document.getElementById("bookProgressSlider");
+    const currentPlateLabel = document.getElementById("scrubberCurrentPlate");
+    const currentChapterLabel = document.getElementById("scrubberCurrentChapter");
+    const percentLabel = document.getElementById("scrubberPercent");
+    if (slider) slider.value = 1;
+    if (currentPlateLabel) currentPlateLabel.textContent = `Front Cover · ${totalPlates} plates`;
+    if (currentChapterLabel) currentChapterLabel.textContent = `${ser.name || "Archival Study"} — Click cover or Next to open`;
+    if (percentLabel) percentLabel.textContent = "0%";
+
+    const btnPrev = document.getElementById("btnBookPrev");
+    const btnNext = document.getElementById("btnBookNext");
+    const btnScrubberPrev = document.getElementById("btnScrubberPrev");
+    const btnScrubberNext = document.getElementById("btnScrubberNext");
+    if (btnPrev) btnPrev.disabled = true;
+    if (btnNext) btnNext.disabled = false;
+    if (btnScrubberPrev) btnScrubberPrev.disabled = true;
+    if (btnScrubberNext) btnScrubberNext.disabled = false;
+
+    // Prefetch first inside spread so opening the book is instant
+    try {
+      const firstInside = getBookFirstInsideIndex(currentBookData);
+      [firstInside, firstInside + 1].forEach(pIdx => {
+        const p = currentBookData.plates[pIdx];
+        if (p) {
+          const src = formatThumbUrl(p.image_url || p.thumbnail_url, 960);
+          if (src) {
+            const pre = new Image();
+            pre.decoding = "async";
+            pre.src = src;
+          }
+        }
+      });
+    } catch (_) {}
+    return;
+  }
+
+  const plate = currentBookData.plates[currentBookPageIndex];
   const chapters = currentBookData.chapters || [];
+  const showEndpaperLeft = Boolean(isBookOpeningEndpaper && usesOpeningEndpaper());
+  const leftPageEl = document.getElementById("bookLeftPage");
+  if (leftPageEl) {
+    leftPageEl.classList.toggle("is-endpaper-verso", showEndpaperLeft);
+  }
 
   // Find active chapter
   let activeChapterIdx = 0;
@@ -9528,7 +10048,7 @@ function renderBookSpread() {
     if (rightPlateBadge) rightPlateBadge.style.display = "inline-block";
     if (tierFlagEl) tierFlagEl.style.display = "none";
 
-    const facingIdx = currentBookPageIndex + 1;
+    const facingIdx = showEndpaperLeft ? currentBookPageIndex : (currentBookPageIndex + 1);
     const rightBorder = rightPlateImg ? rightPlateImg.closest(".plate-ornate-border") : null;
     const rightActions = rightBorder ? rightBorder.querySelector(".plate-overlay-actions") : null;
     let rightLockGate = rightBorder ? rightBorder.querySelector(".book-plate-locked-gate") : null;
@@ -9680,9 +10200,15 @@ function renderBookSpread() {
 
   if (slider) slider.value = currentBookPageIndex + 1;
   if (currentPlateLabel) {
-    currentPlateLabel.textContent = (isPlatesOnlyMode && isEffectivelyDualPage() && (currentBookPageIndex + 1 < totalPlates))
-      ? `Plates ${currentBookPageIndex + 1}–${currentBookPageIndex + 2} of ${totalPlates}`
-      : `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+    if (showEndpaperLeft) {
+      currentPlateLabel.textContent = isLeftFm
+        ? `Endpaper · ${padPlate}`
+        : `Endpaper · Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+    } else {
+      currentPlateLabel.textContent = (isPlatesOnlyMode && isEffectivelyDualPage() && (currentBookPageIndex + 1 < totalPlates))
+        ? `Plates ${currentBookPageIndex + 1}–${currentBookPageIndex + 2} of ${totalPlates}`
+        : `Plate ${currentBookPageIndex + 1} of ${totalPlates}`;
+    }
   }
   if (currentChapterLabel) currentChapterLabel.textContent = `Plate ${padPlate} of ${totalPlates}: ${sanitizeScholarlyTitle(currentChapter.study_title || '').substring(0, 32)}`;
   if (percentLabel) {
@@ -9690,11 +10216,13 @@ function renderBookSpread() {
     percentLabel.textContent = `${pct}%`;
   }
 
-  // Prev / Next button states
-  const isFirst = (currentBookPageIndex <= 0);
-  const isLast = (isPlatesOnlyMode && isEffectivelyDualPage())
-    ? (currentBookPageIndex + 2 >= totalPlates)
-    : (currentBookPageIndex >= totalPlates - 1);
+  // Prev / Next button states (Prev is always enabled on inside spreads so user can close back to the Cover)
+  const isFirst = false;
+  const isLast = showEndpaperLeft
+    ? (currentBookPageIndex + 1 >= totalPlates)
+    : ((isPlatesOnlyMode && isEffectivelyDualPage())
+      ? (currentBookPageIndex + 2 >= totalPlates)
+      : (currentBookPageIndex >= totalPlates - 1));
   const btnPrev = document.getElementById("btnBookPrev");
   const btnNext = document.getElementById("btnBookNext");
   const btnScrubberPrev = document.getElementById("btnScrubberPrev");
@@ -9790,7 +10318,7 @@ window.openCurrentPlateLightbox = function(e) {
 window.openRightPlateLightbox = function(e) {
   if (e) e.stopPropagation();
   if (!currentBookData || !currentBookData.plates) return;
-  const facingIdx = currentBookPageIndex + 1;
+  const facingIdx = (isBookOpeningEndpaper && usesOpeningEndpaper()) ? currentBookPageIndex : (currentBookPageIndex + 1);
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
   if (!plate.can_access) {
@@ -9824,7 +10352,7 @@ window.openCurrentCuratorialModal = function(e) {
 window.openRightCuratorialModal = function(e) {
   if (e) e.stopPropagation();
   if (!currentBookData || !currentBookData.plates) return;
-  const facingIdx = currentBookPageIndex + 1;
+  const facingIdx = (isBookOpeningEndpaper && usesOpeningEndpaper()) ? currentBookPageIndex : (currentBookPageIndex + 1);
   if (!currentBookData.plates[facingIdx]) return;
   const plate = currentBookData.plates[facingIdx];
   if (!plate.can_access) {

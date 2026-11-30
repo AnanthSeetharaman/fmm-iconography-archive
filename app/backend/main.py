@@ -6,6 +6,7 @@ import sys
 import uuid
 import shutil
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 
@@ -42,12 +43,16 @@ from auth_service import (
 )
 from razorpay_service import create_subscription_order, verify_payment_signature
 from email_service import (
+    APP_BASE_URL,
     email_enabled,
     send_magic_link,
     send_otp_code,
     send_welcome,
     send_student_application_received,
     send_student_decision,
+    send_student_payment_reminder,
+    send_student_dormant_notice,
+    send_student_activated_notice,
     send_payment_receipt,
     send_admin_registration_alert,
     send_trial_reminder,
@@ -2556,6 +2561,7 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                 (payload.razorpay_payment_id, invoice_number, now_utc.replace(tzinfo=None), payload.razorpay_order_id),
             )
 
+        _ensure_student_workflow_columns(conn)
         sub_id = f"sub_{uuid.uuid4().hex[:12]}"
         res = conn.execute("SELECT id FROM user_subscriptions WHERE user_id = ?", (user_id,)).fetchone()
         if res:
@@ -2565,7 +2571,9 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                     verification_status = 'approved', billing_cycle = ?,
                     last_payment_date = CURRENT_TIMESTAMP, 
                     next_billing_date = ?,
-                    amount_inr = ?
+                    amount_inr = ?,
+                    payment_due_at = NULL,
+                    dormant_at = NULL
                 WHERE user_id = ?
             """, (tier_key, cycle, next_billing_dt, amount_inr, user_id))
         else:
@@ -2574,6 +2582,14 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                 (id, user_id, tier, status, billing_cycle, amount_inr, payment_method, verification_status, last_payment_date, next_billing_date) 
                 VALUES (?, ?, ?, 'active', ?, ?, 'razorpay', 'approved', CURRENT_TIMESTAMP, ?)
             """, (sub_id, user_id, tier_key, cycle, amount_inr, next_billing_dt))
+        if tier_key == "student":
+            try:
+                conn.execute(
+                    "UPDATE archive_registrations SET status = 'active' WHERE user_id = ? AND access_type = 'student';",
+                    (user_id,),
+                )
+            except Exception:
+                pass
         conn.commit()
 
         tier_label = "Student Scholar" if tier_key == "student" else "Scholar Pro"
@@ -3543,7 +3559,11 @@ def api_get_series_plates(series_id: str, request: Request):
         if is_ongoing
         else "st.id ASC, sl.slide_number ASC, sl.id ASC"
     )
-    outer_display_order = "seq_num DESC" if is_ongoing else "seq_num ASC"
+    outer_display_order = (
+        "CASE WHEN COALESCE(sl.is_front_matter, FALSE) THEN 0 ELSE 1 END ASC, "
+        "CASE WHEN COALESCE(sl.is_front_matter, FALSE) THEN st.id ELSE '' END ASC, "
+        + ("seq_num DESC" if is_ongoing else "seq_num ASC")
+    )
     plates_raw = conn.execute(f"""
         SELECT 
             ROW_NUMBER() OVER (ORDER BY {row_num_order}) as seq_num,
@@ -3580,7 +3600,7 @@ def api_get_series_plates(series_id: str, request: Request):
         to_roman_lower,
     )
     is_staff = user_role in ["admin", "curator"]
-    total_fm_plates = sum(1 for r in plates_raw if (not is_ongoing and bool(r[20])))
+    total_fm_plates = sum(1 for r in plates_raw if bool(r[20]))
     total_content_plates = len(plates_raw) - total_fm_plates
     eff_total_plates = total_content_plates if total_content_plates > 0 else len(plates_raw)
 
@@ -3598,17 +3618,9 @@ def api_get_series_plates(series_id: str, request: Request):
 
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_volume or is_plate_public
-        is_fm = (not is_ongoing) and bool(raw_is_fm)
+        is_fm = bool(raw_is_fm)
 
-        if is_ongoing:
-            plate_num = int(seq_num)
-            disp_plate_badge = format_display_plate_number(plate_num, total=eff_total_plates)
-            disp_study_num = normalize_plate_label_for_display(st_num, total=eff_total_plates) or disp_plate_badge
-            fm_idx = None
-            fm_rom = None
-            fm_tot_rom = None
-            fm_lbl = None
-        elif is_fm:
+        if is_fm:
             fm_seq_counter += 1
             plate_num = None
             fm_idx = fm_seq_counter
@@ -3617,6 +3629,15 @@ def api_get_series_plates(series_id: str, request: Request):
             fm_lbl = (raw_fm_label or "").strip() or f"Front Matter {fm_rom}"
             disp_plate_badge = fm_lbl
             disp_study_num = f"Front Matter {fm_rom}"
+        elif is_ongoing:
+            content_seq_counter += 1
+            plate_num = max(1, total_content_plates - content_seq_counter + 1)
+            disp_plate_badge = format_display_plate_number(plate_num, total=eff_total_plates)
+            disp_study_num = normalize_plate_label_for_display(st_num, total=eff_total_plates) or disp_plate_badge
+            fm_idx = None
+            fm_rom = None
+            fm_tot_rom = None
+            fm_lbl = None
         else:
             content_seq_counter += 1
             plate_num = content_seq_counter
@@ -4729,22 +4750,157 @@ async def api_student_apply(
         }
     }
 
+_STUDENT_WORKFLOW_COLS_READY = False
+
+
+def _ensure_student_workflow_columns(conn) -> None:
+    """Idempotently adds 48h payment window, reminder tracking, and dormancy columns to user_subscriptions."""
+    global _STUDENT_WORKFLOW_COLS_READY
+    if _STUDENT_WORKFLOW_COLS_READY:
+        return
+    alters = [
+        "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS payment_due_at TIMESTAMP;",
+        "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS reminder_count INTEGER DEFAULT 0;",
+        "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS last_reminder_sent_at TIMESTAMP;",
+        "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS dormant_at TIMESTAMP;",
+        "ALTER TABLE user_subscriptions ADD COLUMN IF NOT EXISTS review_notes TEXT;",
+    ]
+    for stmt in alters:
+        try:
+            conn.execute(stmt)
+        except Exception:
+            pass
+    try:
+        conn.commit()
+    except Exception:
+        pass
+    _STUDENT_WORKFLOW_COLS_READY = True
+
+
+def _create_student_payment_link(sub_id: str, user_id: str, due_dt_utc: datetime) -> str:
+    """Generates a time-limited signed 48-hour payment link for approved students."""
+    import jwt as _jwt
+    from config import JWT_SECRET_KEY
+    exp_ts = int(due_dt_utc.replace(tzinfo=timezone.utc).timestamp()) if due_dt_utc.tzinfo is None else int(due_dt_utc.timestamp())
+    tok = _jwt.encode(
+        {"typ": "student_payment_link", "sub_id": sub_id, "user_id": user_id, "exp": exp_ts},
+        JWT_SECRET_KEY,
+        algorithm="HS256",
+    )
+    return f"{APP_BASE_URL.rstrip('/')}/membership?student_pay={tok}"
+
+
+def _fmt_due_utc_ist(due_dt_utc: datetime) -> str:
+    dt_utc = due_dt_utc.replace(tzinfo=timezone.utc) if due_dt_utc.tzinfo is None else due_dt_utc.astimezone(timezone.utc)
+    dt_ist = dt_utc + timedelta(hours=5, minutes=30)
+    return dt_ist.strftime("%d %b %Y, %I:%M %p IST")
+
+
+def _compute_student_workflow_state(vstatus: Optional[str], status: Optional[str]) -> str:
+    vs = (vstatus or "pending").strip().lower()
+    st = (status or "").strip().lower()
+    if vs == "rejected" or st == "rejected":
+        return "rejected"
+    if st == "active":
+        return "active"
+    if st == "dormant":
+        return "dormant"
+    if vs == "approved" or st == "approved":
+        return "awaiting_payment"
+    return "pending"
+
+
+@app.get("/api/student/payment-link/validate")
+def api_validate_student_payment_link(token: str = Query(..., min_length=10)):
+    """Validates a 48-hour signed student payment link emailed upon approval or reminder."""
+    import jwt as _jwt
+    from config import JWT_SECRET_KEY
+
+    try:
+        payload = _jwt.decode(token, JWT_SECRET_KEY, algorithms=["HS256"])
+        if payload.get("typ") != "student_payment_link":
+            raise ValueError("Invalid token type")
+    except _jwt.ExpiredSignatureError:
+        return {
+            "valid": False,
+            "state": "expired_dormant",
+            "message": "This 48-hour direct email payment link has expired and your application is now Dormant. Your Student ID approval remains on file — sign in below and complete payment anytime to self-activate automatically.",
+        }
+    except Exception:
+        return {
+            "valid": False,
+            "state": "invalid",
+            "message": "This payment link is invalid. Sign in below to check your Student membership status.",
+        }
+
+    sub_id = payload.get("sub_id")
+    conn = get_db()
+    try:
+        _ensure_student_workflow_columns(conn)
+        row = conn.execute(
+            """
+            SELECT status, verification_status, payment_due_at
+            FROM user_subscriptions WHERE id = ? LIMIT 1;
+            """,
+            (sub_id,),
+        ).fetchone()
+        if not row:
+            return {"valid": False, "state": "invalid", "message": "Student application record not found."}
+        st, vs, due_at = (row[0] or "").lower(), (row[1] or "").lower(), row[2]
+        if st == "active":
+            return {"valid": False, "state": "already_active", "message": "Your Student Scholar membership is already active!"}
+        if st == "dormant" or vs != "approved":
+            return {
+                "valid": False,
+                "state": "expired_dormant",
+                "message": "This 48-hour direct email payment link has expired and your application is currently Dormant. Your Student ID approval remains on file — sign in below and complete payment anytime to self-activate automatically.",
+            }
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        if due_at and hasattr(due_at, "timestamp"):
+            due_naive = due_at.replace(tzinfo=None) if getattr(due_at, "tzinfo", None) else due_at
+            if now_naive >= due_naive:
+                return {
+                    "valid": False,
+                    "state": "expired_dormant",
+                    "message": "This 48-hour payment window has closed and your application is moving to Dormant. Sign in below to pay and self-activate automatically.",
+                }
+            hrs_left = max(1, int((due_naive - now_naive).total_seconds() // 3600))
+            return {
+                "valid": True,
+                "state": "awaiting_payment",
+                "hours_remaining": hrs_left,
+                "payment_due_display": _fmt_due_utc_ist(due_naive),
+                "message": f"Student ID approved! Complete payment below within {hrs_left}h (by {_fmt_due_utc_ist(due_naive)}) to activate Student Scholar access.",
+            }
+        return {
+            "valid": True,
+            "state": "awaiting_payment",
+            "hours_remaining": 48,
+            "message": "Student ID approved! Sign in and complete payment below to activate Student Scholar access.",
+        }
+    finally:
+        conn.close()
+
+
 @app.get("/api/admin/student-applications")
 def api_get_student_applications(request: Request):
     """
-    Admin & Curator review queue for submitted student IDs.
+    Admin & Curator review queue for submitted student IDs with 48h payment window & dormancy telemetry.
     """
     user = get_current_user_from_request(request)
     if not user or user.get("role") not in ["admin", "curator"]:
         raise HTTPException(status_code=403, detail="Forbidden: Reserved for Administrators and Curators.")
 
     conn = get_db()
+    _ensure_student_workflow_columns(conn)
     rows = conn.execute("""
         SELECT s.id, s.user_id, u.full_name, u.email, s.institution_name,
                s.id_proof_url, s.verification_status, s.status, s.amount_inr,
                s.created_at, s.verified_by, s.verified_at,
                s.llm_extracted_name, s.llm_extracted_institution,
-               s.llm_extracted_id_number, s.llm_verification_status, s.llm_verification_notes
+               s.llm_extracted_id_number, s.llm_verification_status, s.llm_verification_notes,
+               s.payment_due_at, COALESCE(s.reminder_count, 0), s.last_reminder_sent_at,
+               s.dormant_at, s.review_notes
         FROM user_subscriptions s
         LEFT JOIN users u ON s.user_id = u.id
         WHERE s.tier = 'student'
@@ -4752,8 +4908,17 @@ def api_get_student_applications(request: Request):
     """).fetchall()
     conn.close()
 
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
     apps = []
     for r in rows:
+        due_at = r[17]
+        hrs_left = None
+        due_disp = None
+        if due_at and hasattr(due_at, "strftime"):
+            due_naive = due_at.replace(tzinfo=None) if getattr(due_at, "tzinfo", None) else due_at
+            hrs_left = round((due_naive - now_naive).total_seconds() / 3600.0, 1)
+            due_disp = _fmt_due_utc_ist(due_naive)
+        wf_state = _compute_student_workflow_state(r[6], r[7])
         apps.append({
             "id": r[0],
             "user_id": r[1],
@@ -4763,7 +4928,8 @@ def api_get_student_applications(request: Request):
             "id_proof_url": r[5],
             "verification_status": r[6] or "pending",
             "status": r[7],
-            "amount_inr": r[8] or 350.0,
+            "workflow_state": wf_state,
+            "amount_inr": r[8] or 149.0,
             "created_at": str(r[9]),
             "verified_by": r[10],
             "verified_at": str(r[11]) if r[11] else None,
@@ -4771,78 +4937,278 @@ def api_get_student_applications(request: Request):
             "llm_institution": r[13],
             "llm_id_number": r[14],
             "llm_status": r[15],
-            "llm_notes": r[16]
+            "llm_notes": r[16],
+            "payment_due_at": str(due_at) if due_at else None,
+            "payment_due_display": due_disp,
+            "hours_remaining": hrs_left,
+            "reminder_count": int(r[18] or 0),
+            "last_reminder_sent_at": str(r[19]) if r[19] else None,
+            "dormant_at": str(r[20]) if r[20] else None,
+            "review_notes": r[21],
         })
 
     return {"status": "success", "count": len(apps), "applications": apps}
 
+
 class StudentReviewPayload(BaseModel):
-    action: str  # 'approve' or 'reject'
+    action: str  # 'approve', 'reject', 'resend_payment', 'reopen_window', 'activate'
     notes: Optional[str] = None
+    billing_cycle: Optional[str] = "monthly"
+
 
 @app.post("/api/admin/student-applications/{sub_id}/review")
 def api_review_student_application(sub_id: str, payload: StudentReviewPayload, request: Request):
     """
-    Admin & Curator endpoint to approve or reject student ID application.
+    Admin & Curator endpoint for Student Approval lifecycle:
+      - approve: validates ID, starts 48h payment window, emails signed 48h payment link
+      - reject: marks rejected, emails optional reviewer note
+      - resend_payment: resends active signed payment link email
+      - reopen_window: re-opens a fresh 48h window for a Dormant/expired student & emails fresh link
+      - activate: activates an Approved or Dormant student once payment is confirmed
     """
     user = get_current_user_from_request(request)
     if not user or user.get("role") not in ["admin", "curator"]:
         raise HTTPException(status_code=403, detail="Forbidden: Reserved for Administrators and Curators.")
 
-    action = payload.action.strip().lower()
-    if action not in ["approve", "reject"]:
-        raise HTTPException(status_code=400, detail="Action must be 'approve' or 'reject'")
+    action = (payload.action or "").strip().lower()
+    if action not in ("approve", "reject", "resend_payment", "reopen_window", "activate"):
+        raise HTTPException(status_code=400, detail="Action must be approve, reject, resend_payment, reopen_window, or activate")
 
     conn = get_db()
-    sub = conn.execute("SELECT id, user_id FROM user_subscriptions WHERE id = ?", (sub_id,)).fetchone()
-    if not sub:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Subscription application not found")
+    try:
+        _ensure_student_workflow_columns(conn)
+        sub = conn.execute(
+            "SELECT id, user_id, status, verification_status, payment_due_at FROM user_subscriptions WHERE id = ?;",
+            (sub_id,),
+        ).fetchone()
+        if not sub:
+            raise HTTPException(status_code=404, detail="Subscription application not found")
 
-    reviewer_email = user.get("email", "admin@fivemetalmasonry.com")
+        _, target_uid, cur_status, cur_vstatus, cur_due_at = sub
+        reviewer_email = user.get("email", "admin@fivemetalmasonry.com")
+        now_utc = datetime.now(timezone.utc)
+        now_naive = now_utc.replace(tzinfo=None)
+        applicant = conn.execute("SELECT email, full_name FROM users WHERE id = ?;", (target_uid,)).fetchone()
+        app_email = applicant[0] if applicant else None
+        app_name = (applicant[1] if applicant and applicant[1] else "Scholar")
+        note_clean = (payload.notes or "").strip() or None
 
-    if action == "approve":
-        # Approval verifies eligibility but does NOT grant access; the applicant must
-        # then pay the Student price to activate (status flips to 'active' on payment).
-        conn.execute("""
-            UPDATE user_subscriptions
-            SET verification_status = 'approved',
-                status = 'approved',
-                verified_by = ?,
-                verified_at = CURRENT_TIMESTAMP
-            WHERE id = ?;
-        """, (reviewer_email, sub_id))
-        try:
+        if action in ("approve", "reopen_window"):
+            due_dt = now_naive + timedelta(hours=48)
             conn.execute(
-                "UPDATE archive_registrations SET status = 'approved' WHERE user_id = ? AND access_type = 'student';",
-                (sub[1],),
+                """
+                UPDATE user_subscriptions
+                SET verification_status = 'approved',
+                    status = 'approved',
+                    verified_by = ?,
+                    verified_at = ?,
+                    payment_due_at = ?,
+                    reminder_count = 0,
+                    last_reminder_sent_at = NULL,
+                    dormant_at = NULL,
+                    review_notes = COALESCE(?, review_notes)
+                WHERE id = ?;
+                """,
+                (reviewer_email, now_naive, due_dt, note_clean, sub_id),
             )
-        except Exception:
-            pass
-        msg = "Student application approved. The applicant can now complete payment to activate Student access."
-    else:
-        conn.execute("""
+            try:
+                conn.execute(
+                    "UPDATE archive_registrations SET status = 'approved' WHERE user_id = ? AND access_type = 'student';",
+                    (target_uid,),
+                )
+            except Exception:
+                pass
+            conn.commit()
+            pay_url = _create_student_payment_link(sub_id, target_uid, due_dt)
+            due_str = _fmt_due_utc_ist(due_dt)
+            if app_email:
+                send_student_decision(app_email, app_name, True, payment_url=pay_url, payment_due_str=due_str)
+            msg = (
+                f"Student approved — 48-hour payment link emailed (expires {due_str})."
+                if action == "approve"
+                else f"Fresh 48-hour payment window opened and emailed (expires {due_str})."
+            )
+            return {"status": "success", "message": msg, "action": action, "sub_id": sub_id, "payment_due_display": due_str}
+
+        if action == "resend_payment":
+            if (cur_status or "").lower() != "approved" or not cur_due_at:
+                raise HTTPException(status_code=400, detail="Can only resend payment link while in Awaiting Payment (48h) window. Use Re-open 48h Window for dormant students.")
+            due_naive = cur_due_at.replace(tzinfo=None) if getattr(cur_due_at, "tzinfo", None) else cur_due_at
+            if now_naive >= due_naive:
+                raise HTTPException(status_code=400, detail="The 48-hour window has expired. Use Re-open 48h Window to issue a fresh payment link.")
+            hrs_left = max(1, int((due_naive - now_naive).total_seconds() // 3600))
+            pay_url = _create_student_payment_link(sub_id, target_uid, due_naive)
+            due_str = _fmt_due_utc_ist(due_naive)
+            if app_email:
+                send_student_payment_reminder(app_email, app_name, hrs_left, pay_url, due_str, is_final=(hrs_left <= 12))
+            return {"status": "success", "message": f"Payment reminder resent ({hrs_left}h remaining).", "action": action, "sub_id": sub_id}
+
+        if action == "activate":
+            cycle = "annual" if (payload.billing_cycle or "").lower() == "annual" else "monthly"
+            next_dt = now_naive + timedelta(days=(365 if cycle == "annual" else 30))
+            conn.execute(
+                """
+                UPDATE user_subscriptions
+                SET verification_status = 'approved',
+                    status = 'active',
+                    billing_cycle = ?,
+                    last_payment_date = ?,
+                    next_billing_date = ?,
+                    payment_due_at = NULL,
+                    dormant_at = NULL,
+                    verified_by = COALESCE(verified_by, ?),
+                    verified_at = COALESCE(verified_at, ?),
+                    review_notes = COALESCE(?, review_notes)
+                WHERE id = ?;
+                """,
+                (cycle, now_naive, next_dt, reviewer_email, now_naive, note_clean, sub_id),
+            )
+            try:
+                conn.execute(
+                    "UPDATE archive_registrations SET status = 'active' WHERE user_id = ? AND access_type = 'student';",
+                    (target_uid,),
+                )
+            except Exception:
+                pass
+            conn.commit()
+            valid_str = next_dt.strftime("%d %b %Y")
+            if app_email:
+                send_student_activated_notice(app_email, app_name, valid_until_str=valid_str)
+            return {"status": "success", "message": f"Student membership activated through {valid_str}.", "action": action, "sub_id": sub_id}
+
+        # Reject
+        conn.execute(
+            """
             UPDATE user_subscriptions
             SET verification_status = 'rejected',
                 status = 'rejected',
                 verified_by = ?,
-                verified_at = CURRENT_TIMESTAMP
+                verified_at = ?,
+                payment_due_at = NULL,
+                dormant_at = NULL,
+                review_notes = ?
             WHERE id = ?;
-        """, (reviewer_email, sub_id))
+            """,
+            (reviewer_email, now_naive, note_clean, sub_id),
+        )
         try:
             conn.execute(
                 "UPDATE archive_registrations SET status = 'rejected' WHERE user_id = ? AND access_type = 'student';",
-                (sub[1],),
+                (target_uid,),
             )
         except Exception:
             pass
-        msg = "Student application rejected."
+        conn.commit()
+        if app_email:
+            send_student_decision(app_email, app_name, False, rejection_reason=note_clean)
+        return {"status": "success", "message": "Student application rejected and applicant notified.", "action": action, "sub_id": sub_id}
+    finally:
+        conn.close()
 
-    applicant = conn.execute("SELECT email, full_name FROM users WHERE id = ?", (sub[1],)).fetchone()
-    conn.close()
-    if applicant and applicant[0]:
-        send_student_decision(applicant[0], applicant[1] or "Scholar", action == "approve")
-    return {"status": "success", "message": msg, "action": action, "sub_id": sub_id}
+
+@app.post("/api/admin/process-student-payment-windows")
+def api_process_student_payment_windows(request: Request):
+    """
+    Idempotent processor for the 48-hour Student Payment Window (24h + 36h reminders -> 48h Dormant).
+    Authorized via Admin session OR X-Cron-Secret header (GitHub Actions every 2h).
+    """
+    from config import JWT_SECRET_KEY
+    cron_hdr = (request.headers.get("X-Cron-Secret") or "").strip()
+    expected_cron = (os.environ.get("CRON_SECRET") or JWT_SECRET_KEY or "").strip()
+    is_cron = bool(cron_hdr and expected_cron and cron_hdr == expected_cron)
+    if not is_cron:
+        user = get_current_user_from_request(request)
+        if not user or user.get("role") not in ["admin", "curator"]:
+            raise HTTPException(status_code=403, detail="Forbidden: Admin session or X-Cron-Secret required.")
+
+    conn = get_db()
+    try:
+        _ensure_student_workflow_columns(conn)
+        rows = conn.execute(
+            """
+            SELECT s.id, s.user_id, u.email, u.full_name, s.verified_at, s.payment_due_at,
+                   COALESCE(s.reminder_count, 0)
+            FROM user_subscriptions s
+            LEFT JOIN users u ON s.user_id = u.id
+            WHERE s.tier = 'student'
+              AND s.verification_status = 'approved'
+              AND s.status = 'approved'
+              AND s.payment_due_at IS NOT NULL;
+            """
+        ).fetchall()
+
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        rem_24_sent = 0
+        rem_36_sent = 0
+        marked_dormant = 0
+
+        for sub_id, uid, email, fname, ver_at, due_at, rem_cnt in rows:
+            if not due_at or not hasattr(due_at, "strftime"):
+                continue
+            due_naive = due_at.replace(tzinfo=None) if getattr(due_at, "tzinfo", None) else due_at
+            ver_naive = (
+                (ver_at.replace(tzinfo=None) if getattr(ver_at, "tzinfo", None) else ver_at)
+                if ver_at and hasattr(ver_at, "strftime")
+                else (due_naive - timedelta(hours=48))
+            )
+            name = fname or "Scholar"
+
+            # 1. >= 48h elapsed -> move to Dormant (preserve verification_status = 'approved' for self-activation!)
+            if now_naive >= due_naive:
+                conn.execute(
+                    """
+                    UPDATE user_subscriptions
+                    SET status = 'dormant',
+                        dormant_at = ?
+                    WHERE id = ?;
+                    """,
+                    (now_naive, sub_id),
+                )
+                try:
+                    conn.execute(
+                        "UPDATE archive_registrations SET status = 'dormant' WHERE user_id = ? AND access_type = 'student';",
+                        (uid,),
+                    )
+                except Exception:
+                    pass
+                marked_dormant += 1
+                if email:
+                    send_student_dormant_notice(email, name)
+                continue
+
+            # 2. Check 36h final reminder (reminder_count < 2) or 24h reminder (reminder_count < 1)
+            elapsed_h = (now_naive - ver_naive).total_seconds() / 3600.0
+            hrs_left = max(1, int((due_naive - now_naive).total_seconds() // 3600))
+            pay_url = _create_student_payment_link(sub_id, uid, due_naive)
+            due_str = _fmt_due_utc_ist(due_naive)
+
+            if elapsed_h >= 36.0 and int(rem_cnt) < 2:
+                conn.execute(
+                    "UPDATE user_subscriptions SET reminder_count = 2, last_reminder_sent_at = ? WHERE id = ?;",
+                    (now_naive, sub_id),
+                )
+                rem_36_sent += 1
+                if email:
+                    send_student_payment_reminder(email, name, hrs_left, pay_url, due_str, is_final=True)
+            elif elapsed_h >= 24.0 and int(rem_cnt) < 1:
+                conn.execute(
+                    "UPDATE user_subscriptions SET reminder_count = 1, last_reminder_sent_at = ? WHERE id = ?;",
+                    (now_naive, sub_id),
+                )
+                rem_24_sent += 1
+                if email:
+                    send_student_payment_reminder(email, name, hrs_left, pay_url, due_str, is_final=False)
+
+        conn.commit()
+        return {
+            "status": "success",
+            "checked": len(rows),
+            "reminders_24h_sent": rem_24_sent,
+            "reminders_36h_sent": rem_36_sent,
+            "marked_dormant": marked_dormant,
+        }
+    finally:
+        conn.close()
 
 # ----------------------------------------------------------------------------
 # 2. OCR INGESTION & VISUAL APPROVAL STUDIO (ROUTE GUARDED)

@@ -50,6 +50,8 @@
         isFullscreen: false,
         isPopupModal: false,
         popupOnTop: false,
+        openedAsTagPopup: false,
+        savedInlineState: null,
         // Discovery History (Section 10)
         history: [],            // [{ label, query, taxonomyIds, seriesId }]
         historyIndex: -1,
@@ -386,16 +388,50 @@
     }
 
     function closePopupModal() {
+        const wasTagPopup = state.openedAsTagPopup;
+        const saved = state.savedInlineState;
         state.isPopupModal = false;
         state.popupOnTop = false;
         state.isFullscreen = false;
+        state.openedAsTagPopup = false;
+        state.savedInlineState = null;
         document.body.classList.remove('rmap-body-lock');
         ensureModalBackdrop(false);
+
+        if (wasTagPopup) {
+            state.active = !!(saved && saved.active);
+            state.allNodes = saved ? saved.allNodes : [];
+            state.query = saved ? saved.query : '';
+            state.taxonomyIds = saved ? saved.taxonomyIds : '';
+            state.centerLabel = saved ? saved.centerLabel : '';
+            state.seriesId = saved ? saved.seriesId : '';
+            state.tierFilter = saved ? saved.tierFilter : 'all';
+            state.minScore = saved ? saved.minScore : 0;
+            state.groupBy = saved ? saved.groupBy : 'auto';
+            state.displayLimit = saved ? saved.displayLimit : 30;
+            state.history = saved ? saved.history : [];
+            state.historyIndex = saved ? saved.historyIndex : -1;
+            state.selectedKey = saved ? saved.selectedKey : null;
+            state.expandedClusters.clear();
+            state.zoom = 1;
+            state.panX = 0;
+            state.panY = 0;
+        }
+
         const host = document.getElementById('relevanceMapWorkspace');
         syncHostPlacement(host);
         if (host) {
-            if (state.active) renderWorkspace();
-            else host.className = 'rmap-workspace hidden';
+            if (state.active && state.allNodes.length > 0) {
+                renderWorkspace();
+            } else {
+                host.className = 'rmap-workspace hidden';
+                host.innerHTML = '';
+                const listGrid = document.getElementById('scholarResultsContainer');
+                if (listGrid) {
+                    listGrid.classList.remove('hidden');
+                    listGrid.style.display = '';
+                }
+            }
         }
     }
 
@@ -508,7 +544,7 @@
                     </div>
                 </div>
                 <div class="rmap-header-actions">
-                    <button type="button" class="rmap-btn" id="rmapSwitchListBtn" title="Switch to List View">☰ List View</button>
+                    ${state.openedAsTagPopup ? '' : '<button type="button" class="rmap-btn" id="rmapSwitchListBtn" title="Switch to List View">☰ List View</button>'}
                     <button type="button" class="rmap-btn" id="rmapFullscreenBtn" title="Toggle Full Screen" aria-pressed="${state.isFullscreen}">${state.isFullscreen ? '⤢ Exit Full Screen' : '⛶ Full Screen'}</button>
                     ${state.isPopupModal ? `<button type="button" class="rmap-btn rmap-btn-accent" id="rmapCloseModalBtn" title="Close Map Popup" aria-label="Close Visual Search &amp; Relevance Map">✕ Close</button>` : ''}
                 </div>
@@ -1267,6 +1303,43 @@
         state.historyIndex = state.history.length - 1;
     }
 
+    async function fetchPopupSearch({ q = '', taxonomyIds = '', label = '', seriesId = '', skipHistoryPush = false } = {}) {
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (taxonomyIds) params.set('taxonomy_ids', taxonomyIds);
+        if (seriesId) params.set('series_id', String(seriesId));
+        try {
+            const res = await fetch(`/api/search?${params.toString()}`, { credentials: 'include' });
+            if (!res.ok) throw new Error(`Search HTTP ${res.status}`);
+            const data = await res.json();
+            if (!state.openedAsTagPopup) return; // User closed the popup before fetch completed
+            state.allNodes = Array.isArray(data.map_nodes) ? data.map_nodes : [];
+            state.query = q || '';
+            state.taxonomyIds = taxonomyIds || '';
+            state.centerLabel = label || data.center_label || q || 'Archive';
+            state.seriesId = seriesId ? String(seriesId) : '';
+            state.selectedKey = null;
+            state.expandedClusters.clear();
+            state.displayLimit = 30;
+            state.zoom = 1;
+            state.panX = 0;
+            state.panY = 0;
+            if (!skipHistoryPush && state.centerLabel) {
+                pushHistory({
+                    label: state.centerLabel,
+                    query: state.query,
+                    taxonomyIds: state.taxonomyIds,
+                    seriesId: state.seriesId
+                });
+            }
+            renderWorkspace();
+        } catch (err) {
+            if (!state.openedAsTagPopup) return;
+            state.allNodes = [];
+            renderWorkspace();
+        }
+    }
+
     async function recenterOnConcept(label, termId) {
         state.query = termId ? '' : (label || '');
         state.taxonomyIds = termId || '';
@@ -1277,6 +1350,15 @@
         state.panX = 0;
         state.panY = 0;
         pushHistory({ label: label || termId, query: state.query, taxonomyIds: state.taxonomyIds, seriesId: state.seriesId });
+        if (state.openedAsTagPopup) {
+            await fetchPopupSearch({
+                q: state.query,
+                taxonomyIds: state.taxonomyIds,
+                label: state.centerLabel,
+                skipHistoryPush: true
+            });
+            return;
+        }
         syncUrlState();
         if (typeof window.__runRelevanceMapSearch === 'function') {
             await window.__runRelevanceMapSearch({
@@ -1297,6 +1379,16 @@
         state.centerLabel = h.label || '';
         state.selectedKey = null;
         state.expandedClusters.clear();
+        if (state.openedAsTagPopup) {
+            await fetchPopupSearch({
+                q: state.query,
+                taxonomyIds: state.taxonomyIds,
+                label: state.centerLabel,
+                seriesId: h.seriesId || '',
+                skipHistoryPush: true
+            });
+            return;
+        }
         syncUrlState();
         if (typeof window.__runRelevanceMapSearch === 'function') {
             await window.__runRelevanceMapSearch({
@@ -1310,6 +1402,7 @@
     }
 
     function syncUrlState() {
+        if (state.openedAsTagPopup) return;
         try {
             const url = new URL(window.location.href);
             if (state.active) {
@@ -1415,10 +1508,34 @@
     async function openTagInPopup(tagName, explicitTermId) {
         await ensureTaxonomyLookup();
         const tid = explicitTermId || resolveTagTermId(tagName);
+        if (!state.openedAsTagPopup) {
+            state.savedInlineState = {
+                active: state.active,
+                allNodes: state.allNodes.slice(),
+                query: state.query,
+                taxonomyIds: state.taxonomyIds,
+                centerLabel: state.centerLabel,
+                seriesId: state.seriesId,
+                tierFilter: state.tierFilter,
+                minScore: state.minScore,
+                groupBy: state.groupBy,
+                displayLimit: state.displayLimit,
+                history: state.history.slice(),
+                historyIndex: state.historyIndex,
+                selectedKey: state.selectedKey
+            };
+        }
+        state.openedAsTagPopup = true;
         state.active = true;
         state.isPopupModal = true;
         state.isFullscreen = false;
         state.popupOnTop = true;
+        state.history = [];
+        state.historyIndex = -1;
+        state.tierFilter = 'all';
+        state.minScore = 0;
+        state.groupBy = 'auto';
+        state.seriesId = '';
         document.body.classList.add('rmap-body-lock');
         const host = ensureMapContainer();
         if (host) {
@@ -1442,14 +1559,11 @@
             const closeBtn = host.querySelector('#rmapLoadingCloseBtn');
             if (closeBtn) closeBtn.addEventListener('click', () => closePopupModal());
         }
-        if (typeof window.__runRelevanceMapSearch === 'function') {
-            await window.__runRelevanceMapSearch({
-                q: tid ? '' : (tagName || ''),
-                taxonomyIds: tid || '',
-                label: tagName || tid || '',
-                openAsMap: true
-            });
-        }
+        await fetchPopupSearch({
+            q: tid ? '' : (tagName || ''),
+            taxonomyIds: tid || '',
+            label: tagName || tid || ''
+        });
     }
 
     // Keyboard Escape exits fullscreen / framed popup modal

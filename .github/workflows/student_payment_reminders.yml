@@ -1,0 +1,16 @@
+name: Process Student 48h Payment Reminders & Dormancy
+
+on:
+  schedule:
+    # Runs every 2 hours to send 24h & 36h reminders and mark unpaid >48h students dormant
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+jobs:
+  process-student-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run 24h/36h Student Payment Reminders & 48h Dormancy Sync
+        run: |
+          curl -fsS -X POST "${{ secrets.APP_BASE_URL }}/api/admin/process-student-payment-windows" \
+            -H "X-Cron-Secret: ${{ secrets.JWT_SECRET_KEY }}"

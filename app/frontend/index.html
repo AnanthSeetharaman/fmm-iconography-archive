@@ -68,7 +68,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=107">
+  <link rel="stylesheet" href="styles.css?v=113">
 </head>
 
 <body class="drm-protected">
@@ -100,7 +100,7 @@
 
       <!-- Desktop Navigation Tabs -->
       <nav class="nav-tabs" id="desktopNavTabs">
-        <button class="nav-tab-btn active" data-tab="search">Archive</button>
+        <button class="nav-tab-btn active" data-tab="search">Home</button>
         <div class="nav-dropdown-wrap" id="studiesNavDropdownWrap">
           <button type="button" class="nav-tab-btn nav-studies-trigger" id="studiesDropdownTrigger" data-tab="collections"
             aria-haspopup="true" aria-expanded="false" aria-controls="studiesDropdownMenu">
@@ -108,9 +108,22 @@
             <span class="nav-caret" aria-hidden="true">&#9662;</span>
           </button>
           <div class="nav-studies-dropdown nav-studies-megamenu" id="studiesDropdownMenu" role="menu" aria-label="Iconographic Studies">
-            <button type="button" class="nav-dropdown-item nav-dropdown-all" role="menuitem" onclick="openAllStudiesFromNav()">
-              Browse All Studies &gt;
-            </button>
+            <div class="nav-studies-mode-cards">
+              <button type="button" class="nav-studies-mode-card" role="menuitem" data-studies-mode="study" onclick="openAllStudiesFromNav()">
+                <div class="nav-studies-mode-card-title">
+                  <span>Browse All Studies</span>
+                  <span class="nav-studies-mode-arrow" aria-hidden="true">&rarr;</span>
+                </div>
+                <div class="nav-studies-mode-card-desc">Explore individual studies and plates</div>
+              </button>
+              <button type="button" class="nav-studies-mode-card" role="menuitem" data-studies-mode="book" onclick="openBookViewFromNav()">
+                <div class="nav-studies-mode-card-title">
+                  <span>Book View</span>
+                  <span class="nav-studies-mode-arrow" aria-hidden="true">&rarr;</span>
+                </div>
+                <div class="nav-studies-mode-card-desc">Read studies in an interactive book format</div>
+              </button>
+            </div>
             <div class="nav-dropdown-divider" role="separator"></div>
             <div class="nav-megamenu-columns" id="desktopStudiesDropdownList">
               <!-- Populated dynamically from /api/collections -->
@@ -124,7 +137,6 @@
             </div>
           </div>
         </div>
-        <button class="nav-tab-btn" data-tab="book_view">Book View</button>
         <button class="nav-tab-btn role-gated-tab" data-tab="ocr_studio" data-role-required="curator,admin">
           Visual OCR Studio
         </button>
@@ -515,10 +527,23 @@
         <div class="collections-eyebrow">DOCUMENTATION &middot; PRESERVATION &middot; RESEARCH</div>
         <h2 class="collections-title">Iconographic Studies</h2>
         <p class="collections-subtitle">
-          A growing repository of thematic studies exploring traditional Indian iconography, iconometry, sculptural
-          forms, terminology and śilpa-śāstra traditions, curated for systematic study, academic reference and
-          research.
+          Explore the growing corpus of traditional Indian iconographic research through individual archival plates
+          or an interactive book format.
         </p>
+
+        <!-- Persistent Presentation Format Switcher: Study View | Book View -->
+        <div class="presentation-switcher-row">
+          <div class="presentation-mode-switcher" role="tablist" aria-label="Reading format">
+            <button type="button" class="pres-switch-btn active" role="tab" aria-selected="true" data-pres-mode="study" onclick="switchPresentationMode('study')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Study View</span>
+            </button>
+            <button type="button" class="pres-switch-btn" role="tab" aria-selected="false" data-pres-mode="book" onclick="switchPresentationMode('book')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Book View</span>
+            </button>
+          </div>
+        </div>
 
         <!-- Study Series Status Filters Toolbar -->
         <div class="collections-filter-strip" id="collectionsFilterStrip">
@@ -535,10 +560,20 @@
           <span class="breadcrumb-sep" aria-hidden="true">/</span>
           <span class="breadcrumb-current" id="seriesBreadcrumbCurrent">Study</span>
         </nav>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
           <button class="sample-btn" onclick="backToCollections()" style="display:inline-flex; align-items:center; gap:8px; font-weight:600; padding:8px 16px; border:1px solid var(--accent); color:var(--accent); background:rgba(181, 139, 75, 0.08);">
             <span>←</span> Back to All Studies
           </button>
+          <div class="presentation-mode-switcher presentation-mode-switcher-compact" role="tablist" aria-label="Reading format">
+            <button type="button" class="pres-switch-btn active" role="tab" aria-selected="true" data-pres-mode="study" onclick="switchPresentationMode('study')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Study View</span>
+            </button>
+            <button type="button" class="pres-switch-btn" role="tab" aria-selected="false" data-pres-mode="book" onclick="switchPresentationMode('book')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Book View</span>
+            </button>
+          </div>
           <div id="seriesDrilldownActions"></div>
         </div>
         <div style="text-align:left; padding:24px 28px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:0 4px 16px rgba(0,0,0,0.04);">
@@ -574,6 +609,20 @@
           Explore iconographic studies in an interactive book format. Browse individual studies, turn pages, examine
           high-resolution archival plates and read accompanying iconographic descriptions and references.
         </p>
+
+        <!-- Persistent Presentation Format Switcher: Study View | Book View -->
+        <div class="presentation-switcher-row">
+          <div class="presentation-mode-switcher" role="tablist" aria-label="Reading format">
+            <button type="button" class="pres-switch-btn" role="tab" aria-selected="false" data-pres-mode="study" onclick="switchPresentationMode('study')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Study View</span>
+            </button>
+            <button type="button" class="pres-switch-btn active" role="tab" aria-selected="true" data-pres-mode="book" onclick="switchPresentationMode('book')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Book View</span>
+            </button>
+          </div>
+        </div>
 
         <!-- Library View Mode Switcher: Bookshelf vs Book Reader -->
         <div class="library-mode-bar">
@@ -635,6 +684,9 @@
               <button class="reader-opt-btn active" id="btnSpreadMode" onclick="toggleBookSpreadMode()" title="Switch between Two-Page View and Single-Page View.">
                 <span id="spreadModeIcon">📖 Two-Page View</span>
               </button>
+              <button class="reader-opt-btn reader-paper-tone-btn" id="btnBookPaperTone" onclick="toggleBookPaperTone()" title="Switch book pages between Dark Folio and Warm Archival Parchment.">
+                <span id="bookPaperToneLabel">📜 Warm Parchment</span>
+              </button>
               <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Examine the archival plate in high resolution (300 DPI).">
                 <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> High-Resolution View
               </button>
@@ -675,7 +727,7 @@
             <span><img src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></span>
           </button>
 
-          <!-- Book Desk & Folio (Antique Dual-Page Codex Spread) -->
+          <!-- Book Desk & Folio (Antique Dual-Page Codex Spread / Closed Front Cover) -->
           <div class="antique-book-binder" id="antiqueBookBinder">
             <!-- 3D Physical Page Turn Overlay Layer -->
             <div class="book-turn-leaf-layer" id="bookTurnLeafLayer" aria-hidden="true"></div>
@@ -683,8 +735,33 @@
             <div class="book-gutter-shadow"></div>
             <div class="book-silk-ribbon"></div>
 
-            <!-- Left Page: Plate Folio -->
+            <!-- Closed Hardcover Front Cover (Shown first before opening into Two-Page Spread) -->
+            <div class="book-closed-cover" id="bookClosedCover" onclick="openClosedBookCover()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openClosedBookCover();}" role="button" tabindex="0" aria-label="Open book to read">
+              <div class="book-cover-spine-ridge" aria-hidden="true"></div>
+              <div class="book-cover-inner">
+                <div class="book-cover-art-frame drm-shield-container">
+                  <img id="bookClosedCoverImg" class="book-cover-img drm-protected" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Book Cover" />
+                  <!-- Synthetic Hardcover Jacket Overlay (Only shown for series without a dedicated Title Plate) -->
+                  <div class="book-cover-jacket-overlay" id="bookCoverJacketOverlay" style="display:none;">
+                    <div class="book-cover-jacket-kicker">INDIAN ICONOGRAPHY ARCHIVES</div>
+                    <h3 class="book-cover-jacket-title" id="bookCoverJacketTitle">Iconographic Study</h3>
+                    <div class="book-cover-jacket-meta" id="bookCoverJacketMeta">Archival Folio</div>
+                  </div>
+                </div>
+                <div class="book-cover-open-cue">
+                  <span>Open Book</span>
+                  <span class="book-cover-open-arrow" aria-hidden="true">&rarr;</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Left Page: Plate Folio (or Inside Front Endpaper on Opening Spread) -->
             <div class="book-page left-page" id="bookLeftPage" onclick="handlePageClick('left')">
+              <div class="book-endpaper-verso" id="bookLeftEndpaper" aria-label="Inside Front Endpaper">
+                <div class="book-endpaper-rule" aria-hidden="true"></div>
+                <p class="book-endpaper-imprint">Indian Iconography Archives | A Digital Research Corpus | Five Metal Masonry</p>
+                <div class="book-endpaper-rule" aria-hidden="true"></div>
+              </div>
               <div class="page-inner-sheet">
                 <div class="page-running-header">
                   <span class="running-left-title" id="pageLeftCanonHeader">Indian Iconography Archives</span>
@@ -2047,48 +2124,53 @@
           </div>
           <div class="telemetry-kpi-card">
             <div class="telemetry-kpi-icon">
-              <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Approved" />
+              <img src="assets/icons/pramana-check.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Awaiting Payment" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statAwaitingPaymentStudents" style="color:#d97706;">0</div>
+              <div class="telemetry-kpi-lbl">Awaiting Payment (48h)</div>
+            </div>
+          </div>
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Dormant" />
+            </div>
+            <div>
+              <div class="telemetry-kpi-val" id="statDormantStudents" style="color:#94a3b8;">0</div>
+              <div class="telemetry-kpi-lbl">Dormant (&gt;48h Unpaid)</div>
+            </div>
+          </div>
+          <div class="telemetry-kpi-card">
+            <div class="telemetry-kpi-icon">
+              <img src="assets/icons/chola-seal.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Active" />
             </div>
             <div>
               <div class="telemetry-kpi-val" id="statApprovedStudents" style="color:#16a34a;">0</div>
-              <div class="telemetry-kpi-lbl">Approved Students</div>
-            </div>
-          </div>
-          <div class="telemetry-kpi-card">
-            <div class="telemetry-kpi-icon">
-              <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Total" />
-            </div>
-            <div>
-              <div class="telemetry-kpi-val" id="statTotalStudents">0</div>
-              <div class="telemetry-kpi-lbl">Total Applications</div>
-            </div>
-          </div>
-          <div class="telemetry-kpi-card">
-            <div class="telemetry-kpi-icon">
-              <img src="assets/icons/chola-seal.svg" class="fmm-icon" style="width:24px; height:24px;" alt="Tier" />
-            </div>
-            <div>
-              <div class="telemetry-kpi-val" id="statStudentRateVal">&#8377;149<span style="font-size:13px; font-weight:normal; color:var(--muted);">/mo</span></div>
-              <div class="telemetry-kpi-lbl">Subsidized Student Rate</div>
+              <div class="telemetry-kpi-lbl">Active Students</div>
             </div>
           </div>
         </div>
 
         <!-- Student Verification & Onboarding Queue -->
         <div class="studio-view-pane" style="display:block; padding:22px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); margin-top:16px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:12px;">
             <div>
-              <h3 style="font-family:var(--font-serif); font-size:19px; margin:0 0 4px 0; color:var(--ink);">Student Verification Applications</h3>
+              <h3 style="font-family:var(--font-serif); font-size:19px; margin:0 0 4px 0; color:var(--ink);">Student Verification &amp; 48h Payment Queue</h3>
               <p style="font-size:13px; color:var(--muted); margin:0;">
-                Review submitted student ID credentials and approve or reject subsidized scholarly access.
+                Validate student IDs, issue 48-hour signed payment links (24h + 36h reminders), and manage dormant or paid activations.
               </p>
             </div>
-            <div style="display:flex; gap:10px; align-items:center;">
-              <button class="sample-btn" onclick="loadStudentApplications()" style="padding:8px 16px; font-size:12.5px; display:inline-flex; align-items:center; gap:6px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" id="syncStudentWindowsBtn" onclick="runStudentPaymentWindowSync()" style="padding:8px 14px; font-size:12.5px;">
+                Sync Reminders &amp; Dormancy
+              </button>
+              <button type="button" class="sample-btn" onclick="loadStudentApplications()" style="padding:8px 14px; font-size:12.5px; display:inline-flex; align-items:center; gap:6px;">
                 <img src="assets/icons/dharma-chakra.svg" class="fmm-icon" style="width:14px; height:14px;" alt="" /> Refresh Queue
               </button>
             </div>
           </div>
+
+          <div id="studentQueueFilterBar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;"></div>
 
           <div id="studentQueueContainer" style="overflow-x:auto;">
             <div style="text-align:center; padding:40px; color:var(--muted);">
@@ -2416,7 +2498,7 @@
         <div class="site-footer-col">
           <h3 class="site-footer-col-heading">EXPLORE</h3>
           <ul class="site-footer-links">
-            <li><a href="#search" onclick="switchTab('search'); return false;">Archive</a></li>
+            <li><a href="/" onclick="switchTab('search'); return false;">Home</a></li>
             <li><a href="#collections" onclick="switchTab('collections'); return false;">Iconographic Studies</a></li>
             <li><a href="#book_view" onclick="switchTab('book_view'); return false;">Book View</a></li>
             <li><a href="#why_archives" onclick="switchTab('why_archives'); return false;">Why the Archives?</a></li>
@@ -3374,13 +3456,20 @@
     </div>
 
     <nav class="mobile-drawer-nav">
-      <button type="button" class="mobile-drawer-link" data-tab="search" onclick="mobileNavGo('search')">Archive</button>
+      <button type="button" class="mobile-drawer-link" data-tab="search" onclick="mobileNavGo('search')">Home</button>
 
       <div class="mobile-drawer-studies-block">
         <div class="mobile-drawer-studies-head">Iconographic Studies</div>
-        <button type="button" class="mobile-drawer-sublink mobile-drawer-all-studies" onclick="openAllStudiesFromNav()">
-          Browse All Studies &gt;
-        </button>
+        <div class="mobile-drawer-mode-cards">
+          <button type="button" class="mobile-drawer-mode-card" data-studies-mode="study" onclick="openAllStudiesFromNav()">
+            <span class="mobile-drawer-mode-title">Browse All Studies</span>
+            <span class="mobile-drawer-mode-desc">Individual studies &amp; plates</span>
+          </button>
+          <button type="button" class="mobile-drawer-mode-card" data-studies-mode="book" onclick="openBookViewFromNav()">
+            <span class="mobile-drawer-mode-title">Book View</span>
+            <span class="mobile-drawer-mode-desc">Interactive book format</span>
+          </button>
+        </div>
         <div class="mobile-studies-accordions" id="mobileDrawerStudiesList">
           <!-- Dynamically populated with Completed (7) and Ongoing (8) accordions -->
         </div>
@@ -3393,7 +3482,6 @@
         </div>
       </div>
 
-      <button type="button" class="mobile-drawer-link" data-tab="book_view" onclick="mobileNavGo('book_view')">Book View</button>
       <button type="button" class="mobile-drawer-link" data-tab="why_archives" onclick="mobileNavGo('why_archives')">Why the Archives?</button>
       <button type="button" class="mobile-drawer-link" data-tab="about" onclick="mobileNavGo('about')">About</button>
       <button type="button" class="mobile-drawer-link" data-tab="member" onclick="mobileNavGo('member')">Membership</button>
@@ -3424,9 +3512,16 @@
       <span>Iconographic Studies</span>
       <button type="button" class="mobile-studies-close" onclick="closeMobileStudiesMenu()" aria-label="Close menu">&times;</button>
     </div>
-    <button type="button" class="nav-dropdown-item nav-dropdown-all" role="menuitem" onclick="openAllStudiesFromNav()">
-      Browse All Studies &gt;
-    </button>
+    <div class="mobile-drawer-mode-cards" style="padding: 8px 12px 4px;">
+      <button type="button" class="mobile-drawer-mode-card" role="menuitem" data-studies-mode="study" onclick="openAllStudiesFromNav()">
+        <span class="mobile-drawer-mode-title">Browse All Studies</span>
+        <span class="mobile-drawer-mode-desc">Individual studies &amp; plates</span>
+      </button>
+      <button type="button" class="mobile-drawer-mode-card" role="menuitem" data-studies-mode="book" onclick="openBookViewFromNav()">
+        <span class="mobile-drawer-mode-title">Book View</span>
+        <span class="mobile-drawer-mode-desc">Interactive book format</span>
+      </button>
+    </div>
     <div class="nav-dropdown-divider" role="separator"></div>
     <div class="nav-dropdown-scroll mobile-studies-accordions" id="mobileStudiesDropdownList">
       <!-- Populated dynamically from /api/collections -->
@@ -3446,15 +3541,11 @@
   <nav class="mobile-tab-bar" id="mobileTabBar">
     <button class="mobile-tab-btn active" data-tab="search" onclick="closeMobileStudiesMenu(); switchTab('search')">
       <span class="tab-icon"><img src="assets/icons/shastra-search.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Archive</span>
+      <span class="tab-label">Home</span>
     </button>
     <button class="mobile-tab-btn" data-tab="collections" id="mobileStudiesTabBtn" onclick="toggleMobileStudiesMenu(event)" aria-haspopup="true" aria-expanded="false">
       <span class="tab-icon"><img src="assets/icons/dharma-chakra.svg" class="fmm-icon" alt="" /></span>
       <span class="tab-label">Studies &#9662;</span>
-    </button>
-    <button class="mobile-tab-btn" data-tab="book_view" onclick="switchTab('book_view')">
-      <span class="tab-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></span>
-      <span class="tab-label">Book View</span>
     </button>
     <button class="mobile-tab-btn" data-tab="about" onclick="switchTab('about')">
       <span class="tab-icon"><img src="assets/icons/vimana-temple.svg" class="fmm-icon" alt="" /></span>
@@ -3788,8 +3879,8 @@
     </div>
   </div>
 
-  <script src="relevance_map.js?v=10"></script>
-  <script src="app.js?v=145"></script>
+  <script src="relevance_map.js?v=11"></script>
+  <script src="app.js?v=150"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

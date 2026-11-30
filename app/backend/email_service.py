@@ -244,21 +244,138 @@ def send_student_application_received(to_email: str, name: str, institution: str
     )
 
 
-def send_student_decision(to_email: str, name: str, approved: bool) -> None:
+def send_student_decision(
+    to_email: str,
+    name: str,
+    approved: bool,
+    payment_url: Optional[str] = None,
+    payment_due_str: Optional[str] = None,
+    rejection_reason: Optional[str] = None,
+) -> None:
+    pay_link = payment_url or f"{APP_BASE_URL}/membership"
     if approved:
-        body = (f"<p>Dear {escape(name)},</p><p>Your Student membership application for Indian Iconography Archives "
-                f"(A Digital Research Corpus by Five Metal Masonry) has been <b>approved</b>. "
-                f"Sign in and complete payment to activate Student access.</p>{_button(APP_BASE_URL, 'Activate membership')}")
-        subject, title = "Indian Iconography Archives | Your Student Application is Approved", "Application approved"
+        due_note = (
+            f"Please complete your Student Scholar membership payment within <b>48 hours</b> "
+            f"(by <b>{escape(payment_due_str)}</b>) using the button below."
+            if payment_due_str
+            else "Please complete your Student Scholar membership payment within <b>48 hours</b> using the button below."
+        )
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your Student membership ID verification for Indian Iconography Archives "
+            f"(A Digital Research Corpus by Five Metal Masonry) has been <b>approved</b>.</p>"
+            f"<p>{due_note} We will send helpful reminders at 24 hours and 36 hours if payment is still pending.</p>"
+            f"{_button(pay_link, 'Complete Student Payment (48h Link)')}"
+            f"<p style='font-size:12.5px;color:#555;'>For security, this direct email payment link expires after 48 hours "
+            f"and your application will move to <b>Dormant</b> if unpaid. Your Student ID approval remains on file, so "
+            f"you may still return to <a href='{APP_BASE_URL}/membership'>{APP_BASE_URL}/membership</a> anytime, sign in, "
+            f"and complete payment to self-activate automatically.</p>"
+        )
+        subject, title = "Indian Iconography Archives | Student ID Approved — Complete Payment Within 48 Hours", "Student ID approved"
+        plain = (
+            f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+            f"Your Student ID has been approved. Please complete payment within 48 hours: {pay_link}"
+        )
     else:
-        body = (f"<p>Dear {escape(name)},</p><p>We were unable to approve your Student membership application. "
-                f"Reply to this email if you believe this is a mistake or wish to resubmit.</p>")
+        reason_html = (
+            f"<p><b>Reviewer note:</b> {escape(rejection_reason)}</p>"
+            if rejection_reason and rejection_reason.strip()
+            else ""
+        )
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>We were unable to approve your Student membership application at this time.</p>"
+            f"{reason_html}"
+            f"<p>You may reply to this email or contact <b>archives@fivemetalmasonry.com</b> if you believe this is a mistake "
+            f"or wish to resubmit a clearer Student ID document.</p>"
+        )
         subject, title = "Indian Iconography Archives | Update on Your Student Application", "Application update"
+        plain = (
+            f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
+            f"We were unable to approve your Student membership application."
+            + (f"\nNote: {rejection_reason}" if rejection_reason else "")
+        )
+    send_async(to_email, subject, _layout(title, body), plain)
+
+
+def send_student_payment_reminder(
+    to_email: str,
+    name: str,
+    hours_remaining: int,
+    payment_url: str,
+    payment_due_str: str,
+    is_final: bool = False,
+) -> None:
+    if is_final:
+        subject = f"Indian Iconography Archives | Final Reminder: {hours_remaining}h Left to Activate Student Access"
+        title = f"Final reminder — {hours_remaining} hours remaining"
+        lead = (
+            f"This is your final reminder: you have approximately <b>{hours_remaining} hours</b> remaining "
+            f"(until <b>{escape(payment_due_str)}</b>) to complete your Student Scholar membership payment before "
+            f"this direct payment link expires and your application moves to <b>Dormant</b>."
+        )
+    else:
+        subject = f"Indian Iconography Archives | Reminder: Complete Your Student Payment ({hours_remaining}h Remaining)"
+        title = f"Payment reminder — {hours_remaining} hours remaining"
+        lead = (
+            f"Your Student ID is approved! You have approximately <b>{hours_remaining} hours</b> remaining "
+            f"(until <b>{escape(payment_due_str)}</b>) to complete payment and activate Student Scholar access."
+        )
+    body = (
+        f"<p>Dear {escape(name)},</p>"
+        f"<p>{lead}</p>"
+        f"{_button(payment_url, 'Complete Student Payment')}"
+        f"<p style='font-size:12.5px;color:#555;'>If the 48-hour window passes, you can still return to "
+        f"<a href='{APP_BASE_URL}/membership'>{APP_BASE_URL}/membership</a>, sign in, and pay anytime to self-activate automatically.</p>"
+    )
+    plain = (
+        f"INDIAN ICONOGRAPHY ARCHIVES\n\nDear {name},\n\n"
+        f"{hours_remaining} hours remaining (until {payment_due_str}) to complete your Student payment: {payment_url}"
+    )
+    send_async(to_email, subject, _layout(title, body), plain)
+
+
+def send_student_dormant_notice(to_email: str, name: str) -> None:
+    mem_url = f"{APP_BASE_URL}/membership"
+    body = (
+        f"<p>Dear {escape(name)},</p>"
+        f"<p>The 48-hour payment window for your approved Student membership application has now closed, "
+        f"the direct email payment link has expired, and your application status has been moved to <b>Dormant</b>.</p>"
+        f"<p><b>Good news:</b> Your Student ID verification remains approved on file — you do not need to re-upload your ID. "
+        f"Whenever you are ready, simply visit the Membership page, sign in with this email, and complete payment; "
+        f"your Student Scholar access will <b>activate automatically</b>.</p>"
+        f"{_button(mem_url, 'Return to Membership Page')}"
+    )
+    plain = (
+        f"INDIAN ICONOGRAPHY ARCHIVES\n\nDear {name},\n\n"
+        f"Your 48-hour payment window has expired and your Student application is now Dormant. "
+        f"Your Student ID approval remains on file — sign in anytime at {mem_url} and complete payment to self-activate automatically."
+    )
     send_async(
         to_email,
-        subject,
-        _layout(title, body),
-        f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n{title}",
+        "Indian Iconography Archives | Student Application Moved to Dormant",
+        _layout("Application paused (Dormant)", body),
+        plain,
+    )
+
+
+def send_student_activated_notice(to_email: str, name: str, valid_until_str: Optional[str] = None) -> None:
+    until_txt = f" through <b>{escape(valid_until_str)}</b>" if valid_until_str else ""
+    body = (
+        f"<p>Dear {escape(name)},</p>"
+        f"<p>Your <b>Student Scholar</b> membership on Indian Iconography Archives is now <b>active</b>{until_txt}. "
+        f"You have full access to archival plates, iconography studies, and PDF downloads.</p>"
+        f"{_button(APP_BASE_URL, 'Explore the Archives')}"
+    )
+    plain = (
+        f"INDIAN ICONOGRAPHY ARCHIVES\n\nDear {name},\n\n"
+        f"Your Student Scholar membership is now active. Visit {APP_BASE_URL} to explore the Archives."
+    )
+    send_async(
+        to_email,
+        "Indian Iconography Archives | Student Scholar Membership Activated",
+        _layout("Student membership active", body),
+        plain,
     )
 
 
