@@ -5277,11 +5277,22 @@ async def api_ocr_upload(
                 detail=f"Upload rejected for '{f.filename}': Image is not related to Shilpa Shastra or sacred iconography. {validation_reason}"
             )
 
-        # 2. Dispatch Dual-Engine OCR (Gemini Vision Default / Windows Native)
+        # 2. Dispatch Dual-Engine OCR (GCP Vision / Gemini Vision / Windows Native)
         raw_ocr, cleaned_ocr, engine_used = perform_ocr(str(file_path), engine=engine)
         if not raw_ocr:
-            raw_ocr = "ICONOGRAPHY SAMPLE EXTRACTED TEXT"
-            cleaned_ocr = clean_ocr_text(raw_ocr)
+            if file_path.exists():
+                try:
+                    file_path.unlink()
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    f"OCR extraction failed for '{f.filename}'. Both Google Cloud Vision and Gemini Vision "
+                    f"returned no text (check that GEMINI_API_KEY has active billing/credits in Google AI Studio "
+                    f"or that Cloud Vision API is enabled on GCP project fivemetalmasonry-archive)."
+                ),
+            )
 
         # 2b. Persist to GCS bucket in production when storage_provider == 'gcs'
         rel_url = f"/storage/images/{study_slug}/{safe_filename}"
