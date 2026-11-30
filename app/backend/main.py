@@ -5969,6 +5969,86 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
     }
 
 
+class GeminiModelUpdatePayload(BaseModel):
+    gemini_model: str
+    vertex_ai_location: Optional[str] = None
+
+
+ACTIVE_GEMINI_FLASH_MODELS = [
+    {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash (GA · Recommended)", "stage": "GA"},
+    {"id": "gemini-3.7-flash", "label": "Gemini 3.7 Flash (GA)", "stage": "GA"},
+    {"id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash (GA)", "stage": "GA"},
+    {"id": "gemini-3.5-flash", "label": "Gemini 3.5 Flash (GA)", "stage": "GA"},
+    {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite (Fastest · Low Cost)", "stage": "GA"},
+    {"id": "gemini-3-flash-preview", "label": "Gemini 3 Flash (Preview)", "stage": "Preview"},
+]
+
+
+@app.get("/api/admin/ocr/gemini-model")
+def api_get_active_gemini_model(request: Request):
+    """Curator/Admin: Returns the active Vertex AI Gemini model and list of applicable models."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+
+    from ocr_service import get_active_gemini_model, get_active_vertex_location
+    active_model = get_active_gemini_model()
+    vertex_location = get_active_vertex_location()
+
+    models = list(ACTIVE_GEMINI_FLASH_MODELS)
+    if active_model and not any(m["id"] == active_model for m in models):
+        models.insert(0, {"id": active_model, "label": f"{active_model} (Custom Active)", "stage": "Custom"})
+
+    return {
+        "active_model": active_model,
+        "vertex_location": vertex_location,
+        "available_models": models,
+    }
+
+
+@app.put("/api/admin/ocr/gemini-model")
+def api_update_active_gemini_model(payload: GeminiModelUpdatePayload, request: Request):
+    """Curator/Admin: Updates the active Vertex AI Gemini model in param_config immediately."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+
+    model_id = (payload.gemini_model or "").strip()
+    if not model_id or len(model_id) > 80:
+        raise HTTPException(status_code=400, detail="Valid Gemini model ID is required.")
+
+    actor = user.get("email") or user.get("username") or "admin"
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id FROM param_config WHERE param_group = 'ocr' AND param_key = 'gemini_model' LIMIT 1"
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE param_config SET param_value = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (model_id, actor, row[0]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO param_config (id, param_group, param_key, param_value, value_type, description, is_sensitive, created_by, updated_by) VALUES (?, 'ocr', 'gemini_model', ?, 'string', ?, FALSE, ?, ?)",
+                (uuid.uuid4().hex[:8], model_id, "Active Vertex AI Gemini model ID for GITD spatial extraction & OCR", actor, actor),
+            )
+        if payload.vertex_ai_location and payload.vertex_ai_location.strip():
+            loc_val = payload.vertex_ai_location.strip()
+            lrow = conn.execute(
+                "SELECT id FROM param_config WHERE param_group = 'ocr' AND param_key = 'vertex_ai_location' LIMIT 1"
+            ).fetchone()
+            if lrow:
+                conn.execute(
+                    "UPDATE param_config SET param_value = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (loc_val, actor, lrow[0]),
+                )
+        conn.commit()
+        return {"status": "updated", "active_model": model_id}
+    finally:
+        conn.close()
+
+
 class DraftBatchActionPayload(BaseModel):
     plate_ids: Optional[List[str]] = None
 

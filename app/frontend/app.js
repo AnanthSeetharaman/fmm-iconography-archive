@@ -935,6 +935,7 @@ function switchTab(tabId, opts = {}) {
   }
   if (tabId === "ocr_studio") {
     if (typeof loadOcrDraftBatches === "function") loadOcrDraftBatches();
+    if (typeof loadOcrGeminiModelSelector === "function") loadOcrGeminiModelSelector();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "settings") {
@@ -3730,6 +3731,91 @@ window.switchOcrStudioMode = function (mode) {
     btnDrafts.classList.toggle("btn-secondary", !isDrafts);
   }
   if (isDrafts) loadOcrDraftBatches();
+};
+
+window._syncOcrActiveGeminiLabels = function (modelId) {
+  if (!modelId) return;
+  document.querySelectorAll(".ocr-active-gemini-label").forEach(el => {
+    el.textContent = modelId;
+  });
+};
+
+window.loadOcrGeminiModelSelector = async function () {
+  const sel = document.getElementById("ocrGeminiModelSelect");
+  if (!sel) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/ocr/gemini-model`, { credentials: "include" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const active = data.active_model || "gemini-3.8-flash";
+    const models = Array.isArray(data.available_models) ? data.available_models : [];
+    if (models.length) {
+      sel.innerHTML = models.map(m =>
+        `<option value="${sanitizeHTML(m.id)}">${sanitizeHTML(m.label || m.id)}</option>`
+      ).join("") + `<option value="__custom__">Custom Model ID\u2026</option>`;
+    }
+    sel.value = active;
+    sel.dataset.lastValid = active;
+    window._syncOcrActiveGeminiLabels(active);
+  } catch (e) {
+    console.warn("[OCR] Could not load active Gemini model selector:", e);
+  }
+};
+
+window.onOcrGeminiModelChange = async function (selectedVal) {
+  const sel = document.getElementById("ocrGeminiModelSelect");
+  const statusEl = document.getElementById("ocrGeminiModelStatus");
+  const prevVal = (sel && sel.dataset.lastValid) || "gemini-3.8-flash";
+
+  let targetModel = selectedVal;
+  if (selectedVal === "__custom__") {
+    const custom = prompt("Enter Vertex AI Gemini Model ID (e.g. gemini-4.0-flash):", prevVal);
+    if (!custom || !custom.trim()) {
+      if (sel) sel.value = prevVal;
+      return;
+    }
+    targetModel = custom.trim();
+  }
+
+  if (sel) sel.disabled = true;
+  if (statusEl) {
+    statusEl.style.display = "inline";
+    statusEl.style.color = "var(--muted)";
+    statusEl.textContent = "Saving\u2026";
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/ocr/gemini-model`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ gemini_model: targetModel }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to update model");
+
+    const active = data.active_model || targetModel;
+    window._syncOcrActiveGeminiLabels(active);
+    await window.loadOcrGeminiModelSelector();
+    if (statusEl) {
+      statusEl.style.display = "inline";
+      statusEl.style.color = "#86efac";
+      statusEl.textContent = `\u2713 Saved (${active})`;
+      setTimeout(() => { if (statusEl) statusEl.style.display = "none"; }, 3200);
+    }
+    if (typeof showToast === "function") {
+      showToast(`Active Gemini model switched to ${active}`);
+    }
+  } catch (err) {
+    if (sel) sel.value = prevVal;
+    if (statusEl) {
+      statusEl.style.display = "inline";
+      statusEl.style.color = "#fca5a5";
+      statusEl.textContent = `Error: ${err.message}`;
+    }
+  } finally {
+    if (sel) sel.disabled = false;
+  }
 };
 
 window.loadOcrDraftBatches = async function () {
