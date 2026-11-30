@@ -1197,6 +1197,18 @@
                   <button id="ocrNextPlateBtn" class="ctrl-btn" title="Next Plate"
                     onclick="showOcrPlate((state.ocrPlateIndex||0)+1)" style="display:none; padding:4px 8px;"><img
                       src="assets/icons/arrow-right.svg" class="fmm-icon" alt="Next" /></button>
+                  <button type="button" id="ocrDiscardPlateBtn" class="sample-btn"
+                    onclick="ocrDiscardCurrentPlate()"
+                    title="Reject and discard this plate from the current review batch"
+                    style="padding:4px 10px; font-size:11.5px; border-color:rgba(220,38,38,0.55); color:#ef4444; background:rgba(220,38,38,0.08); font-weight:600;">
+                    🗑 Discard Plate
+                  </button>
+                  <button type="button" id="ocrDiscardBatchBtn" class="sample-btn"
+                    onclick="ocrDiscardAllPlates()"
+                    title="Discard the entire OCR review batch and return to upload"
+                    style="padding:4px 9px; font-size:11.5px; border-color:rgba(160,160,160,0.4); color:var(--muted);">
+                    ✕ Discard All
+                  </button>
                 </div>
               </div>
 
@@ -2737,6 +2749,9 @@
           <button type="button" class="uav-dl-btn" id="uavDownloadSeriesPdfBtn" style="display: none;" onclick="downloadUavSeriesPdf()">
             Download Series PDF
           </button>
+          <button type="button" class="uav-dl-btn uav-dl-danger" id="uavAdminDeletePlateBtn" style="display: none; border-color: rgba(220, 38, 38, 0.55); color: #ef4444; background: rgba(220, 38, 38, 0.08);" onclick="adminDeleteCurrentUavPlate()" title="Admin Only: Permanently delete this live plate from the archive">
+            🗑 Delete Plate
+          </button>
         </div>
       </footer>
     </div>
@@ -3880,7 +3895,7 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=150"></script>
+  <script src="app.js?v=151"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

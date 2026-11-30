@@ -2929,8 +2929,35 @@ async function handleFileUpload(fileOrFiles) {
   };
   if (procCancelBtn) procCancelBtn.onclick = doCancel;
 
-  const renderProgress = () => updateOcrProcessingModal({ completed, total: files.length, phase: "Extracting OCR text\u2026" });
+  let stageTimer = null;
+  let stageStep = 0;
+  const STAGE_STEPS = [
+    { frac: 0.16, phase: "Uploading archival plate\u2026" },
+    { frac: 0.38, phase: "Extracting text via Cloud Vision OCR\u2026" },
+    { frac: 0.66, phase: "Running AI spatial structuring & IAST tagging\u2026" },
+    { frac: 0.86, phase: "Finalizing metadata & review draft\u2026" },
+  ];
+  const stopStageTimer = () => {
+    if (stageTimer) { clearInterval(stageTimer); stageTimer = null; }
+  };
+  const renderProgress = () => {
+    const activeStage = STAGE_STEPS[Math.min(stageStep, STAGE_STEPS.length - 1)];
+    const inFlightBoost = completed < files.length ? activeStage.frac : 0;
+    const smoothPct = Math.min(99, Math.round(((completed + inFlightBoost) / Math.max(1, files.length)) * 100));
+    updateOcrProcessingModal({
+      completed,
+      total: files.length,
+      pctOverride: completed >= files.length ? 100 : smoothPct,
+      phase: completed >= files.length ? "Finalizing review workbench\u2026" : activeStage.phase,
+    });
+  };
   openOcrProcessingModal(files.length);
+  renderProgress();
+  stageTimer = setInterval(() => {
+    if (cancelled || completed >= files.length) { stopStageTimer(); return; }
+    if (stageStep < STAGE_STEPS.length - 1) stageStep++;
+    renderProgress();
+  }, 2200);
 
   const worker = async () => {
     while (true) {
@@ -2985,6 +3012,7 @@ async function handleFileUpload(fileOrFiles) {
 
   renderProgress();
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  stopStageTimer();
 
   const skipped = [];
   results.forEach(r => {
@@ -3427,7 +3455,7 @@ function openOcrProcessingModal(total) {
   updateOcrProcessingModal({ completed: 0, total: total || 0, phase: "Extracting OCR text\u2026" });
   m.classList.add("active");
 }
-function updateOcrProcessingModal({ completed, total, phase, file } = {}) {
+function updateOcrProcessingModal({ completed, total, phase, file, pctOverride } = {}) {
   const bar = document.getElementById("ocrProcModalBar");
   const countEl = document.getElementById("ocrProcModalCount");
   const pctEl = document.getElementById("ocrProcModalPct");
@@ -3435,9 +3463,11 @@ function updateOcrProcessingModal({ completed, total, phase, file } = {}) {
   const fileEl = document.getElementById("ocrProcModalFile");
   const t = total || 0;
   if (typeof completed === "number" && countEl) countEl.innerText = `${completed} of ${t}`;
-  const pct = t > 0 && typeof completed === "number" ? Math.round((completed / t) * 100) : 0;
-  if (bar && typeof completed === "number") bar.style.width = `${pct}%`;
-  if (pctEl && typeof completed === "number") pctEl.innerText = `${pct}%`;
+  const pct = typeof pctOverride === "number"
+    ? pctOverride
+    : (t > 0 && typeof completed === "number" ? Math.round((completed / t) * 100) : 0);
+  if (bar && (typeof completed === "number" || typeof pctOverride === "number")) bar.style.width = `${pct}%`;
+  if (pctEl && (typeof completed === "number" || typeof pctOverride === "number")) pctEl.innerText = `${pct}%`;
   if (phase && phaseEl) phaseEl.innerText = phase;
   if (fileEl && file !== undefined) fileEl.innerText = file || "";
 }
@@ -3445,6 +3475,58 @@ function closeOcrProcessingModal() {
   const m = document.getElementById("ocrProcessingModal");
   if (m) m.classList.remove("active");
 }
+
+window.ocrDiscardCurrentPlate = function () {
+  const plates = state.ocrPlates || [];
+  if (!plates.length) return;
+  const idx = Math.max(0, Math.min(plates.length - 1, state.ocrPlateIndex || 0));
+  const cur = plates[idx];
+  const label = (cur && (cur.slide_title || cur.filename)) || `Plate ${idx + 1}`;
+  if (!window.confirm(`Reject and discard "${label}" from this OCR batch? It will not be published.`)) return;
+
+  plates.splice(idx, 1);
+  if (plates.length === 0) {
+    state.ocrPlates = [];
+    state.ocrStudyGroups = [];
+    state.ocrPlateIndex = 0;
+    const stage = document.getElementById("ocrPreviewStage");
+    if (stage) stage.style.display = "none";
+    const fileInput = document.getElementById("ocrFileInput");
+    if (fileInput) fileInput.value = "";
+    showToast("Plate discarded. Ready for a new upload.");
+    return;
+  }
+
+  // Re-index study groups cleanly after removing plate at idx
+  if (Array.isArray(state.ocrStudyGroups)) {
+    state.ocrStudyGroups.forEach(g => {
+      if (Array.isArray(g.plate_indices)) {
+        g.plate_indices = g.plate_indices
+          .filter(i => i !== idx)
+          .map(i => (i > idx ? i - 1 : i));
+      }
+    });
+    state.ocrStudyGroups = state.ocrStudyGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
+  }
+  state.ocrPlateIndex = Math.min(idx, plates.length - 1);
+  if (typeof showOcrPlate === "function") showOcrPlate(state.ocrPlateIndex);
+  if (typeof renderOcrWorkbench === "function") renderOcrWorkbench();
+  showToast(`Discarded "${label}".`);
+};
+
+window.ocrDiscardAllPlates = function () {
+  const plates = state.ocrPlates || [];
+  if (!plates.length) return;
+  if (!window.confirm(`Discard all ${plates.length} plate(s) in this OCR review batch? Nothing will be published.`)) return;
+  state.ocrPlates = [];
+  state.ocrStudyGroups = [];
+  state.ocrPlateIndex = 0;
+  const stage = document.getElementById("ocrPreviewStage");
+  if (stage) stage.style.display = "none";
+  const fileInput = document.getElementById("ocrFileInput");
+  if (fileInput) fileInput.value = "";
+  showToast("OCR review batch discarded.");
+};
 window.openOcrProcessingModal = openOcrProcessingModal;
 window.updateOcrProcessingModal = updateOcrProcessingModal;
 window.closeOcrProcessingModal = closeOcrProcessingModal;
@@ -12755,7 +12837,62 @@ async function _renderCurrentUavPlate() {
 
   const seriesId = plate.series_id || _uavState.series?.id || null;
   if (serBtn) serBtn.style.display = seriesId ? "inline-flex" : "none";
+
+  const delBtn = document.getElementById("uavAdminDeletePlateBtn");
+  const isAdminUser = Boolean(state.currentUser && state.currentUser.role === "admin");
+  const plateDbId = plate.id || plate.plate_id || null;
+  if (delBtn) {
+    delBtn.style.display = (isAdminUser && plateDbId) ? "inline-flex" : "none";
+  }
 }
+
+window.adminDeleteCurrentUavPlate = async function () {
+  if (!state.currentUser || state.currentUser.role !== "admin") return;
+  const plate = _uavState.plates[_uavState.index];
+  if (!plate) return;
+  const plateId = plate.id || plate.plate_id;
+  if (!plateId) return;
+
+  const title = plate.title || plate.slide_title || plateId;
+  if (!window.confirm(`PERMANENTLY DELETE live plate "${title}" (${plateId}) from production?\n\nThis removes the plate, its annotations, and taxonomy mappings immediately. This cannot be undone.`)) {
+    return;
+  }
+
+  const delBtn = document.getElementById("uavAdminDeletePlateBtn");
+  if (delBtn) { delBtn.disabled = true; delBtn.textContent = "Deleting…"; }
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/plates/${encodeURIComponent(plateId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+
+    showToast(`Deleted "${title}" from the archive.`);
+    _uavState.plates.splice(_uavState.index, 1);
+    if (_uavState.plates.length === 0) {
+      closeArchivalViewer();
+    } else {
+      _uavState.index = Math.min(_uavState.index, _uavState.plates.length - 1);
+      renderArchivalViewer();
+    }
+    // Refresh current view in background so deleted plate disappears immediately
+    if (state.activeTab === "collections") {
+      if (currentSeriesDrilldownId && typeof window.loadSeriesDrilldown === "function") {
+        window.loadSeriesDrilldown(currentSeriesDrilldownId);
+      } else if (typeof loadCollectionsView === "function") {
+        loadCollectionsView();
+      }
+    } else if (state.activeTab === "book_view" && typeof loadLibraryShelves === "function") {
+      loadedCollectionsData = [];
+      loadLibraryShelves();
+    }
+  } catch (err) {
+    showToast(`Delete failed: ${err.message}`, true);
+  } finally {
+    if (delBtn) { delBtn.disabled = false; delBtn.textContent = "🗑 Delete Plate"; }
+  }
+};
 
 window.openArchivalViewer = function ({ plates = [], index = 0, series = null, initialMode = "auto" }) {
   if (!plates || !plates.length) return;

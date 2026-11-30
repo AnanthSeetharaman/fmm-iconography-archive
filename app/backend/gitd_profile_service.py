@@ -1187,8 +1187,19 @@ def run_gitd_spatial_extraction(
         ).fetchall()
 
         if image_bytes is None and image_path and os.path.exists(image_path):
-            with open(image_path, "rb") as fh:
-                image_bytes = fh.read()
+            try:
+                import io as _io
+                from PIL import Image as _PILImage
+                with _PILImage.open(image_path) as _im:
+                    _im = _im.convert("RGB")
+                    if max(_im.size) > 1600:
+                        _im.thumbnail((1600, 1600), _PILImage.Resampling.LANCZOS)
+                    _buf = _io.BytesIO()
+                    _im.save(_buf, format="JPEG", quality=86, optimize=True)
+                    image_bytes = _buf.getvalue()
+            except Exception:
+                with open(image_path, "rb") as fh:
+                    image_bytes = fh.read()
 
         client = get_genai_client()
         parsed_ai: Optional[Dict[str, Any]] = None

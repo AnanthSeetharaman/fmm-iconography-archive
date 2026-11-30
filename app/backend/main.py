@@ -5264,18 +5264,19 @@ async def api_ocr_upload(
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(f.file, buffer)
 
-        # 1. Gemini Iconography / Shilpa Shastra Domain Validation Guard
-        is_valid, validation_reason = validate_iconography_image(str(file_path))
-        if not is_valid:
-            if file_path.exists():
-                try:
-                    file_path.unlink()
-                except Exception:
-                    pass
-            raise HTTPException(
-                status_code=400,
-                detail=f"Upload rejected for '{f.filename}': Image is not related to Shilpa Shastra or sacred iconography. {validation_reason}"
-            )
+        # 1. Domain Validation Guard (skip redundant extra Gemini round-trip for authenticated Admin/Curator series uploads)
+        if not (series_id and user.get("role") in ["curator", "admin"]):
+            is_valid, validation_reason = validate_iconography_image(str(file_path))
+            if not is_valid:
+                if file_path.exists():
+                    try:
+                        file_path.unlink()
+                    except Exception:
+                        pass
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Upload rejected for '{f.filename}': Image is not related to Shilpa Shastra or sacred iconography. {validation_reason}"
+                )
 
         # 2. Dispatch Dual-Engine OCR (GCP Vision / Gemini Vision / Windows Native)
         raw_ocr, cleaned_ocr, engine_used = perform_ocr(str(file_path), engine=engine)
@@ -5323,6 +5324,74 @@ async def api_ocr_upload(
         finally:
             _pconn.close()
 
+        def _normalize_title_to_iast(raw_t: Optional[str]) -> Optional[str]:
+            if not raw_t or not str(raw_t).strip():
+                return raw_t
+            t = str(raw_t).strip()
+            # If already contains IAST diacritics and not ALL CAPS, preserve it
+            has_diacritics = any(ord(c) > 127 for c in t)
+            if has_diacritics and not t.isupper():
+                return t
+            _CANON_IAST = {
+                "vishnu": "Viṣṇu", "visnu": "Viṣṇu",
+                "siva": "Śiva", "shiva": "Śiva",
+                "nataraja": "Naṭarāja", "natesa": "Naṭeśa",
+                "ganesa": "Gaṇeśa", "ganesha": "Gaṇeśa", "ganapati": "Gaṇapati",
+                "parvati": "Pārvatī", "sivakami": "Śivakāmī", "shivakami": "Śivakāmī",
+                "devi": "Devī", "durga": "Durgā", "kali": "Kālī",
+                "lakshmi": "Lakṣmī", "laksmi": "Lakṣmī", "sarasvati": "Sarasvatī",
+                "krishna": "Kṛṣṇa", "krsna": "Kṛṣṇa", "rama": "Rāma", "sita": "Sītā",
+                "hanuman": "Hanumān", "subrahmanya": "Subrahmaṇya", "karttikeya": "Kārttikeya",
+                "skanda": "Skanda", "murugan": "Murugan", "ayyappan": "Ayyappan",
+                "dakshinamurti": "Dakṣiṇāmūrti", "daksinamurti": "Dakṣiṇāmūrti",
+                "somaskanda": "Somāskanda", "ardhanarisvara": "Ardhanārīśvara",
+                "umamahesvara": "Umāmaheśvara", "bhikshatana": "Bhikṣāṭana",
+                "kankalamurti": "Kaṅkālamūrti", "kalyanasundara": "Kalyāṇasundara",
+                "chandesa": "Caṇḍeśa", "candesvara": "Caṇḍeśvara",
+                "tripurantaka": "Tripurāntaka", "kalari": "Kālāri", "kalarimurti": "Kālārimūrti",
+                "vrishabhavahana": "Vṛṣabhavāhana", "vinadhara": "Vīṇādhara",
+                "bhairava": "Bhairava", "virabhadra": "Vīrabhadra",
+                "narasimha": "Narasiṁha", "varaha": "Varāha", "vamana": "Vāmana",
+                "venugopala": "Veṇugopāla", "kaliyamardana": "Kāliyamardana",
+                "sridevi": "Śrīdevī", "bhudevi": "Bhūdevī",
+                "tirumangai alvar": "Tirumaṅgai Āḻvār", "andal": "Āṇḍāḷ",
+                "manikkavacakar": "Māṇikkavācakar", "sundaramurti": "Sundaramūrti",
+                "apparswami": "Appar", "sambandar": "Sambandar",
+                "apasmara": "Apasmāra", "apsaras": "Apsaras", "garuda": "Garuḍa",
+                "nandi": "Nandī", "brahma": "Brahmā", "indra": "Indra", "agni": "Agni",
+                "surya": "Sūrya", "chandra": "Candra", "yama": "Yama", "varuna": "Varuṇa",
+                "kubera": "Kubera", "mahishasuramardini": "Mahiṣāsuramardinī",
+            }
+            norm_key = re.sub(r"\s+", " ", re.sub(r"[^a-zA-Z0-9\s]", "", t)).strip().lower()
+            if norm_key in _CANON_IAST:
+                return _CANON_IAST[norm_key]
+            # Check master taxonomy_terms for canonical IAST match
+            try:
+                _tconn = get_db()
+                try:
+                    trow = _tconn.execute(
+                        "SELECT canonical_name FROM taxonomy_terms WHERE LOWER(REGEXP_REPLACE(canonical_name, '[^a-zA-Z0-9 ]', '', 'g')) = ? OR LOWER(canonical_name) = ? LIMIT 1;",
+                        (norm_key, t.lower()),
+                    ).fetchone()
+                    if trow and trow[0]:
+                        return trow[0]
+                finally:
+                    _tconn.close()
+            except Exception:
+                pass
+            # Multi-word partial IAST substitution + Title Case if ALL CAPS
+            words = t.split()
+            mapped = []
+            changed = False
+            for w in words:
+                wk = re.sub(r"[^a-zA-Z0-9]", "", w).lower()
+                if wk in _CANON_IAST:
+                    mapped.append(_CANON_IAST[wk])
+                    changed = True
+                else:
+                    mapped.append(w.title() if t.isupper() else w)
+            return " ".join(mapped) if (changed or t.isupper()) else t
+
         inferred_title = None
         if active_prof and active_prof.get("profile_id") == "GITD_V1":
             gitd_ext = run_gitd_spatial_extraction(image_path=str(file_path), raw_ocr=raw_ocr)
@@ -5330,7 +5399,10 @@ async def api_ocr_upload(
             proposals = gitd_ext.get("suggested_tags") or extract_candidate_proposals(cleaned_ocr)
             structured_meta = gitd_ext
             obj_m = gitd_ext.get("object_metadata") or {}
-            inferred_title = obj_m.get("plate_title") or obj_m.get("divine_form") or obj_m.get("object_name")
+            raw_inferred = obj_m.get("plate_title") or obj_m.get("divine_form") or obj_m.get("object_name")
+            inferred_title = _normalize_title_to_iast(raw_inferred)
+            if inferred_title and isinstance(obj_m, dict):
+                obj_m["plate_title"] = inferred_title
             engine_used = f"{engine_used} + GITD_V{active_prof.get('version', '1.0')}"
         elif active_prof and active_prof.get("profile_id") == "AYUDHA_V1":
             from ayudha_profile_service import run_ayudha_extraction
@@ -5383,6 +5455,70 @@ async def api_ocr_upload(
         "uploaded_slides": results,
         "total_uploaded": len(results)
     }
+
+
+@app.delete("/api/admin/plates/{plate_id}")
+def api_admin_delete_plate(plate_id: str, request: Request):
+    """
+    Admin-only endpoint to permanently delete any live ingested plate (and clean up
+    all dependent annotations, metadata, taxonomy mappings, and empty parent study).
+    """
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required to delete live plates.")
+
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, study_id, slide_title FROM study_slides WHERE id = ?;",
+            (plate_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Plate '{plate_id}' not found.")
+
+        _, study_id, slide_title = row
+        for tbl, col in [
+            ("plate_annotations", "plate_id"),
+            ("plate_object_metadata", "plate_id"),
+            ("plate_content_segments", "plate_id"),
+            ("plate_attribute_metadata", "plate_id"),
+            ("slide_taxonomy_map", "slide_id"),
+            ("plate_taxonomy_map", "plate_id"),
+            ("plate_edit_audit", "plate_id"),
+        ]:
+            try:
+                conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?;", (plate_id,))
+            except Exception:
+                conn.rollback()
+
+        conn.execute("DELETE FROM study_slides WHERE id = ?;", (plate_id,))
+
+        study_deleted = False
+        if study_id:
+            rem = conn.execute(
+                "SELECT COUNT(*) FROM study_slides WHERE study_id = ?;",
+                (study_id,),
+            ).fetchone()
+            if rem and int(rem[0] or 0) == 0:
+                conn.execute("DELETE FROM studies WHERE id = ?;", (study_id,))
+                study_deleted = True
+
+        conn.commit()
+        try:
+            _COLLECTIONS_CACHE.clear()
+        except Exception:
+            pass
+
+        return {
+            "status": "deleted",
+            "plate_id": plate_id,
+            "slide_title": slide_title,
+            "study_id": study_id,
+            "study_deleted": study_deleted,
+        }
+    finally:
+        conn.close()
+
 
 @app.get("/api/ocr/context")
 def api_ocr_context():
