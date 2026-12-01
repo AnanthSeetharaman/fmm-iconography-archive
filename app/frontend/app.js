@@ -3162,6 +3162,12 @@ function showOcrPlate(i) {
   const plate = plates[i];
   state.ocrResult = plate;
 
+  // Ensure action buttons are enabled whenever an active plate is displayed
+  ["saveDraftBatchBtn", "discardBatchBottomBtn", "ocrApproveSingleBtn", "ocrDraftSingleBtn", "ocrDiscardPlateBtn"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = false;
+  });
+
   const previewImg = document.getElementById("ocrPreviewImg");
   const rawTextEl = document.getElementById("ocrRawText");
   const cleanedTextEl = document.getElementById("ocrCleanedText");
@@ -3536,6 +3542,39 @@ function closeOcrProcessingModal() {
   if (m) m.classList.remove("active");
 }
 
+function _resetOcrWorkbenchStage() {
+  state.ocrPlates = [];
+  state.ocrResult = null;
+  state.ocrGroups = [];
+  state.ocrStudyGroups = [];
+  state.ocrPlateIndex = 0;
+  state.ocrActiveDraftBatchId = null;
+
+  const stage = document.getElementById("ocrPreviewStage");
+  if (stage) stage.style.display = "none";
+  const bar = document.getElementById("precommitImpactBar");
+  if (bar) bar.style.display = "none";
+  const fileInput = document.getElementById("ocrFileInput");
+  if (fileInput) fileInput.value = "";
+  const previewImg = document.getElementById("ocrPreviewImg");
+  if (previewImg) previewImg.removeAttribute("src");
+  ["ocrPlateRail", "ocrGitdReviewPane", "ocrExtractedProposals", "ocrRawText"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = "";
+  });
+  const cleanedEl = document.getElementById("ocrCleanedText");
+  if (cleanedEl) {
+    if (cleanedEl.tagName === "TEXTAREA" || cleanedEl.tagName === "INPUT") cleanedEl.value = "";
+    else cleanedEl.innerHTML = "";
+  }
+  ["approveIngestBtn", "saveDraftBatchBtn", "discardBatchBottomBtn", "ocrApproveSingleBtn", "ocrDraftSingleBtn", "ocrDiscardPlateBtn"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = true;
+  });
+  if (typeof setApproveStatus === "function") setApproveStatus(null);
+  if (typeof updateOcrPipelineStep === "function") updateOcrPipelineStep(1);
+}
+
 window.ocrDiscardCurrentPlate = function () {
   const plates = state.ocrPlates || [];
   if (!plates.length) return;
@@ -3546,27 +3585,28 @@ window.ocrDiscardCurrentPlate = function () {
 
   plates.splice(idx, 1);
   if (plates.length === 0) {
-    state.ocrPlates = [];
-    state.ocrStudyGroups = [];
-    state.ocrPlateIndex = 0;
-    const stage = document.getElementById("ocrPreviewStage");
-    if (stage) stage.style.display = "none";
-    const fileInput = document.getElementById("ocrFileInput");
-    if (fileInput) fileInput.value = "";
+    _resetOcrWorkbenchStage();
     showToast("Plate discarded. Ready for a new upload.");
     return;
   }
 
   // Re-index study groups cleanly after removing plate at idx
+  [state.ocrStudyGroups, state.ocrGroups].forEach(arr => {
+    if (Array.isArray(arr)) {
+      arr.forEach(g => {
+        if (Array.isArray(g.plate_indices)) {
+          g.plate_indices = g.plate_indices
+            .filter(i => i !== idx)
+            .map(i => (i > idx ? i - 1 : i));
+        }
+      });
+    }
+  });
   if (Array.isArray(state.ocrStudyGroups)) {
-    state.ocrStudyGroups.forEach(g => {
-      if (Array.isArray(g.plate_indices)) {
-        g.plate_indices = g.plate_indices
-          .filter(i => i !== idx)
-          .map(i => (i > idx ? i - 1 : i));
-      }
-    });
     state.ocrStudyGroups = state.ocrStudyGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
+  }
+  if (Array.isArray(state.ocrGroups)) {
+    state.ocrGroups = state.ocrGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
   }
   state.ocrPlateIndex = Math.min(idx, plates.length - 1);
   if (typeof showOcrPlate === "function") showOcrPlate(state.ocrPlateIndex);
@@ -3576,17 +3616,13 @@ window.ocrDiscardCurrentPlate = function () {
 
 window.ocrDiscardAllPlates = function () {
   const plates = state.ocrPlates || [];
-  if (!plates.length) return;
+  if (!plates.length) {
+    _resetOcrWorkbenchStage();
+    return;
+  }
   if (!window.confirm(`Discard all ${plates.length} plate(s) in this OCR review batch? Nothing will be published.`)) return;
-  state.ocrPlates = [];
-  state.ocrStudyGroups = [];
-  state.ocrPlateIndex = 0;
-  state.ocrActiveDraftBatchId = null;
-  const stage = document.getElementById("ocrPreviewStage");
-  if (stage) stage.style.display = "none";
-  const fileInput = document.getElementById("ocrFileInput");
-  if (fileInput) fileInput.value = "";
-  showToast("OCR review batch discarded.");
+  _resetOcrWorkbenchStage();
+  showToast("OCR review batch discarded. Ready for a new upload.");
 };
 
 // ============================================================================
@@ -3596,25 +3632,25 @@ function _removePlateFromActiveOcrQueue(idx) {
   const plates = state.ocrPlates || [];
   plates.splice(idx, 1);
   if (plates.length === 0) {
-    state.ocrPlates = [];
-    state.ocrStudyGroups = [];
-    state.ocrPlateIndex = 0;
-    state.ocrActiveDraftBatchId = null;
-    const stage = document.getElementById("ocrPreviewStage");
-    if (stage) stage.style.display = "none";
-    const fileInput = document.getElementById("ocrFileInput");
-    if (fileInput) fileInput.value = "";
+    _resetOcrWorkbenchStage();
     return;
   }
+  [state.ocrStudyGroups, state.ocrGroups].forEach(arr => {
+    if (Array.isArray(arr)) {
+      arr.forEach(g => {
+        if (Array.isArray(g.plate_indices)) {
+          g.plate_indices = g.plate_indices
+            .filter(i => i !== idx)
+            .map(i => (i > idx ? i - 1 : i));
+        }
+      });
+    }
+  });
   if (Array.isArray(state.ocrStudyGroups)) {
-    state.ocrStudyGroups.forEach(g => {
-      if (Array.isArray(g.plate_indices)) {
-        g.plate_indices = g.plate_indices
-          .filter(i => i !== idx)
-          .map(i => (i > idx ? i - 1 : i));
-      }
-    });
     state.ocrStudyGroups = state.ocrStudyGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
+  }
+  if (Array.isArray(state.ocrGroups)) {
+    state.ocrGroups = state.ocrGroups.filter(g => Array.isArray(g.plate_indices) && g.plate_indices.length > 0);
   }
   state.ocrPlateIndex = Math.min(idx, plates.length - 1);
   if (typeof showOcrPlate === "function") showOcrPlate(state.ocrPlateIndex);
@@ -3741,21 +3777,17 @@ window.ocrSaveBatchAsDraft = async function () {
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
 
     // Clear active workbench so admin can immediately ingest another batch
-    state.ocrPlates = [];
-    state.ocrStudyGroups = [];
-    state.ocrPlateIndex = 0;
-    state.ocrActiveDraftBatchId = null;
-    const stage = document.getElementById("ocrPreviewStage");
-    if (stage) stage.style.display = "none";
-    const fileInput = document.getElementById("ocrFileInput");
-    if (fileInput) fileInput.value = "";
+    _resetOcrWorkbenchStage();
 
     showToast(`Saved ${slides.length} plate(s) as a Draft Batch. You can upload another batch or review Draft Batches anytime.`);
     await loadOcrDraftBatches();
   } catch (err) {
     showToast(`Save as Draft failed: ${err.message}`, true);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = prevHtml; }
+    if (btn) {
+      btn.disabled = !(state.ocrPlates && state.ocrPlates.length > 0);
+      btn.innerHTML = prevHtml;
+    }
   }
 };
 
@@ -4856,8 +4888,9 @@ async function handleCuratorApproval() {
     const ingested = auditResponse.total_slides_ingested || plateCount;
     const studiesN = auditResponse.total_studies || studyCount;
     window.__lastAudit = auditResponse;
-    setApproveStatus("success", `<strong>\u2713 Ingested ${ingested} plate(s) into ${studiesN} study/studies.</strong> Public plates are now live for guests. <a href="#" onclick="try{openTablesImpactedModal(window.__lastAudit)}catch(e){} return false;" style="color:inherit; text-decoration:underline;">View tables impacted</a>`);
-    if (typeof showToast === "function") showToast(`Ingested ${ingested} plate(s) into ${studiesN} study/studies.`);
+    // Clear the ingested plate(s) and reset the workbench so the screen is ready for the next upload
+    _resetOcrWorkbenchStage();
+    if (typeof showToast === "function") showToast(`Ingested ${ingested} plate(s) into ${studiesN} study/studies. Screen cleared for next upload.`);
   } catch (err) {
     console.error("Approval commit failed:", err);
     setApproveStatus("error", `<strong>Approval failed.</strong> ${(err && err.message) ? String(err.message).slice(0, 300) : "Unknown error"} \u2014 adjust and press Approve again.`);
@@ -4866,7 +4899,7 @@ async function handleCuratorApproval() {
   } finally {
     hideIngestOverlay();
     if (approveBtn) {
-      approveBtn.disabled = false;
+      approveBtn.disabled = !(state.ocrPlates && state.ocrPlates.length > 0);
       approveBtn.style.opacity = "";
       approveBtn.style.pointerEvents = "";
       if (prevBtnHtml) approveBtn.innerHTML = prevBtnHtml;
