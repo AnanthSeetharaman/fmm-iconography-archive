@@ -58,6 +58,8 @@ from email_service import (
     send_trial_reminder,
 )
 from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
+import billing_service as _billing_service
+from billing_routes import router as _billing_admin_router
 from editorial_service import (
     ensure_editorial_columns,
     backfill_editorial_fields,
@@ -118,7 +120,7 @@ async def add_security_headers(request: Request, call_next):
         "font-src 'self' https://fonts.gstatic.com; "
         "img-src 'self' data: https://images.unsplash.com https://*.googleusercontent.com https://*.razorpay.com https://storage.googleapis.com blob:; "
         "connect-src 'self' https://accounts.google.com https://api.razorpay.com https://lumberjack.razorpay.com https://*.razorpay.com https://storage.googleapis.com; "
-        "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com; "
+        "frame-src 'self' blob: https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com; "
         "object-src 'none'; "
         "base-uri 'self';"
     )
@@ -2139,11 +2141,39 @@ def _evaluate_country_tax_matrix(
         else live_base_paise
     )
 
+    # Pull Admin-editable Supplier GSTIN, SAC Code, GST %, Registered State & Export LUT dynamically
+    active_sac = GST_SAC_CODE
+    active_gst_pct = live_gst_pct
+    active_supplier_gstin = "33ADGPV3799Q1ZG"
+    active_reg_state = "tamil nadu"
+    active_reg_code = "33"
+    active_lut_approved = True
+    try:
+        _bconn = get_db()
+        try:
+            _bcfg = _billing_service.get_active_billing_settings(_bconn)
+            if _bcfg:
+                active_sac = str(_bcfg.get("sac_code") or GST_SAC_CODE).strip()
+                active_gst_pct = Decimal(str(_bcfg.get("gst_rate_pct") if _bcfg.get("gst_rate_pct") is not None else live_gst_pct))
+                active_supplier_gstin = str(_bcfg.get("supplier_gstin") or active_supplier_gstin).strip()
+                active_reg_state = str(_bcfg.get("registered_state") or "Tamil Nadu").strip().lower()
+                active_reg_code = str(_bcfg.get("registered_state_code") or "33").strip()
+                active_lut_approved = bool(_bcfg.get("export_lut_approved", True))
+        finally:
+            _bconn.close()
+    except Exception:
+        pass
+
     if pricing_region == "IN":
-        gst_paise = int((Decimal(base_paise) * live_gst_pct / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        gst_paise = int((Decimal(base_paise) * active_gst_pct / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         total_paise = base_paise + gst_paise
         norm_state = (billing_state or "").strip().lower()
-        is_intra_state = norm_state in {"tamil nadu", "tamilnadu", "tn"}
+        is_intra_state = (
+            norm_state == active_reg_state
+            or norm_state.replace(" ", "") == active_reg_state.replace(" ", "")
+            or (active_reg_state == "tamil nadu" and norm_state in {"tamil nadu", "tamilnadu", "tn", "33"})
+            or norm_state == active_reg_code
+        )
         if is_intra_state:
             cgst_paise = gst_paise // 2
             sgst_paise = gst_paise - cgst_paise
@@ -2156,8 +2186,12 @@ def _evaluate_country_tax_matrix(
             igst_paise = gst_paise
             tax_type = "IGST"
             tax_treatment = "DOMESTIC_IGST"
-        gst_rate_pct = 18
+        gst_rate_pct = float(active_gst_pct)
     else:
+        if not active_lut_approved:
+            validation_status = "review_required"
+            tax_provisional = True
+            review_reason = (review_reason + " " if review_reason else "") + "Export LUT approval is not enabled in Billing Settings."
         gst_paise = 0
         cgst_paise = 0
         sgst_paise = 0
@@ -2168,13 +2202,17 @@ def _evaluate_country_tax_matrix(
         gst_rate_pct = 0
 
     return {
-        "sac_code": GST_SAC_CODE,
+        "sac_code": active_sac,
+        "supplier_gstin": active_supplier_gstin,
         "currency": "INR",
         "pricing_region": pricing_region,
         "residence_country": res_iso,
         "billing_country": bill_iso,
         "ip_country": ip_iso,
         "gst_rate_percent": gst_rate_pct,
+        "cgst_rate_percent": (gst_rate_pct / 2.0) if tax_type == "CGST+SGST" else 0,
+        "sgst_rate_percent": (gst_rate_pct / 2.0) if tax_type == "CGST+SGST" else 0,
+        "igst_rate_percent": gst_rate_pct if tax_type == "IGST" else 0,
         "tax_type": tax_type,
         "tax_treatment": tax_treatment,
         "validation_status": validation_status,
@@ -2565,6 +2603,7 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
         amount_inr = float(Decimal(expected_paise) / Decimal("100"))
         next_billing_dt = now_utc + timedelta(days=duration_days)
         invoice_number = f"FMM-INV-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        issued_doc = None
 
         if ord_row:
             conn.execute(
@@ -2575,6 +2614,15 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                 """,
                 (payload.razorpay_payment_id, invoice_number, now_utc.replace(tzinfo=None), payload.razorpay_order_id),
             )
+            try:
+                _billing_service.ensure_billing_schema(conn)
+                issued_doc = _billing_service.issue_or_get_invoice_document(
+                    conn, payload.razorpay_order_id, actor="system:payment_verify"
+                )
+                if issued_doc and issued_doc.get("document_number"):
+                    invoice_number = issued_doc["document_number"]
+            except Exception as _doc_err:
+                print(f"[billing] invoice issuance warning: {_doc_err}")
 
         _ensure_student_workflow_columns(conn)
         sub_id = f"sub_{uuid.uuid4().hex[:12]}"
@@ -2607,9 +2655,10 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                 pass
         conn.commit()
 
-        tier_label = "Student Scholar" if tier_key == "student" else "Scholar Pro"
+        tier_label = "Student Scholar" if tier_key == "student" else ("Admin Live Smoke Test" if tier_key == "qa_live_10" else "Scholar Pro")
         invoice_data = None
         if ord_row:
+            _bcfg = _billing_service.get_active_billing_settings(conn)
             invoice_data = {
                 "invoice_number": invoice_number,
                 "invoice_date": now_utc.strftime("%d %b %Y"),
@@ -2618,6 +2667,10 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
                 "valid_from": now_utc.strftime("%d %b %Y"),
                 "valid_until": next_billing_dt.strftime("%d %b %Y"),
                 "sac_code": ord_row[7],
+                "gst_rate_pct": float(_bcfg.get("gst_rate_pct") or 18),
+                "supplier_legal_name": _bcfg.get("legal_name"),
+                "supplier_address": _bcfg.get("registered_address"),
+                "supplier_gstin": _bcfg.get("supplier_gstin"),
                 "tax_type": ord_row[9],
                 "base_inr": float(Decimal(ord_row[10]) / Decimal("100")),
                 "gst_inr": float(Decimal(ord_row[11]) / Decimal("100")),
@@ -2684,20 +2737,77 @@ async def api_razorpay_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Malformed webhook JSON payload.")
 
     event_name = (event_data.get("event") or "").strip()
-    if event_name not in ("payment.captured", "order.paid"):
-        return {"status": "ignored", "event": event_name}
-
+    event_id = (request.headers.get("X-Razorpay-Event-Id") or "").strip() or hashlib.sha256(raw_body).hexdigest()[:32]
     pay_entity = ((event_data.get("payload") or {}).get("payment") or {}).get("entity") or {}
     ord_entity = ((event_data.get("payload") or {}).get("order") or {}).get("entity") or {}
     order_id = str(pay_entity.get("order_id") or ord_entity.get("id") or "").strip()
     payment_id = str(pay_entity.get("id") or "").strip()
-    if not order_id:
-        return {"status": "ignored", "reason": "no_order_id"}
 
     now_utc = datetime.now(timezone.utc)
     conn = get_db()
     try:
         _ensure_payment_orders_table(conn)
+        _billing_service.ensure_billing_schema(conn)
+
+        # Deduplicate webhook deliveries by event_id (BIL-043)
+        dup_wh = conn.execute(
+            "SELECT event_id, status FROM billing_webhook_events WHERE event_id = ? LIMIT 1",
+            (event_id,),
+        ).fetchone()
+        if dup_wh:
+            return {"status": "ok", "idempotent": True, "duplicate_event": True, "event_id": event_id, "order_id": order_id}
+
+        conn.execute(
+            """
+            INSERT INTO billing_webhook_events (
+                event_id, event_type, order_id, payment_id, environment, status, payload_json
+            ) VALUES (?, ?, ?, ?, 'live', 'received', ?)
+            """,
+            (event_id, event_name, order_id or None, payment_id or None, raw_body.decode("utf-8", errors="replace")[:12000]),
+        )
+
+        # Record payment attempt for auditability
+        if order_id and payment_id:
+            fail_reason = " ".join(filter(None, [str(pay_entity.get("error_code") or ""), str(pay_entity.get("error_description") or "")])) or None
+            conn.execute(
+                """
+                INSERT INTO billing_payment_attempts (
+                    attempt_id, order_id, provider_payment_id, status, method, amount_paise, failure_reason, environment
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'live')
+                """,
+                (
+                    f"att_{uuid.uuid4().hex[:12]}",
+                    order_id,
+                    payment_id,
+                    str(pay_entity.get("status") or event_name),
+                    str(pay_entity.get("method") or ""),
+                    int(pay_entity.get("amount") or 0),
+                    fail_reason,
+                ),
+            )
+
+        if event_name not in ("payment.captured", "order.paid"):
+            # Out-of-order safety: never downgrade a paid order on late failed/authorized events (BIL-044)
+            if event_name == "payment.failed" and order_id:
+                conn.execute(
+                    "UPDATE payment_orders_invoices SET status = 'failed' WHERE order_id = ? AND status NOT IN ('paid', 'refunded')",
+                    (order_id,),
+                )
+            conn.execute(
+                "UPDATE billing_webhook_events SET status = 'ignored', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?",
+                (event_id,),
+            )
+            conn.commit()
+            return {"status": "ignored", "event": event_name, "event_id": event_id}
+
+        if not order_id:
+            conn.execute(
+                "UPDATE billing_webhook_events SET status = 'ignored', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?",
+                (event_id,),
+            )
+            conn.commit()
+            return {"status": "ignored", "reason": "no_order_id", "event_id": event_id}
+
         ord_row = conn.execute(
             """
             SELECT order_id, invoice_number, user_id, email, tier, billing_cycle, duration_days,
@@ -2711,6 +2821,11 @@ async def api_razorpay_webhook(request: Request):
         ).fetchone()
         if ord_row:
             if ord_row[21] == "paid":
+                conn.execute(
+                    "UPDATE billing_webhook_events SET status = 'duplicate_already_paid', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?",
+                    (event_id,),
+                )
+                conn.commit()
                 return {"status": "ok", "handled": "membership", "idempotent": True, "order_id": order_id}
             user_id = ord_row[2]
             ord_email = ord_row[3]
@@ -2728,6 +2843,16 @@ async def api_razorpay_webhook(request: Request):
                 WHERE order_id = ?;
                 """,
                 (payment_id, invoice_number, now_utc.replace(tzinfo=None), order_id),
+            )
+            try:
+                issued_doc = _billing_service.issue_or_get_invoice_document(conn, order_id, actor="system:webhook")
+                if issued_doc and issued_doc.get("doc_number"):
+                    invoice_number = issued_doc["doc_number"]
+            except Exception as _doc_err:
+                print(f"[billing] webhook invoice issuance warning: {_doc_err}")
+            conn.execute(
+                "UPDATE billing_webhook_events SET status = 'processed', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?",
+                (event_id,),
             )
             _ensure_student_workflow_columns(conn)
             sub_row = conn.execute("SELECT id FROM user_subscriptions WHERE user_id = ? LIMIT 1;", (user_id,)).fetchone()
@@ -2754,6 +2879,7 @@ async def api_razorpay_webhook(request: Request):
                 )
             conn.commit()
             if ord_email:
+                _bcfg = _billing_service.get_active_billing_settings(conn)
                 tier_label = "Student Scholar" if tier_key == "student" else ("Admin Live Smoke Test" if tier_key == "qa_live_10" else "Scholar Pro")
                 invoice_data = {
                     "invoice_number": invoice_number,
@@ -2763,6 +2889,10 @@ async def api_razorpay_webhook(request: Request):
                     "valid_from": now_utc.strftime("%d %b %Y"),
                     "valid_until": next_billing_dt.strftime("%d %b %Y"),
                     "sac_code": ord_row[7],
+                    "gst_rate_pct": float(_bcfg.get("gst_rate_pct") or 18),
+                    "supplier_legal_name": _bcfg.get("legal_name"),
+                    "supplier_address": _bcfg.get("registered_address"),
+                    "supplier_gstin": _bcfg.get("supplier_gstin"),
                     "tax_type": ord_row[8],
                     "base_inr": float(Decimal(int(ord_row[9] or 0)) / Decimal("100")),
                     "gst_inr": float(Decimal(int(ord_row[10] or 0)) / Decimal("100")),
@@ -3370,6 +3500,26 @@ def api_admin_list_members(request: Request):
 
     conn = get_db()
     try:
+        # Map paid On-Demand PDF purchases per user_id / email
+        od_by_uid: Dict[str, int] = {}
+        od_by_email: Dict[str, int] = {}
+        try:
+            od_rows = conn.execute(
+                """
+                SELECT user_id, LOWER(COALESCE(guest_email, '')), COUNT(*)
+                FROM ondemand_pdf_orders
+                WHERE status = 'paid'
+                GROUP BY user_id, LOWER(COALESCE(guest_email, ''));
+                """
+            ).fetchall()
+            for ouid, oem, ocnt in od_rows:
+                if ouid:
+                    od_by_uid[str(ouid)] = od_by_uid.get(str(ouid), 0) + int(ocnt or 0)
+                if oem:
+                    od_by_email[str(oem)] = od_by_email.get(str(oem), 0) + int(ocnt or 0)
+        except Exception:
+            pass
+
         rows = conn.execute(
             """
             WITH latest_sub AS (
@@ -3407,13 +3557,17 @@ def api_admin_list_members(request: Request):
         return v.isoformat() if hasattr(v, "isoformat") else str(v)
 
     members = []
-    kpis = {"total": 0, "active_paid": 0, "trial": 0, "free": 0, "staff": 0}
+    kpis = {"total": 0, "active_paid": 0, "trial": 0, "free": 0, "staff": 0, "ondemand_buyers": 0}
     for r in rows:
         (uid, fname, email, role, created_at, last_login,
          tier, status, cycle, amt, pay_method, sub_start, expires_at, last_act) = r
         # Pick the most recent timestamp between last_login_at and last_activity_at
         last_acc = last_act if (last_act and (not last_login or str(last_act) > str(last_login))) else (last_login or last_act)
+        od_count = max(od_by_uid.get(str(uid), 0), od_by_email.get((email or "").lower(), 0))
+        is_od_buyer = od_count > 0
         kpis["total"] += 1
+        if is_od_buyer:
+            kpis["ondemand_buyers"] += 1
         rl = (role or "").lower()
         st_l = (status or "").lower()
         tr_l = (tier or "").lower()
@@ -3436,6 +3590,9 @@ def api_admin_list_members(request: Request):
             "billing_cycle": cycle,
             "amount_inr": float(amt) if amt is not None else None,
             "payment_method": pay_method,
+            "is_ondemand_buyer": is_od_buyer,
+            "ondemand_orders_count": od_count,
+            "ondemand_flag": "OD-BUYER" if is_od_buyer else "",
             "joined_at": _iso(created_at),
             "subscription_start": _iso(sub_start),
             "expires_at": _iso(expires_at),
@@ -4785,14 +4942,20 @@ def api_ondemand_quote(payload: OnDemandQuotePayload, request: Request):
 
 @app.post("/api/ondemand/create-order")
 def api_ondemand_create_order(payload: OnDemandOrderPayload, request: Request):
-    """Creates a Razorpay order for a single Plate PDF or full Study/Series PDF."""
+    """Creates a Razorpay order for a single Plate PDF or full Study/Series PDF (requires free archive account)."""
     user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in or create a free archive account to purchase & download an On-Demand PDF (no paid membership required).",
+        )
     from ondemand_pdf_service import create_ondemand_razorpay_order
     conn = get_db()
     try:
         return create_ondemand_razorpay_order(
             conn, user, payload.resource_type, payload.resource_id,
-            guest_email=payload.guest_email, guest_name=payload.guest_name,
+            guest_email=payload.guest_email or user.get("email"),
+            guest_name=payload.guest_name or user.get("name"),
             pricing_region=payload.pricing_region,
         )
     except ValueError as e:
@@ -4805,6 +4968,11 @@ def api_ondemand_create_order(payload: OnDemandOrderPayload, request: Request):
 def api_ondemand_verify_payment(payload: OnDemandVerifyPayload, request: Request):
     """Verifies Razorpay payment, issues permanent user_pdf_licenses record, and returns download URL."""
     user = get_current_user_from_request(request)
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to verify your On-Demand PDF purchase.",
+        )
     from ondemand_pdf_service import verify_and_issue_ondemand_license
     conn = get_db()
     try:
@@ -4813,7 +4981,8 @@ def api_ondemand_verify_payment(payload: OnDemandVerifyPayload, request: Request
             razorpay_order_id=payload.razorpay_order_id,
             razorpay_payment_id=payload.razorpay_payment_id,
             razorpay_signature=payload.razorpay_signature,
-            guest_email=payload.guest_email, guest_name=payload.guest_name,
+            guest_email=payload.guest_email or user.get("email"),
+            guest_name=payload.guest_name or user.get("name"),
             pricing_region=payload.pricing_region,
         )
     except ValueError as e:
@@ -8419,6 +8588,7 @@ def api_crud_delete(entity: str, record_id: str, request: Request, cascade: bool
         raise HTTPException(status_code=400, detail=str(e))
 
 
+app.include_router(_billing_admin_router)
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend_static")
 
 

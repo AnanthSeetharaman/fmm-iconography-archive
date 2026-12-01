@@ -73,7 +73,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=134">
+  <link rel="stylesheet" href="styles.css?v=138">
 </head>
 
 <body class="drm-protected">
@@ -2703,7 +2703,7 @@
           </ul>
           <div class="apple-tier-cta">
             <button class="apple-btn apple-btn-fill" id="memberTabStudentBtn" onclick="openArchiveRegisterModal('student')"
-              style="background-color: var(--accent); color: #fff;">
+              style="background-color: #a85532; color: #fff;">
               Register with Student ID (&#8377;175.82/mo)
             </button>
           </div>
@@ -2739,19 +2739,40 @@
           </div>
         </div>
 
+        <!-- On-Demand Archival PDFs (Pay-Per-PDF · No Subscription Required) -->
+        <div class="apple-tier-card" id="memberOnDemandPlanCard">
+          <div class="apple-featured-badge" style="background:var(--bronze, #8c6a2f); color:#fff;">Pay-Per-PDF</div>
+          <div class="apple-tier-head">
+            <div class="apple-tier-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></div>
+            <h3 class="apple-tier-name">On-Demand PDFs</h3>
+            <div class="apple-tier-price"><span class="apple-currency">&#8377;</span>79<span
+                class="apple-price-note"> / plate</span></div>
+            <div class="apple-price-gst">Full Study PDFs from &#8377;299 &middot; No subscription</div>
+            <div class="apple-price-alt">Annual members save 50% &middot; Monthly save 25%</div>
+            <p class="apple-tier-tagline">Purchase individual 300 DPI archival plates or full study PDFs whenever you need them.</p>
+          </div>
+          <div class="apple-tier-divider"></div>
+          <ul class="apple-feature-list">
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>No membership required</strong> &mdash; free archive account only</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Single Plate PDF</strong> from &#8377;79 (300 DPI archival folio)</span></li>
+            <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Full Study PDF</strong> from &#8377;299 (instant license)</span></li>
+            <li class="apple-feature-yes"><span class="apple-check"></span><span>Strict archival PDF format &amp; personalized license footer</span></li>
+            <li class="apple-feature-yes"><span class="apple-check"></span><span>GST Tax Invoice emailed automatically on purchase</span></li>
+          </ul>
+          <div class="apple-tier-cta">
+            <button type="button" class="apple-btn apple-btn-fill" id="memberTabOnDemandBtn"
+              onclick="switchTab('collections');" style="background-color: #8c6a2f; color: #fff; width:100%;">
+              Browse Studies to Buy PDFs
+            </button>
+          </div>
+        </div>
+
       </div>
       <div id="membershipDownloadPolicyNote"
         style="max-width:860px; margin:16px auto 0; padding:12px 16px; border-radius:10px; border:1px solid var(--line); background:var(--paper-sunken); font-size:12.5px; line-height:1.55; color:var(--muted); text-align:center;">
         <strong style="color:var(--ink);">Fair-Use PDF Download Policy:</strong> Online reading across all studies, Relevance Map, Book View &amp; Karana View is <strong>unlimited</strong> for active members.
         Plate PDFs: <strong>5/mo</strong> (Student Monthly) · <strong>40/yr</strong> (Student Annual) · <strong>12/mo</strong> (Scholar Monthly) · <strong>120/yr</strong> (Scholar Annual).
         Full Study PDFs: <strong>1 per 60 days</strong> (Student) · <strong>1 per 30 days</strong> (Scholar) — unlocked immediately on Annual plans, or after <strong>45+ days</strong> of active Monthly membership.
-      </div>
-      <div id="membershipOnDemandStrip"
-        style="max-width:860px; margin:12px auto 0; padding:12px 18px; border-radius:10px; border:1px solid rgba(181,139,75,0.38); background:linear-gradient(135deg, rgba(181,139,75,0.08), rgba(181,139,75,0.02)); font-size:12.5px; line-height:1.55; color:var(--ink-soft); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <div>
-          <strong style="color:var(--ink);">On-Demand PDFs Available:</strong> Need a single Plate PDF (from <strong>&#8377;79</strong>) or an extra Full Study PDF (from <strong>&#8377;299</strong>) without waiting for your quota reset? Purchase individually at checkout — <strong>Annual members save 50%</strong> (Monthly members save 25%).
-        </div>
-        <span style="font-size:11.5px; font-weight:700; color:var(--bronze); white-space:nowrap;">PDF Only &middot; Instant License</span>
       </div>
       <div id="adminLiveSmokeTestBar"
         style="display:none; max-width:860px; margin:12px auto 0; padding:12px 18px; border-radius:10px; border:1px dashed rgba(212,166,74,0.65); background:rgba(212,166,74,0.08); font-size:12.5px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
@@ -2834,11 +2855,12 @@
         </button>
       </div>
 
-      <!-- Clean 6-Tab Admin Hub Switcher -->
+      <!-- Clean 7-Tab Admin Hub Switcher -->
       <div id="adminCfgTabsBar" class="admin-cfg-tabs" role="tablist" aria-label="Admin Hub sections">
         <button type="button" class="admin-cfg-tab-btn active" data-cfg-tab="approvals" role="tab" aria-selected="true" onclick="switchAdminConfigTab('approvals')">Student Approvals</button>
         <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="members" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('members')">Members Directory</button>
         <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="membership" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('membership')">Membership Plans &amp; Rates</button>
+        <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="billing" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('billing')">Billing &amp; Invoicing</button>
         <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="gateway" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('gateway')">Visual Gateway</button>
         <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="analytics" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('analytics')">Taxonomy &amp; Search Analytics</button>
         <button type="button" class="admin-cfg-tab-btn" data-cfg-tab="system" data-admin-only="true" role="tab" aria-selected="false" onclick="switchAdminConfigTab('system')">System-DB-API Settings</button>
@@ -2965,6 +2987,7 @@
                 style="padding:7px 10px; border-radius:7px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:12.5px;">
                 <option value="all">All Tiers</option>
                 <option value="paid">Active Paid</option>
+                <option value="ondemand">On-Demand Buyers</option>
                 <option value="trial">Trial</option>
                 <option value="free">Free</option>
                 <option value="staff">Admin / Curator</option>
@@ -2983,6 +3006,9 @@
       </div>
 
       <!-- Pane 5: System-DB-API Settings -->
+      <!-- Pane: Billing, Invoicing & Financial Management (Admin Only) -->
+      <div id="cfgPaneBilling" class="admin-cfg-pane" style="display:none;"></div>
+
       <div id="cfgPaneSystem" class="admin-cfg-pane" style="display:none;">
         <!-- Database & Cloud Storage Bar -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius-md); padding:16px 20px; margin-bottom:18px;">
@@ -4850,7 +4876,8 @@
 
   <script src="relevance_map.js?v=14"></script>
   <script src="guide_faq_data.js?v=2"></script>
-  <script src="app.js?v=182"></script>
+  <script src="app.js?v=187"></script>
+  <script src="billing_admin.js?v=5"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

@@ -493,6 +493,22 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }, 500);
     }
+
+    // Auto-return to On-Demand PDF checkout modal after free account sign-in
+    const pendingOdRaw = sessionStorage.getItem("fmm_pending_ondemand");
+    if (pendingOdRaw) {
+      sessionStorage.removeItem("fmm_pending_ondemand");
+      setTimeout(() => {
+        if (state.currentUser) {
+          try {
+            const od = JSON.parse(pendingOdRaw);
+            if (od && od.resourceType && od.resourceId && typeof window.openOnDemandPdfModal === "function") {
+              window.openOnDemandPdfModal(od.resourceType, od.resourceId, od.contextMessage, od.pricingRegion);
+            }
+          } catch (_) {}
+        }
+      }, 600);
+    }
   } catch (e) { }
 });
 
@@ -9391,6 +9407,50 @@ window.refreshCheckoutTaxSummary = function () {
       if (line2) line2.style.display = "none";
     }
   }
+
+  // Sync live Admin-editable GST %, SAC & Totals from server /api/payment/quote
+  const qSeq = (window._chkQuoteSeq = (window._chkQuoteSeq || 0) + 1);
+  const qParams = new URLSearchParams({
+    tier: _pendingCheckoutTier || "scholar",
+    billing_cycle: billingCycle,
+    billing_country: countryIso,
+    billing_state: stateVal || "Tamil Nadu",
+  });
+  fetch(`/api/payment/quote?${qParams.toString()}`, { credentials: "same-origin" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(q => {
+      if (!q || qSeq !== window._chkQuoteSeq) return;
+      const gPct = Number(q.gst_rate_percent != null ? q.gst_rate_percent : 18);
+      const gStr = Number.isInteger(gPct) ? String(gPct) : gPct.toFixed(2).replace(/\.?0+$/, "");
+      const halfPct = gPct / 2;
+      const hStr = Number.isInteger(halfPct) ? String(halfPct) : halfPct.toFixed(2).replace(/\.?0+$/, "");
+      setTxt("chkBaseFee", _fmtInrFromPaise(q.base_paise));
+      setTxt("chkGstLabel", q.pricing_region === "IN" ? `GST (${gStr}%)` : "Indian GST*");
+      setTxt("chkGstAmount", q.pricing_region === "IN" ? _fmtInrFromPaise(q.gst_paise) : "₹0.00*");
+      setTxt("chkTotalAmount", _fmtInrFromPaise(q.total_paise));
+      if (q.pricing_region === "IN") {
+        if (q.tax_type === "CGST+SGST") {
+          if (line1) {
+            line1.style.display = "flex";
+            line1.querySelector("span:first-child").textContent = `CGST (${hStr}%)`;
+            line1.querySelector("span:last-child").textContent = _fmtInrFromPaise(q.cgst_paise);
+          }
+          if (line2) {
+            line2.style.display = "flex";
+            line2.querySelector("span:first-child").textContent = `SGST (${hStr}%)`;
+            line2.querySelector("span:last-child").textContent = _fmtInrFromPaise(q.sgst_paise);
+          }
+        } else {
+          if (line1) {
+            line1.style.display = "flex";
+            line1.querySelector("span:first-child").textContent = `IGST (${gStr}%)`;
+            line1.querySelector("span:last-child").textContent = _fmtInrFromPaise(q.igst_paise);
+          }
+          if (line2) line2.style.display = "none";
+        }
+      }
+    })
+    .catch(() => {});
 };
 
 window.openMembershipCheckoutConfirm = function (tier = "scholar") {
@@ -11672,8 +11732,8 @@ window.setBillingCycle = function (cycle) {
       let ctaHtml = "";
 
       if (t.is_free) {
-        priceBlock = `<div class="apple-tier-price"><span class="apple-currency">&#8377;</span>0<span class="apple-price-note"> · Public</span></div>`;
-        ctaHtml = `<button class="apple-btn apple-btn-outline" onclick="switchTab('search')">${sanitizeHTML(t.cta_label || "Explore Public Archive")}</button>`;
+        priceBlock = `<div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span>0</span><span class="apple-price-note"> · Public</span></div>`;
+        ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="switchTab('search')" style="background-color: #264642; color: #fff; width:100%;">${sanitizeHTML(t.cta_label || "Explore Public Archive")}</button>`;
       } else {
         const mo = calc(isIndia ? t.in_monthly_inr : t.intl_monthly_inr, isIndia);
         const yr = calc(isIndia ? t.in_annual_inr : t.intl_annual_inr, isIndia);
@@ -11691,7 +11751,7 @@ window.setBillingCycle = function (cycle) {
         `;
         const btnLabel = `${sanitizeHTML(t.cta_label || ("Choose " + t.name))} (₹${fmt(cur.total)}/${shortPer})`;
         if (t.requires_id_proof) {
-          ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="openArchiveRegisterModal('${safeId}')" style="background-color: var(--accent); color: #fff; width:100%;">${btnLabel}</button>`;
+          ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="openArchiveRegisterModal('${safeId}')" style="background-color: #a85532; color: #fff; width:100%;">${btnLabel}</button>`;
         } else {
           ctaHtml = `<button class="apple-btn apple-btn-fill" onclick="initiateRazorpayPayment('${safeId}');" style="background-color: #B58B4B; color: #fff; width: 100%;">${btnLabel}</button>`;
         }
@@ -11747,7 +11807,32 @@ window.setBillingCycle = function (cycle) {
           <div class="apple-tier-cta">${ctaHtml}</div>
         </div>
       `;
-    }).join("");
+    }).join("") + `
+      <div class="apple-tier-card" id="memberOnDemandPlanCard">
+        <div class="apple-featured-badge" style="background:var(--bronze, #8c6a2f); color:#fff;">Pay-Per-PDF</div>
+        <div class="apple-tier-head">
+          <div class="apple-tier-icon"><img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" alt="" /></div>
+          <h3 class="apple-tier-name">On-Demand PDFs</h3>
+          <div class="apple-tier-price"><span class="apple-currency">&#8377;</span><span>79</span><span class="apple-price-note">/plate</span></div>
+          <div class="apple-price-gst">Full Study PDFs from &#8377;299 &middot; No subscription</div>
+          <div class="apple-price-alt">Annual members save 50% &middot; Monthly save 25%</div>
+          <p class="apple-tier-tagline">Purchase individual 300 DPI archival plates or full study PDFs whenever you need them.</p>
+        </div>
+        <div class="apple-tier-divider"></div>
+        <ul class="apple-feature-list">
+          <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>No membership required</strong> &mdash; free archive account only</span></li>
+          <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Single Plate PDF</strong> from &#8377;79 (300 DPI archival folio)</span></li>
+          <li class="apple-feature-yes apple-feature-highlight"><span class="apple-check"></span><span><strong>Full Study PDF</strong> from &#8377;299 (instant license)</span></li>
+          <li class="apple-feature-yes"><span class="apple-check"></span><span>Strict archival PDF format &amp; personalized license footer</span></li>
+          <li class="apple-feature-yes"><span class="apple-check"></span><span>GST Tax Invoice emailed automatically on purchase</span></li>
+        </ul>
+        <div class="apple-tier-cta">
+          <button type="button" class="apple-btn apple-btn-fill" id="memberTabOnDemandBtn" onclick="switchTab('collections');" style="background-color: #8c6a2f; color: #fff; width:100%;">
+            Browse Studies to Buy PDFs
+          </button>
+        </div>
+      </div>
+    `;
   }
 };
 
@@ -12044,6 +12129,28 @@ window._downloadLicensedOnDemandPdf = async function (url, title) {
 };
 
 window.openOnDemandPdfModal = async function (resourceType, resourceId, contextMessage, pricingRegion) {
+  // Require lightweight free archive registration before On-Demand PDF purchase (no paid membership needed)
+  if (!state.currentUser) {
+    try {
+      sessionStorage.setItem("fmm_pending_ondemand", JSON.stringify({
+        resourceType,
+        resourceId: String(resourceId),
+        contextMessage: contextMessage || "",
+        pricingRegion: pricingRegion || "",
+      }));
+    } catch (_) {}
+    if (typeof showToast === "function") {
+      showToast("Sign in or create a free archive account to purchase & download On-Demand PDFs (no membership required).");
+    }
+    if (typeof openAuthModal === "function") {
+      openAuthModal();
+    } else {
+      const am = document.getElementById("authModal");
+      if (am) am.classList.add("active");
+    }
+    return;
+  }
+
   const modal = document.getElementById("ondemandPurchaseModal");
   if (!modal) return;
   _activeOnDemandQuote = null;
@@ -12300,6 +12407,7 @@ window.switchAdminConfigTab = function (tabName) {
     members: "cfgPaneMembers",
     system: "cfgPaneSystem",
     membership: "cfgPaneMembership",
+    billing: "cfgPaneBilling",
     gateway: "cfgPaneGateway",
     analytics: "cfgPaneAnalytics",
   };
@@ -12326,6 +12434,9 @@ window.switchAdminConfigTab = function (tabName) {
     window.loadAdminMembershipPlans();
     if (typeof window.loadAdminDownloadLimits === "function") window.loadAdminDownloadLimits();
     if (typeof window.loadAdminOnDemandConfig === "function") window.loadAdminOnDemandConfig();
+  }
+  if (tabName === "billing" && typeof window.loadAdminBillingHub === "function") {
+    window.loadAdminBillingHub();
   }
   if (tabName === "gateway" && typeof loadAdminGatewayTiles === "function") loadAdminGatewayTiles();
   if (tabName === "analytics") {
@@ -12378,6 +12489,7 @@ window.loadAdminMembersDirectory = async function () {
       kpiEl.innerHTML = `
         <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Total Accounts</div><div style="font-size:22px; font-weight:700; color:var(--ink);">${k.total || 0}</div></div>
         <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Active Paid</div><div style="font-size:22px; font-weight:700; color:var(--gold, #ebc46f);">${k.active_paid || 0}</div></div>
+        <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">On-Demand Buyers</div><div style="font-size:22px; font-weight:700; color:#d4a853;">${k.ondemand_buyers || 0}</div></div>
         <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Trial</div><div style="font-size:22px; font-weight:700; color:#92A7AD;">${k.trial || 0}</div></div>
         <div class="admin-plan-card" style="padding:12px 14px;"><div style="font-size:11px; color:var(--muted); text-transform:uppercase;">Free / Staff</div><div style="font-size:22px; font-weight:700; color:var(--ink-soft);">${k.free || 0} / ${k.staff || 0}</div></div>
       `;
@@ -12404,6 +12516,7 @@ window.filterAdminMembersTable = function () {
     const tr = (m.tier || "").toLowerCase();
     if (tf === "staff") return rl === "admin" || rl === "curator";
     if (tf === "paid") return st === "active" && !["free", "", "trial", "trial_member"].includes(tr);
+    if (tf === "ondemand") return Boolean(m.is_ondemand_buyer);
     if (tf === "trial") return st === "active" && ["trial", "trial_member"].includes(tr);
     if (tf === "free") return tr === "free" || st !== "active";
     return true;
@@ -12432,11 +12545,14 @@ window.filterAdminMembersTable = function () {
           const isAct = (m.status || "").toLowerCase() === "active";
           const statusCol = isAct ? "#ebc46f" : "var(--muted)";
           const subLabel = `${sanitizeHTML(m.tier || "free")}${m.billing_cycle ? " · " + sanitizeHTML(m.billing_cycle) : ""}`;
+          const odBadge = m.is_ondemand_buyer
+            ? ` <span style="display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:0.04em; background:rgba(212,168,83,0.18); color:#d4a853; border:1px solid rgba(212,168,83,0.5);">ON-DEMAND BUYER (${Number(m.ondemand_orders_count || 1)})</span>`
+            : "";
           return `
             <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
-              <td style="padding:10px 8px; font-family:monospace; font-size:11.5px; color:var(--muted);">${sanitizeHTML(m.id)}</td>
+              <td style="padding:10px 8px; font-family:monospace; font-size:11.5px; color:var(--muted);">${sanitizeHTML(m.id)}${m.is_ondemand_buyer ? `<div style="font-size:10px; color:#d4a853; font-weight:700;">OD-BUYER</div>` : ""}</td>
               <td style="padding:10px 8px;">
-                <div style="font-weight:600; color:var(--ink);">${sanitizeHTML(m.full_name)} <span style="font-size:10.5px; color:var(--bronze); text-transform:uppercase;">(${sanitizeHTML(m.role)})</span></div>
+                <div style="font-weight:600; color:var(--ink);">${sanitizeHTML(m.full_name)} <span style="font-size:10.5px; color:var(--bronze); text-transform:uppercase;">(${sanitizeHTML(m.role)})</span>${odBadge}</div>
                 <div style="font-size:11.5px; color:var(--muted);">${sanitizeHTML(m.email)}</div>
               </td>
               <td style="padding:10px 8px; color:var(--ink);">${subLabel}</td>
@@ -12454,7 +12570,7 @@ window.filterAdminMembersTable = function () {
 
 window.exportAdminMembersCsv = function () {
   if (!_cachedAdminMembers.length) return;
-  const cols = ["id", "full_name", "email", "role", "tier", "status", "billing_cycle", "amount_inr", "joined_at", "subscription_start", "expires_at", "last_accessed"];
+  const cols = ["id", "full_name", "email", "role", "tier", "status", "billing_cycle", "amount_inr", "is_ondemand_buyer", "ondemand_orders_count", "ondemand_flag", "joined_at", "subscription_start", "expires_at", "last_accessed"];
   const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = [cols.join(",")].concat(_cachedAdminMembers.map(m => cols.map(c => escCsv(m[c])).join(",")));
   const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });

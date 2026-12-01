@@ -501,20 +501,24 @@ def _build_gst_invoice_pdf_bytes(
         hline(52, 543, 542, rgb=LINE, lw=0.7)
 
         # Tax rows
+        gst_rate = float(invoice_data.get("gst_rate_pct") if invoice_data.get("gst_rate_pct") is not None else 18)
+        half_rate = gst_rate / 2.0
+        half_lbl = f"{half_rate:g}%"
+        full_lbl = f"{gst_rate:g}%"
         ty = 522
         if is_export:
             txt(290, ty, "Indian GST (Zero-Rated Export under LUT)", 9.5, rgb=MUTED)
             txt(468, ty, "INR 0.00", 9.5, rgb=INK)
             ty -= 18
         elif tax_type == "CGST+SGST":
-            txt(325, ty, "CGST @ 9%", 9.5, rgb=MUTED)
+            txt(325, ty, f"CGST @ {half_lbl}", 9.5, rgb=MUTED)
             txt(468, ty, f"INR {cgst_inr:,.2f}", 9.5, rgb=INK)
             ty -= 18
-            txt(325, ty, "SGST @ 9%", 9.5, rgb=MUTED)
+            txt(325, ty, f"SGST @ {half_lbl}", 9.5, rgb=MUTED)
             txt(468, ty, f"INR {sgst_inr:,.2f}", 9.5, rgb=INK)
             ty -= 18
         else:
-            txt(325, ty, "IGST @ 18%", 9.5, rgb=MUTED)
+            txt(325, ty, f"IGST @ {full_lbl}", 9.5, rgb=MUTED)
             txt(468, ty, f"INR {igst_inr:,.2f}", 9.5, rgb=INK)
             ty -= 18
 
@@ -570,6 +574,12 @@ def send_payment_receipt(
         valid_from = escape(str(invoice_data.get("valid_from") or ""))
         valid_until = escape(str(invoice_data.get("valid_until") or ""))
         sac = escape(str(invoice_data.get("sac_code") or "998439"))
+        sup_name = escape(str(invoice_data.get("supplier_legal_name") or "Five Metal Masonry"))
+        sup_addr = escape(str(invoice_data.get("supplier_address") or "19, 6th Main Road, Dhandeeswaram, Velachery, Chennai – 600042, Tamil Nadu, India"))
+        sup_gstin = escape(str(invoice_data.get("supplier_gstin") or "33ADGPV3799Q1ZG"))
+        gst_rate = float(invoice_data.get("gst_rate_pct") if invoice_data.get("gst_rate_pct") is not None else 18)
+        half_lbl = f"{gst_rate / 2.0:g}%"
+        full_lbl = f"{gst_rate:g}%"
         place_of_supply = escape(str(invoice_data.get("place_of_supply") or ""))
         billing_addr = escape(str(invoice_data.get("billing_address") or ""))
         cust_gstin = escape(str(invoice_data.get("customer_gstin") or ""))
@@ -585,15 +595,15 @@ def send_payment_receipt(
         elif invoice_data.get("tax_type") == "CGST+SGST":
             inv_heading = f"TAX INVOICE &mdash; {inv_no}"
             tax_rows = (
-                f"<tr><td style='padding:6px 0;color:#666;'>CGST @ 9%</td>"
+                f"<tr><td style='padding:6px 0;color:#666;'>CGST @ {half_lbl}</td>"
                 f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('cgst_inr', 0):.2f}</td></tr>"
-                f"<tr><td style='padding:6px 0;color:#666;'>SGST @ 9%</td>"
+                f"<tr><td style='padding:6px 0;color:#666;'>SGST @ {half_lbl}</td>"
                 f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('sgst_inr', 0):.2f}</td></tr>"
             )
         else:
             inv_heading = f"TAX INVOICE &mdash; {inv_no}"
             tax_rows = (
-                f"<tr><td style='padding:6px 0;color:#666;'>IGST @ 18%</td>"
+                f"<tr><td style='padding:6px 0;color:#666;'>IGST @ {full_lbl}</td>"
                 f"<td style='padding:6px 0;text-align:right;'>&#8377;{invoice_data.get('igst_inr', 0):.2f}</td></tr>"
             )
         gstin_line = f"<br/>Customer GSTIN: {cust_gstin}" if cust_gstin else ""
@@ -602,8 +612,8 @@ def send_payment_receipt(
             f"<p>Thank you. Your <b>{escape(tier_label)}</b> membership is now active.</p>"
             f"<div style='border:1px solid #e5dccb;border-radius:8px;padding:14px 16px;margin:14px 0;background:#faf7f1;font-size:13px;line-height:1.55;'>"
             f"<div style='font-weight:700;color:#8c6a2f;margin-bottom:6px;'>{inv_heading}</div>"
-            f"<div><b>Supplier:</b> Five Metal Masonry, 19, 6th Main Road, Dhandeeswaram, Velachery, Chennai &ndash; 600042, Tamil Nadu, India<br/>"
-            f"<b>Supplier GSTIN:</b> 33ADGPV3799Q1ZG &middot; <b>SAC:</b> {sac}</div>"
+            f"<div><b>Supplier:</b> {sup_name}, {sup_addr}<br/>"
+            f"<b>Supplier GSTIN:</b> {sup_gstin} &middot; <b>SAC:</b> {sac}</div>"
             f"<hr style='border:none;border-top:1px solid #e5dccb;margin:10px 0;'/>"
             f"<div><b>Billed To:</b> {escape(name)} ({escape(to_email)})<br/>"
             f"Address: {billing_addr}<br/>Place of Supply: {place_of_supply}{gstin_line}</div>"
@@ -617,8 +627,9 @@ def send_payment_receipt(
             f"<p style='font-size:12px;color:#666;'>Manual renewal; no automatic debit. For support or invoice queries, email archives@fivemetalmasonry.com.</p>"
             f"{_button(APP_BASE_URL, 'Open the Archives')}"
         )
-        pdf_bytes = _build_gst_invoice_pdf_bytes(name, to_email, tier_label, amount_inr, invoice_data)
-        atts = [(f"{inv_no or 'FMM-GST-Invoice'}.pdf", pdf_bytes, "pdf")] if pdf_bytes else None
+        pdf_bytes = invoice_data.get("pdf_bytes_override") or _build_gst_invoice_pdf_bytes(name, to_email, tier_label, amount_inr, invoice_data)
+        safe_fn = (invoice_data.get("invoice_number") or "FMM-GST-Invoice").replace("/", "-")
+        atts = [(f"{safe_fn}.pdf", pdf_bytes, "pdf")] if pdf_bytes else None
         return send_email(
             to_email,
             f"Indian Iconography Archives | GST Tax Invoice {inv_no} — Membership Activated",
