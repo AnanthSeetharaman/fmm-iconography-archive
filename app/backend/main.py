@@ -325,6 +325,7 @@ def api_update_config(config_id: str, payload: ConfigUpdatePayload, request: Req
     )
     conn.commit()
     conn.close()
+    _COLLECTIONS_CACHE.clear()
     return {"status": "success", "message": f"Configuration {config_id} updated"}
 
 class ConfigCreatePayload(BaseModel):
@@ -3376,6 +3377,27 @@ def api_get_collections(request: Request, response: Response):
         return cached_entry["payload"]
 
     ensure_editorial_columns(conn)
+    from editorial_service import get_new_plate_badge_days, is_plate_new
+    new_badge_days = get_new_plate_badge_days(conn)
+    new_counts_by_series: Dict[int, int] = {}
+    if new_badge_days > 0:
+        try:
+            pub_rows = conn.execute(
+                """
+                SELECT st.series_id, sl.published_at
+                FROM study_slides sl
+                JOIN studies st ON st.id = sl.study_id
+                WHERE sl.published_at IS NOT NULL
+                  AND COALESCE(sl.is_enabled, TRUE) = TRUE
+                  AND COALESCE(sl.is_front_matter, FALSE) = FALSE;
+                """
+            ).fetchall()
+            for r_sid, r_pub in pub_rows:
+                if is_plate_new(r_pub, new_badge_days):
+                    sid_int = int(r_sid)
+                    new_counts_by_series[sid_int] = new_counts_by_series.get(sid_int, 0) + 1
+        except Exception:
+            pass
     is_admin_viewer = (user_role == "admin")
     vis_where = "" if is_admin_viewer else "WHERE COALESCE(s.is_enabled, TRUE) = TRUE AND COALESCE(sl.is_enabled, TRUE) = TRUE"
     series_rows = conn.execute(f"""
@@ -3475,6 +3497,9 @@ def api_get_collections(request: Request, response: Response):
             "can_access": can_access_all or (pub_pl and pub_pl > 0),
             "is_enabled": bool(s_enabled),
             "is_series": True,
+            "new_plates_count": new_counts_by_series.get(int(s_id), 0),
+            "has_new_plates": new_counts_by_series.get(int(s_id), 0) > 0,
+            "new_plate_badge_days": new_badge_days,
             "pdf_url": f"/api/series/{s_id}/pdf"
         })
 
@@ -3605,6 +3630,8 @@ def api_get_series_plates(series_id: str, request: Request):
     can_access_volume = can_access_all or is_trial_sub
 
     ensure_editorial_columns(conn)
+    from editorial_service import get_new_plate_badge_days, is_plate_new
+    new_badge_days = get_new_plate_badge_days(conn)
     row_num_order = (
         "st.created_at ASC, st.study_number ASC, sl.slide_number ASC, sl.id ASC"
         if is_ongoing
@@ -3640,7 +3667,8 @@ def api_get_series_plates(series_id: str, request: Request):
             sl.content_version,
             COALESCE(sl.is_front_matter, FALSE) as is_front_matter,
             sl.front_matter_label,
-            COALESCE(sl.is_enabled, TRUE) as is_enabled
+            COALESCE(sl.is_enabled, TRUE) as is_enabled,
+            sl.published_at
         FROM studies st
         JOIN study_slides sl ON sl.study_id = st.id
         WHERE st.series_id = ? {plate_vis_filter}
@@ -3666,8 +3694,10 @@ def api_get_series_plates(series_id: str, request: Request):
             sl_id, sl_num, sl_title, img_url, thumb_url,
             caption, cleaned_text, is_pub,
             ed_overview, ed_plate_text, ed_add_notes, ed_refs, ed_tags, ed_status, ed_ver,
-            raw_is_fm, raw_fm_label, raw_is_enabled
+            raw_is_fm, raw_fm_label, raw_is_enabled, raw_published_at
         ) = p
+        plate_is_new = (not bool(raw_is_fm)) and bool(raw_is_enabled) and is_plate_new(raw_published_at, new_badge_days)
+        pub_at_iso = raw_published_at.isoformat() if hasattr(raw_published_at, "isoformat") else (str(raw_published_at) if raw_published_at else None)
 
         is_plate_public = bool(is_pub)
         can_access_plate = can_access_volume or is_plate_public
@@ -3751,6 +3781,8 @@ def api_get_series_plates(series_id: str, request: Request):
             "snippet": snippet,
             "is_public": is_plate_public,
             "is_enabled": bool(raw_is_enabled),
+            "published_at": pub_at_iso,
+            "is_new": plate_is_new,
             "can_access": can_access_plate
         })
 
@@ -5574,7 +5606,8 @@ async def api_ocr_upload(
 
     results = []
     for f in upload_list:
-        safe_filename = f"upload_{uuid.uuid4().hex[:6]}_{f.filename}"
+        clean_orig = re.sub(r"[^a-zA-Z0-9._-]+", "_", (f.filename or "plate.png")).strip("_") or "plate.png"
+        safe_filename = f"upload_{uuid.uuid4().hex[:6]}_{clean_orig}"
         file_path = target_dir / safe_filename
 
         with open(file_path, "wb") as buffer:
@@ -5607,6 +5640,7 @@ async def api_ocr_upload(
 
         def _upload_to_gcs_task() -> str:
             _local_url = f"/storage/images/{study_slug}/{safe_filename}"
+            _is_cloud_run = bool(os.environ.get("K_SERVICE"))
             try:
                 _sc_conn = get_db()
                 _sp = dict(_sc_conn.execute(
@@ -5620,11 +5654,17 @@ async def api_ocr_upload(
                     _prefix = (_sp.get("gcs_images_prefix") or "images").strip("/")
                     _base = (_sp.get("gcs_public_base_url") or "https://storage.googleapis.com").rstrip("/")
                     _client = _gcs.Client(project=_sp.get("gcs_project_id") or None)
-                    _blob = _client.bucket(_bname).blob(f"{_prefix}/{study_slug}/{safe_filename}")
+                    _blob_path = f"{_prefix}/{study_slug}/{safe_filename}"
+                    _blob = _client.bucket(_bname).blob(_blob_path)
                     _blob.upload_from_filename(str(file_path), content_type=_mt.guess_type(safe_filename)[0] or "image/jpeg")
-                    return f"{_base}/{_bname}/{_prefix}/{study_slug}/{safe_filename}"
+                    return f"{_base}/{_bname}/{_blob_path}"
             except Exception as _gcs_err:
-                print(f"[OCR Upload] GCS upload skipped/fallback to local: {_gcs_err}")
+                print(f"[OCR Upload] GCS upload failed: {_gcs_err}")
+                if _is_cloud_run:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Cloud Storage upload failed for bucket '{_sp.get('gcs_bucket_name', 'fmm-iconography-media')}': {_gcs_err}. Ensure the Cloud Run service account has Storage Object Admin on the bucket."
+                    )
             return _local_url
 
         _precomputed_gitd_ext = None
@@ -6133,6 +6173,7 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
     if req.save_as_draft and res.get("slide_id"):
         dconn = get_db()
         try:
+            ensure_editorial_columns(dconn)
             b_id = _ensure_draft_batch(
                 dconn,
                 batch_id=req.draft_batch_id,
@@ -6141,7 +6182,7 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
                 created_by=user.get("email") or user.get("sub") or "admin",
             )
             dconn.execute(
-                "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ? WHERE id = ?;",
+                "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ?, published_at = NULL WHERE id = ?;",
                 (b_id, res["slide_id"]),
             )
             dconn.commit()
@@ -6149,6 +6190,17 @@ def api_ocr_approve(req: ApproveSlideRequest, request: Request):
             res["draft_batch_id"] = b_id
         finally:
             dconn.close()
+    elif res.get("slide_id"):
+        pconn = get_db()
+        try:
+            ensure_editorial_columns(pconn)
+            pconn.execute(
+                "UPDATE study_slides SET published_at = CURRENT_TIMESTAMP WHERE id = ?;",
+                (res["slide_id"],),
+            )
+            pconn.commit()
+        finally:
+            pconn.close()
     _COLLECTIONS_CACHE.clear()
     _HERO_SLIDES_CACHE.clear()
     return res
@@ -6215,13 +6267,25 @@ def api_ocr_approve_batch(req: ApproveBatchRequest, request: Request):
         if batch_is_draft and res.get("slide_id"):
             dconn = get_db()
             try:
+                ensure_editorial_columns(dconn)
                 dconn.execute(
-                    "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ? WHERE id = ?;",
+                    "UPDATE study_slides SET is_enabled = FALSE, review_status = 'draft', draft_batch_id = ?, published_at = NULL WHERE id = ?;",
                     (active_batch_id, res["slide_id"]),
                 )
                 dconn.commit()
             finally:
                 dconn.close()
+        elif res.get("slide_id"):
+            pconn = get_db()
+            try:
+                ensure_editorial_columns(pconn)
+                pconn.execute(
+                    "UPDATE study_slides SET published_at = CURRENT_TIMESTAMP WHERE id = ?;",
+                    (res["slide_id"],),
+                )
+                pconn.commit()
+            finally:
+                pconn.close()
         committed_slides.append({
             "slide_id": res.get("slide_id"),
             "effective_slide_number": res.get("effective_slide_number"),
@@ -6444,11 +6508,12 @@ def api_publish_draft_batch(batch_id: str, payload: DraftBatchActionPayload, req
 
     conn = get_db()
     try:
+        ensure_editorial_columns(conn)
         if payload.plate_ids:
             published = 0
             for pid in payload.plate_ids:
                 conn.execute(
-                    "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL WHERE id = ? AND draft_batch_id = ?;",
+                    "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL, published_at = CURRENT_TIMESTAMP WHERE id = ? AND draft_batch_id = ?;",
                     (pid, batch_id),
                 )
                 published += 1
@@ -6459,7 +6524,7 @@ def api_publish_draft_batch(batch_id: str, payload: DraftBatchActionPayload, req
             ).fetchone()
             published = int(cnt[0] or 0) if cnt else 0
             conn.execute(
-                "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL WHERE draft_batch_id = ?;",
+                "UPDATE study_slides SET is_enabled = TRUE, review_status = 'approved', draft_batch_id = NULL, published_at = CURRENT_TIMESTAMP WHERE draft_batch_id = ?;",
                 (batch_id,),
             )
 

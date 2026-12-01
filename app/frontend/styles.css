@@ -19898,3 +19898,192 @@ body.light-theme .rmap-legend {
     transition: none !important;
   }
 }
+
+
+/* ==========================================================================
+   TABLET RESPONSIVENESS POLISH (iPad Portrait 768px, iPad Air 820px, Surface 1024px)
+   ========================================================================== */
+@media (min-width: 769px) and (max-width: 1024px) {
+  /* Single-row compact tablet header (~65px) instead of 2-row 137px wrapped nav */
+  .navbar {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    padding: 10px 0 12px !important;
+    gap: 10px !important;
+  }
+  .nav-tabs#desktopNavTabs {
+    display: none !important;
+  }
+  .mobile-header-icon-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--paper-card);
+    color: var(--ink);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  [data-theme="dark"] .mobile-header-icon-btn {
+    background: #171410;
+    border-color: rgba(212, 166, 86, 0.28);
+    color: #f4eee4;
+  }
+  .mobile-header-icon-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+  .mobile-hamburger-btn {
+    width: auto !important;
+    padding: 0 12px !important;
+    gap: 6px;
+    border-color: rgba(212, 166, 86, 0.55) !important;
+    color: var(--bronze) !important;
+  }
+  [data-theme="dark"] .mobile-hamburger-btn {
+    color: #e4c17a !important;
+  }
+  .mobile-menu-btn-label {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+  }
+}
+
+/* Keep Iconographic Studies in a comfortable 2-column grid on tablets (prevents narrow 306px cards at 1024px) */
+@media (min-width: 769px) and (max-width: 1120px) {
+  .collections-cards-grid#collectionsCardsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Clean 2x4 jump tiles and zero orphan card on Using the Archives at 820px–960px tablets */
+@media (max-width: 960px) {
+  .guide-jump-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .guide-three-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* ==========================================================================
+   NEW PLATE & NEW PLATE(S) ADDED BADGES (Study View · Book View · Viewer)
+   ========================================================================== */
+.col-new-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d4a853, #b98936);
+  color: #16110d;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+}
+.shelf-new-badge {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d4a853, #b98936);
+  color: #16110d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+.plate-new-pill-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d4a853, #b98936);
+  color: #16110d;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+
+/* ==========================================================================
+   UPCOMING / YET-TO-BE-INGESTED STUDY COVERS (Softly Blurred Indian Texts BG)
+   ========================================================================== */
+.upcoming-cover-wrap {
+  position: relative;
+  overflow: hidden;
+  background: #16110d;
+}
+.upcoming-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 34%;
+  filter: blur(2.6px) brightness(0.62) saturate(0.92);
+  transform: scale(1.06);
+  display: block;
+}
+.upcoming-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 12, 9, 0.32) 0%, rgba(16, 12, 9, 0.58) 52%, rgba(16, 12, 9, 0.72) 100%);
+  pointer-events: none;
+}
+.upcoming-cover-title-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 16px 14px;
+  text-align: center;
+  pointer-events: none;
+}
+.upcoming-cover-title {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f8f0e0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92);
+}
+
+/* Book View Upcoming Shelf Volume Cover */
+.shelf-book-binder-upcoming {
+  position: relative;
+  overflow: hidden;
+  background: #16110d !important;
+}
+.shelf-upcoming-bg {
+  position: absolute;
+  inset: -8px;
+  background-image: url('/assets/shilpa_shastra_iconography.jpg?v=2');
+  background-size: cover;
+  background-position: center;
+  filter: blur(2.8px) brightness(0.60) saturate(0.92);
+  z-index: 0;
+}
+.shelf-upcoming-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 12, 9, 0.30) 0%, rgba(16, 12, 9, 0.45) 45%, rgba(16, 12, 9, 0.88) 100%);
+  z-index: 1;
+}
+.shelf-coming-soon-pill {
+  background: rgba(48, 41, 33, 0.86) !important;
+  color: #e4d5bc !important;
+  border: 1px solid rgba(181, 139, 75, 0.4) !important;
+}

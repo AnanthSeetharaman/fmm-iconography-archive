@@ -6778,10 +6778,16 @@ function renderCollectionsGrid(filterStatus) {
       ? `${item.total_plates || 1} Study Plates (+ ${fmCnt} Intro)`
       : `${item.total_plates || 1} Archival Plates`;
 
+    const newCnt = Number(item.new_plates_count) || 0;
+    const newStudyBadgeHtml = newCnt > 0
+      ? `<span class="col-new-badge" title="New live plates added recently">${newCnt === 1 ? 'New Plate Added' : 'New Plates Added'}</span>`
+      : "";
+
     card.innerHTML = `
         <div class="col-card-img-wrap" style="cursor:pointer;">
           <img src="${formatThumbUrl(item.cover_image_url, 480)}" alt="${sanitizeHTML(item.title || item.name)}" style="object-position:top center;" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
-        <div class="col-card-badge-row col-card-badge-row-end">
+        <div class="col-card-badge-row ${newCnt > 0 ? '' : 'col-card-badge-row-end'}">
+          ${newStudyBadgeHtml}
           <span class="col-access-badge public">${openBadgeText}</span>
         </div>
       </div>
@@ -6870,13 +6876,23 @@ function renderCollectionsGrid(filterStatus) {
           : "Archival plates and iconographic documentation for this study are being prepared for digital release."
       );
       card.innerHTML = `
-        <div class="col-card-body" style="display:flex; flex-direction:column; flex:1; padding:20px 22px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-            <span class="col-status-inline status-${statusKey}" title="Study status: ${statusLabel}"><span class="col-status-dot" aria-hidden="true"></span>${statusLabel}</span>
+        <div class="col-card-img-wrap upcoming-cover-wrap">
+          <img src="/assets/shilpa_shastra_iconography.jpg?v=2" alt="${sanitizeHTML(item.name)}" class="upcoming-cover-img" loading="lazy" decoding="async" />
+          <div class="upcoming-cover-scrim" aria-hidden="true"></div>
+          <div class="col-card-badge-row col-card-badge-row-end">
             <span class="nav-coming-soon-badge">Coming Soon</span>
           </div>
-          <h3 class="col-card-title" style="margin-bottom:8px;">${sanitizeHTML(item.name)}</h3>
-          <p class="col-card-desc" style="line-height:1.58; color:var(--muted); flex:1; margin:0;">${sanitizeHTML(desc)}</p>
+          <div class="upcoming-cover-title-overlay">
+            <div class="upcoming-cover-title">${sanitizeHTML(item.name)}</div>
+          </div>
+        </div>
+        <div class="col-card-body" style="display:flex; flex-direction:column; flex:1; padding:18px 20px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <span class="col-card-meta">Not yet available in the Archives</span>
+            <span class="col-status-inline status-${statusKey}" title="Study status: ${statusLabel}"><span class="col-status-dot" aria-hidden="true"></span>${statusLabel}</span>
+          </div>
+          <h3 class="col-card-title" style="margin-bottom:6px;">${sanitizeHTML(item.name)}</h3>
+          <p class="col-card-desc" style="line-height:1.55; color:var(--muted); flex:1; margin:0;">${sanitizeHTML(desc)}</p>
         </div>
       `;
       grid.appendChild(card);
@@ -7013,7 +7029,10 @@ window.loadSeriesDrilldown = async function (seriesId) {
         <div class="col-card-img-wrap" style="cursor:pointer; overflow:hidden;">
           <img src="${formatThumbUrl(p.image_url || p.thumbnail_url, 480)}" alt="${sanitizeHTML(p.title)}" style="object-position:top center; transform-origin:top center;${!canAccess ? ' filter:blur(5px) brightness(0.82); transform:scale(1.04);' : ''}" loading="lazy" decoding="async" onerror="this.src='/assets/shilpa_shastra_iconography.jpg';" />
           <div class="col-card-badge-row">
-            <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${sanitizeHTML(p.plate_badge)}</span>
+            <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="col-theme-badge" style="background:rgba(26,23,20,0.85);">${sanitizeHTML(p.plate_badge)}</span>
+              ${p.is_new ? '<span class="col-new-badge">NEW</span>' : ''}
+            </span>
             ${isPublic
               ? '<span class="col-access-badge public">✓ Open Access</span>'
               : '<span class="col-access-badge premium">🔒 Scholar Tier</span>'
@@ -9738,6 +9757,9 @@ async function loadLibraryShelves() {
     const res = await fetch(`${API_BASE}/api/collections`);
     const data = await res.json();
     loadedCollectionsData = data.collections || data.series || [];
+    if (Array.isArray(data.all_series) && data.all_series.length > 0) {
+      loadedAllSeriesCatalog = data.all_series;
+    }
     renderShelvesRack();
   } catch (err) {
     console.error("Failed to load library shelves:", err);
@@ -9758,9 +9780,15 @@ function buildShelfBookElement(ser) {
   bookEl.className = "shelf-book shelf-book-with-cover";
   bookEl.setAttribute("title", `Click to read ${title} in Book View`);
 
+  const newCnt = Number(ser.new_plates_count) || 0;
+  const shelfNewBadge = newCnt > 0
+    ? `<div class="shelf-new-badge">${newCnt === 1 ? 'New Plate Added' : 'New Plates Added'}</div>`
+    : "";
+
   bookEl.innerHTML = `
     <div class="shelf-book-binder" style="background-image: linear-gradient(180deg, rgba(16,13,10,0.68) 0%, rgba(16,13,10,0.28) 45%, rgba(16,13,10,0.90) 100%), url('${coverSrc}'); background-size: cover; background-position: center top;">
       <div class="tome-gold-filigree-top"></div>
+      ${shelfNewBadge}
 
       <div class="tome-cover-title" style="margin-top:auto; text-shadow:0 2px 10px rgba(0,0,0,0.85);">${sanitizeHTML(title)}</div>
 
@@ -9782,30 +9810,73 @@ function buildShelfBookElement(ser) {
   return bookEl;
 }
 
+function buildUpcomingShelfBookElement(ser) {
+  const title = ser.name || ser.title || "Upcoming Study";
+  const bookEl = document.createElement("div");
+  bookEl.className = "shelf-book shelf-book-with-cover shelf-book-upcoming";
+  bookEl.setAttribute("title", `${title} — Not yet available in the Archives`);
+
+  bookEl.innerHTML = `
+    <div class="shelf-book-binder shelf-book-binder-upcoming">
+      <div class="shelf-upcoming-bg" aria-hidden="true"></div>
+      <div class="shelf-upcoming-scrim" aria-hidden="true"></div>
+      <div class="tome-gold-filigree-top" style="position:relative; z-index:2;"></div>
+
+      <div class="tome-cover-title" style="position:relative; z-index:2; margin-top:auto; text-shadow:0 2px 12px rgba(0,0,0,0.92);">${sanitizeHTML(title)}</div>
+
+      <div class="tome-cover-badge" style="position:relative; z-index:2; background:rgba(16,13,10,0.82); backdrop-filter:blur(4px); border:1px solid rgba(181,139,75,0.35);">
+        Upcoming in Archives
+      </div>
+
+      <div class="tome-open-prompt shelf-coming-soon-pill" style="position:relative; z-index:2;">
+        Coming Soon
+      </div>
+    </div>
+    <div class="tome-ribbon-tail"></div>
+  `;
+
+  bookEl.addEventListener("click", () => {
+    if (typeof showToast === "function") {
+      showToast(`"${title}" is being prepared and is not yet available in the Archives.`);
+    }
+  });
+
+  return bookEl;
+}
+
 function renderShelvesRack() {
   const container = document.getElementById("libraryShelfRack");
   if (!container || !loadedCollectionsData) return;
 
   container.innerHTML = "";
 
-  // Only published studies (total_plates > 0) in Completed or Ongoing status
+  // Published studies (total_plates > 0) + yet-to-be-ingested studies (total_plates == 0)
   const publishedBooks = loadedCollectionsData.filter(s => {
     const plates = Number(s.total_plates || s.total_slides || 0);
     const st = (s.study_status || "ongoing").toLowerCase();
     return plates > 0 && (st === "completed" || st === "ongoing");
   });
 
+  const upcomingCatalog = (Array.isArray(loadedAllSeriesCatalog) ? loadedAllSeriesCatalog : []).filter(s => {
+    const plates = Number(s.total_plates || s.total_slides || 0);
+    const st = (s.study_status || "ongoing").toLowerCase();
+    const isQuiz = /quiz/i.test(String(s.name || ""));
+    return plates === 0 && !isQuiz && (st === "completed" || st === "ongoing");
+  });
+
   const shelvesToRender = [];
   if (activeShelfFilter === "all" || activeShelfFilter === "completed") {
     const completedBooks = publishedBooks.filter(s => (s.study_status || "ongoing").toLowerCase() === "completed");
-    if (completedBooks.length > 0) {
-      shelvesToRender.push({ title: "Completed Studies", books: completedBooks });
+    const completedUpcoming = upcomingCatalog.filter(s => (s.study_status || "ongoing").toLowerCase() === "completed");
+    if (completedBooks.length > 0 || completedUpcoming.length > 0) {
+      shelvesToRender.push({ title: "Completed Studies", books: completedBooks, upcoming: completedUpcoming });
     }
   }
   if (activeShelfFilter === "all" || activeShelfFilter === "ongoing") {
     const ongoingBooks = publishedBooks.filter(s => (s.study_status || "ongoing").toLowerCase() === "ongoing");
-    if (ongoingBooks.length > 0) {
-      shelvesToRender.push({ title: "Ongoing Studies", books: ongoingBooks });
+    const ongoingUpcoming = upcomingCatalog.filter(s => (s.study_status || "ongoing").toLowerCase() === "ongoing");
+    if (ongoingBooks.length > 0 || ongoingUpcoming.length > 0) {
+      shelvesToRender.push({ title: "Ongoing Studies", books: ongoingBooks, upcoming: ongoingUpcoming });
     }
   }
 
@@ -9832,6 +9903,9 @@ function renderShelvesRack() {
     rackRow.className = "shelf-rack revised-shelf-rack";
     group.books.forEach(ser => {
       rackRow.appendChild(buildShelfBookElement(ser));
+    });
+    (group.upcoming || []).forEach(ser => {
+      rackRow.appendChild(buildUpcomingShelfBookElement(ser));
     });
     shelfUnit.appendChild(rackRow);
 
@@ -10790,6 +10864,7 @@ function renderBookSpread() {
 
   const badgesHtml = `
     <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">${sanitizeHTML(isLeftFm ? padPlate : `Plate ${padPlate}`)}</span>
+    ${(leftPlate && leftPlate.is_new) ? '<span class="plate-new-pill-inline">NEW</span>' : ''}
     ${canAccessLeft ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
     <span class="study-meta-pill">South Indian Sacred Bronze</span>
     <span class="study-meta-pill">Chola Tradition</span>
@@ -13950,7 +14025,10 @@ async function _renderCurrentUavPlate() {
   const kickerEl = document.getElementById("uavKicker");
   const titleEl = document.getElementById("uavTitle");
   if (kickerEl) kickerEl.textContent = `${serName} · ${stNum}`;
-  if (titleEl) titleEl.textContent = plate.title || plate.study_title || (isFmPlate ? stNum : `Plate ${pNumVal}`);
+  if (titleEl) {
+    const rawT = plate.title || plate.study_title || (isFmPlate ? stNum : `Plate ${pNumVal}`);
+    titleEl.innerHTML = `${sanitizeHTML(rawT)}${plate.is_new ? ' <span class="plate-new-pill-inline">NEW</span>' : ''}`;
+  }
 
   const imgEl = document.getElementById("uavPlateImg");
   if (imgEl) {

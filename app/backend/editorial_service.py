@@ -217,6 +217,7 @@ def ensure_editorial_columns(conn) -> None:
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS content_version INTEGER DEFAULT 1;",
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS is_front_matter BOOLEAN DEFAULT FALSE;",
         "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS front_matter_label VARCHAR;",
+        "ALTER TABLE study_slides ADD COLUMN IF NOT EXISTS published_at TIMESTAMP;",
     ]
     for stmt in alter_stmts:
         try:
@@ -224,6 +225,53 @@ def ensure_editorial_columns(conn) -> None:
         except Exception:
             pass
     _EDITORIAL_COLS_ENSURED = True
+
+
+def get_new_plate_badge_days(conn) -> int:
+    """Returns configurable NEW plate badge window in days (default 14; 0 disables)."""
+    try:
+        row = conn.execute(
+            "SELECT param_value FROM param_config WHERE param_key = 'new_plate_badge_days' LIMIT 1;"
+        ).fetchone()
+        if row and row[0] is not None and str(row[0]).strip() != "":
+            return max(0, int(str(row[0]).strip()))
+        import uuid as _uuid
+        conn.execute(
+            """
+            INSERT INTO param_config (
+                id, param_group, param_key, param_value, value_type, description,
+                is_sensitive, created_by, updated_by
+            ) VALUES (?, 'archive', 'new_plate_badge_days', '14', 'integer',
+                'Days a newly published live plate displays the NEW badge (0 disables)', FALSE, 'system', 'system');
+            """,
+            (_uuid.uuid4().hex[:8],),
+        )
+        conn.commit()
+    except Exception:
+        pass
+    return 14
+
+
+def is_plate_new(published_at, window_days: int) -> bool:
+    """Returns True iff window_days > 0 and published_at is within the last window_days."""
+    if not published_at or window_days <= 0:
+        return False
+    try:
+        from datetime import datetime, timezone
+        if isinstance(published_at, str):
+            s = published_at.strip().replace("Z", "+00:00")
+            dt = datetime.fromisoformat(s)
+        elif hasattr(published_at, "year"):
+            dt = published_at
+        else:
+            return False
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        delta_sec = (now - dt).total_seconds()
+        return -300 <= delta_sec <= (window_days * 86400)
+    except Exception:
+        return False
 
 
 def _is_border_noise_line(line: str) -> bool:
