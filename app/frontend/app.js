@@ -210,10 +210,11 @@ function applyConfigToUI() {
 // ============================================================================
 // ADMIN CONFIGURATION SCREEN (Settings)
 // ============================================================================
-const SETTINGS_VISIBLE_GROUPS = ["features", "branding"];
+const SETTINGS_VISIBLE_GROUPS = ["features", "archive", "branding"];
 const SETTINGS_GROUP_META = {
   pricing: { label: "Rates, Membership & Trial", icon: "varaha-coin.svg" },
   features: { label: "Features & Public Preview", icon: "drishti-lens.svg" },
+  archive: { label: "Archive & Plate Badges", icon: "drishti-lens.svg" },
   branding: { label: "Branding", icon: "grantha-lexicon.svg" }
 };
 const SETTINGS_ENUMS = {
@@ -306,8 +307,8 @@ function renderSettingField(r) {
   } else if (SETTINGS_ENUMS[r.param_key]) {
     const opts = SETTINGS_ENUMS[r.param_key].map(o => `<option value="${o}" ${String(val) === o ? "selected" : ""}>${o}</option>`).join("");
     control = `<select id="${id}" data-config-id="${r.id}" data-type="string" class="form-input" style="max-width:220px;">${opts}</select>`;
-  } else if (r.value_type === "number") {
-    control = `<input type="number" step="any" id="${id}" data-config-id="${r.id}" data-type="number" class="form-input" value="${val}" style="max-width:180px;" />`;
+  } else if (r.value_type === "number" || r.value_type === "integer") {
+    control = `<input type="number" min="0" step="${r.value_type === 'integer' ? '1' : 'any'}" id="${id}" data-config-id="${r.id}" data-type="${r.value_type}" class="form-input" value="${val}" style="max-width:180px;" />`;
   } else {
     const safe = (val == null ? "" : String(val)).replace(/"/g, "&quot;");
     control = `<input type="text" id="${id}" data-config-id="${r.id}" data-type="string" class="form-input" value="${safe}" style="max-width:320px;" />`;
