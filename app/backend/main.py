@@ -2726,6 +2726,178 @@ def api_search(
         limit=limit,
         offset=offset,
     )
+    if isinstance(res, dict) and q and (series_id is None or int(series_id) == 5):
+        try:
+            from mythics_profile_service import evaluate_mythics_query
+            _mconn = get_db()
+            try:
+                mythics_eval = evaluate_mythics_query(_mconn, q)
+                blocked_reason = mythics_eval.get("blocked_assertion")
+                boosted_plates = mythics_eval.get("boosted_plates") or []
+                if blocked_reason:
+                    res["exact_relationship_match"] = False
+                    res["assertion_notice"] = blocked_reason
+                    if isinstance(res.get("results"), list):
+                        res["results"] = [
+                            it for it in res["results"]
+                            if int(it.get("series_id") or 0) != 5
+                        ]
+                        res["total"] = len(res["results"])
+                    if isinstance(res.get("map_nodes"), list):
+                        res["map_nodes"] = [
+                            it for it in res["map_nodes"]
+                            if int(it.get("series_id") or 0) != 5
+                        ]
+                elif boosted_plates:
+                    existing_by_pid = {}
+                    for it in (res.get("results") or []):
+                        mpid = it.get("matched_plate_id")
+                        if mpid:
+                            existing_by_pid[str(mpid)] = it
+                        for sl in (it.get("slides") or []):
+                            if sl.get("slide_id"):
+                                existing_by_pid[str(sl["slide_id"])] = it
+                    existing_map_pids = {
+                        str(n.get("plate_id") or "") for n in (res.get("map_nodes") or [])
+                    }
+                    from gitd_profile_service import normalize_plate_label_for_display
+                    from urllib.parse import quote as _m_url_quote
+                    for bp in boosted_plates:
+                        bp_sid = str(bp["slide_id"])
+                        bp_score = float(bp["score"])
+                        bp_tier = bp["tier"]
+                        bp_ev = bp["evidence"]
+                        if bp_sid in existing_by_pid:
+                            item = existing_by_pid[bp_sid]
+                            item["affinity_score"] = max(float(item.get("affinity_score") or 0), bp_score)
+                            item["rank_score"] = max(float(item.get("rank_score") or 0), bp_score + (6.0 if bp_tier == "Primary" else 0.0))
+                            item["mythics_tier"] = bp_tier
+                            item["mythics_evidence"] = bp_ev
+                            cues = list(item.get("match_cues") or [])
+                            if bp_ev not in cues:
+                                cues.insert(0, bp_ev)
+                            item["match_cues"] = cues[:4]
+                        else:
+                            row = _mconn.execute(
+                                """
+                                SELECT s.id, s.slug, s.title, s.subtitle, s.study_number,
+                                       ser.id, ser.name, s.access_level, s.cover_image_url, s.total_slides, s.summary_markdown,
+                                       sl.id, sl.slide_number, sl.slide_title, sl.image_url, sl.caption,
+                                       COALESCE(sl.extracted_ocr_text, sl.cleaned_text, ''), COALESCE(sl.is_public, FALSE), sl.iconographic_tags
+                                FROM study_slides sl
+                                JOIN studies s ON s.id = sl.study_id
+                                JOIN series ser ON ser.id = s.series_id
+                                WHERE sl.id = ? LIMIT 1;
+                                """,
+                                (bp_sid,),
+                            ).fetchone()
+                            if not row:
+                                continue
+                            (st_id, slug, st_title, st_sub, st_num, ser_id_r, ser_name_r, acc_lvl,
+                             cover_img, tot_slides, summary, sl_id, sl_num, sl_title, sl_img,
+                             sl_cap, sl_pt, sl_pub, sl_tags_raw) = row
+                            if access_level == "public" and not sl_pub:
+                                continue
+                            if access_level == "member_only" and sl_pub:
+                                continue
+                            can_view = bool(sl_pub or can_access_all)
+                            try:
+                                sl_tags = json.loads(sl_tags_raw) if isinstance(sl_tags_raw, str) and sl_tags_raw.startswith("[") else []
+                            except Exception:
+                                sl_tags = []
+                            disp_study_num = normalize_plate_label_for_display(st_num)
+                            needs_sub = acc_lvl in ("scholar_tier", "premium", "member_only")
+                            new_item = {
+                                "study_id": st_id,
+                                "slug": slug,
+                                "title": st_title,
+                                "subtitle": st_sub,
+                                "study_number": disp_study_num,
+                                "series_id": ser_id_r,
+                                "series_name": ser_name_r,
+                                "access_level": acc_lvl,
+                                "cover_image_url": cover_img,
+                                "total_slides": tot_slides or 1,
+                                "summary_markdown": summary,
+                                "affinity_score": bp_score,
+                                "confidence_score": 96.0 if bp_tier == "Primary" else 84.0,
+                                "rank_score": bp_score + (6.0 if bp_tier == "Primary" else 0.0),
+                                "match_cues": [bp_ev],
+                                "matched_in": ["mythics_structured", "plate_text"],
+                                "approved_tags": sl_tags[:6],
+                                "requires_subscription": needs_sub,
+                                "matched_corpus_snippet": bp_ev,
+                                "matched_slide_number": int(sl_num or 1),
+                                "matched_plate_id": sl_id,
+                                "matching_plates_count": 1,
+                                "matching_plates": [{
+                                    "plate_id": sl_id,
+                                    "slide_number": int(sl_num or 1),
+                                    "score": bp_score,
+                                    "matched_in": ["mythics_structured"],
+                                    "snippet": bp_ev,
+                                    "is_public": bool(sl_pub),
+                                }],
+                                "is_lexicon_filtered": False,
+                                "mythics_tier": bp_tier,
+                                "mythics_evidence": bp_ev,
+                                "slides": [{
+                                    "slide_id": sl_id,
+                                    "slide_number": int(sl_num or 1),
+                                    "slide_title": sl_title,
+                                    "image_url": sl_img,
+                                    "caption": sl_cap if can_view else "Member-only archival plate.",
+                                    "cleaned_text": sl_pt if can_view else "",
+                                    "is_public": bool(sl_pub),
+                                    "can_access": can_view,
+                                    "locked": not can_view,
+                                    "tags": sl_tags,
+                                    "has_term_hit": True,
+                                    "hit_kind": "mythics_structured",
+                                    "hit_detail": bp_ev,
+                                    "snippet": bp_ev,
+                                    "matched_snippet": bp_ev,
+                                }],
+                            }
+                            if not isinstance(res.get("results"), list):
+                                res["results"] = []
+                            res["results"].append(new_item)
+                            if bp_sid not in existing_map_pids:
+                                if not isinstance(res.get("map_nodes"), list):
+                                    res["map_nodes"] = []
+                                res["map_nodes"].append({
+                                    "plate_id": sl_id,
+                                    "study_id": st_id,
+                                    "series_id": ser_id_r,
+                                    "series_name": ser_name_r,
+                                    "title": sl_title or st_title,
+                                    "plate_badge": disp_study_num,
+                                    "thumbnail_url": sl_img if can_view else None,
+                                    "image_url": sl_img if can_view else None,
+                                    "is_public": bool(sl_pub),
+                                    "can_access": can_view,
+                                    "locked": not can_view,
+                                    "relevance_level": bp_tier,
+                                    "relevance_score": bp_score,
+                                    "match_cue": bp_ev,
+                                    "snippet": bp_ev,
+                                    "deep_link": f"/#plate/{sl_id}?highlight={_m_url_quote(q)}",
+                                })
+                    if isinstance(res.get("results"), list):
+                        res["results"].sort(
+                            key=lambda x: (
+                                1 if x.get("mythics_tier") == "Primary" else 0,
+                                float(x.get("rank_score") or 0),
+                                float(x.get("affinity_score") or 0),
+                            ),
+                            reverse=True,
+                        )
+                        res["total"] = len(res["results"])
+            finally:
+                _mconn.close()
+        except Exception as _me:
+            print(f"[MYTHICS_V1 Search Integration] warning: {_me}")
+
     if user_role != "admin" and isinstance(res, dict):
         try:
             _vconn = get_db()
@@ -4579,8 +4751,17 @@ def api_get_single_plate(plate_id: str, request: Request):
                     tandava_bundle = tb
             except Exception:
                 pass
+            mythics_bundle = None
+            try:
+                from mythics_profile_service import get_plate_mythics_bundle
+                mb = get_plate_mythics_bundle(conn, pid)
+                if mb and mb.get("has_mythics_data"):
+                    mythics_bundle = mb
+            except Exception:
+                pass
         else:
             tandava_bundle = None
+            mythics_bundle = None
 
         from gitd_profile_service import (
             format_display_plate_number,
@@ -4656,6 +4837,7 @@ def api_get_single_plate(plate_id: str, request: Request):
             "gitd": gitd_bundle,
             "ayudha": ayudha_bundle,
             "tandava": tandava_bundle,
+            "mythics": mythics_bundle,
         }
     finally:
         conn.close()
@@ -6748,6 +6930,222 @@ def api_list_series_plates_for_ocr(series_id: int, request: Request):
                 "annotations_count": int(r[11] or 0),
             })
         return {"status": "success", "series_id": series_id, "count": len(plates), "plates": plates}
+    finally:
+        conn.close()
+
+
+@app.get("/api/series/{series_id}/index")
+def api_get_series_index(series_id: int, request: Request):
+    """
+    Unified Linkable Study Index (Table of Contents) for any series.
+    Returns content plates only (excluding Front Matter) with Plate No + Full Title,
+    preserving 108 Tandava's grouped Set/Karana structure and Mythics' 62/61 reconciled manifest.
+    """
+    user = get_current_user_from_request(request)
+    user_role = (user.get("role") if user else "guest") or "guest"
+    user_id = user.get("sub") if user else None
+    is_admin_viewer = user_role in ("admin", "curator")
+    has_active_sub = bool(user_id and check_active_subscription(user_id))
+    can_access_all = is_admin_viewer or has_active_sub
+
+    conn = get_db()
+    try:
+        ensure_editorial_columns(conn)
+        ser_row = conn.execute(
+            "SELECT id, name, slug, COALESCE(study_status, 'ongoing'), COALESCE(is_enabled, TRUE) FROM series WHERE id = ? LIMIT 1;",
+            (series_id,),
+        ).fetchone()
+        if not ser_row or (not bool(ser_row[4]) and not is_admin_viewer):
+            raise HTTPException(status_code=404, detail="Study not found.")
+        ser_id, ser_name, ser_slug, ser_status, _ = ser_row
+
+        from editorial_service import get_new_plate_badge_days, is_plate_new
+        from gitd_profile_service import format_display_plate_number
+        new_badge_days = get_new_plate_badge_days(conn)
+
+        # 1. 108 Tandava (Series #6): Grouped Karana Index (Set 1..18)
+        if int(ser_id) == 6:
+            from tandava_profile_service import get_tandava_karana_index
+            t_idx = get_tandava_karana_index(conn)
+            raw_items = t_idx.get("items") or []
+            pub_map = {
+                str(r[0]): bool(r[1])
+                for r in conn.execute(
+                    """
+                    SELECT sl.id, COALESCE(sl.is_public, FALSE)
+                    FROM study_slides sl
+                    JOIN studies st ON st.id = sl.study_id
+                    WHERE st.series_id = 6;
+                    """
+                ).fetchall()
+            }
+            items = []
+            for it in raw_items:
+                pid = str(it.get("plate_id") or "")
+                is_pub = pub_map.get(pid, False)
+                knum = int(it.get("karana_number") or 0)
+                snum = int(it.get("set_number") or 1)
+                items.append({
+                    "plate_id": pid,
+                    "karana_number": knum,
+                    "set_number": snum,
+                    "display_number": f"Karana {knum:02d}",
+                    "title": it.get("normalised_name") or it.get("original_name") or f"Karana {knum:02d}",
+                    "meaning": it.get("meaning") or "",
+                    "is_public": is_pub,
+                    "can_access": bool(is_pub or can_access_all),
+                    "is_new": False,
+                    "deep_link": f"/#plate/{pid}",
+                })
+            return {
+                "status": "success",
+                "series_id": int(ser_id),
+                "series_name": ser_name,
+                "series_slug": ser_slug,
+                "study_status": ser_status,
+                "index_type": "karana_grouped",
+                "total_entries": len(items),
+                "sets_present": t_idx.get("sets_present") or sorted({x["set_number"] for x in items}),
+                "items": items,
+            }
+
+        # 2. Mythics (Series #5): Reconciled 62-entry manifest across 61 printed positions (content plates only)
+        if int(ser_id) == 5:
+            from mythics_profile_service import ensure_mythics_schema_and_profile
+            ensure_mythics_schema_and_profile(conn)
+            rows = conn.execute(
+                """
+                SELECT m.display_order, m.printed_number, m.canonical_subject, m.slide_id,
+                       m.duplicate_number_flag, sl.study_id, sl.slide_title,
+                       COALESCE(sl.is_public, FALSE), sl.published_at
+                FROM mythics_manifest_entries m
+                JOIN study_slides sl ON sl.id = m.slide_id
+                WHERE COALESCE(sl.is_front_matter, FALSE) = FALSE
+                  AND COALESCE(sl.is_enabled, TRUE) = TRUE
+                ORDER BY m.display_order ASC;
+                """
+            ).fetchall()
+            items = []
+            for disp_ord, printed_num, canon_subj, pid, dup_flag, st_id, sl_title, is_pub, pub_at in rows:
+                clean_t = clean_archival_title(sl_title or canon_subj or f"Plate {disp_ord:03d}")
+                clean_t = re.sub(r"^Mythics\s*#\d+\s*:\s*", "", clean_t, flags=re.IGNORECASE).strip() or canon_subj
+                items.append({
+                    "plate_id": str(pid),
+                    "study_id": str(st_id),
+                    "plate_number": int(disp_ord),
+                    "display_number": f"Plate {int(disp_ord):03d}",
+                    "printed_number": int(printed_num),
+                    "duplicate_number_flag": bool(dup_flag),
+                    "badge_note": f"Printed #{int(printed_num)}" if dup_flag else None,
+                    "title": clean_t,
+                    "is_public": bool(is_pub),
+                    "can_access": bool(is_pub or can_access_all),
+                    "is_new": is_plate_new(pub_at, new_badge_days),
+                    "deep_link": f"/#plate/{pid}",
+                })
+            return {
+                "status": "success",
+                "series_id": int(ser_id),
+                "series_name": ser_name,
+                "series_slug": ser_slug,
+                "study_status": ser_status,
+                "index_type": "mythics_manifest",
+                "total_entries": len(items),
+                "printed_positions": 61,
+                "items": items,
+            }
+
+        # 3. Standard Study Index (all other current & future series — content plates only)
+        rows = conn.execute(
+            """
+            SELECT sl.id, sl.study_id, sl.slide_number, sl.slide_title, st.title, st.study_number,
+                   COALESCE(sl.is_public, FALSE), sl.published_at
+            FROM study_slides sl
+            JOIN studies st ON st.id = sl.study_id
+            WHERE st.series_id = ?
+              AND COALESCE(sl.is_front_matter, FALSE) = FALSE
+              AND COALESCE(sl.is_enabled, TRUE) = TRUE
+            ORDER BY st.id ASC, sl.slide_number ASC, sl.id ASC;
+            """,
+            (series_id,),
+        ).fetchall()
+
+        total_cnt = len(rows)
+        pad_width = 3 if total_cnt >= 100 else 2
+        items = []
+        for idx_i, (pid, st_id, sl_num, sl_title, st_title, st_num, is_pub, pub_at) in enumerate(rows, start=1):
+            raw_title = (sl_title or "").strip()
+            if not raw_title or re.match(r"^(?:plate|slide|page)\s*#?\d+$", raw_title, flags=re.IGNORECASE):
+                raw_title = (st_title or "").strip() or f"Plate {idx_i:0{pad_width}d}"
+            clean_t = clean_archival_title(raw_title)
+            # Avoid redundant "Plate 01:" prefix when Plate No is already displayed separately
+            clean_t = re.sub(r"^(?:Plate|Study)\s*#?\d+\s*[:\-–—]\s*", "", clean_t, flags=re.IGNORECASE).strip() or clean_t
+            disp_num = format_display_plate_number(idx_i) if pad_width == 2 else f"Plate {idx_i:03d}"
+            items.append({
+                "plate_id": str(pid),
+                "study_id": str(st_id),
+                "plate_number": idx_i,
+                "slide_number": int(sl_num or idx_i),
+                "display_number": disp_num,
+                "title": clean_t,
+                "is_public": bool(is_pub),
+                "can_access": bool(is_pub or can_access_all),
+                "is_new": is_plate_new(pub_at, new_badge_days),
+                "deep_link": f"/#plate/{pid}",
+            })
+
+        return {
+            "status": "success",
+            "series_id": int(ser_id),
+            "series_name": ser_name,
+            "series_slug": ser_slug,
+            "study_status": ser_status,
+            "index_type": "standard",
+            "total_entries": len(items),
+            "items": items,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/mythics/manifest")
+@app.get("/api/series/5/manifest")
+def api_get_mythics_manifest():
+    """Returns the reconciled 62-entry Mythics Study Index across 61 printed positions (duplicate #33 preserved)."""
+    from mythics_profile_service import get_mythics_manifest, MYTHICS_PROFILE_ID, MYTHICS_PROFILE_VERSION
+    conn = get_db()
+    try:
+        entries = get_mythics_manifest(conn)
+        return {
+            "status": "success",
+            "series_id": 5,
+            "profile_id": MYTHICS_PROFILE_ID,
+            "profile_version": MYTHICS_PROFILE_VERSION,
+            "printed_positions": 61,
+            "total_entries": len(entries),
+            "duplicate_number_33_flagged": any(e.get("duplicate_number_flag") for e in entries),
+            "entries": entries,
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/ocr/reprocess-mythics")
+def api_reprocess_mythics_series(request: Request):
+    """
+    One-time idempotent batch refresh for Series #5 (Mythics) under MYTHICS_V1.
+    Preserves original artwork, image_url, verbatim OCR, and Book View sequence.
+    """
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ["curator", "admin"]:
+        raise HTTPException(status_code=403, detail="Admin or Curator access required.")
+    from mythics_profile_service import reprocess_mythics_series
+    conn = get_db()
+    try:
+        res = reprocess_mythics_series(conn)
+        _COLLECTIONS_CACHE.clear()
+        _HERO_SLIDES_CACHE.clear()
+        return {"status": "success", **res}
     finally:
         conn.close()
 

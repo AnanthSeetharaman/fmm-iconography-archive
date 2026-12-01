@@ -119,6 +119,13 @@
       keywords: ["plate notes", "structured notes", "metadata", "text", "viewer"],
       links: [{ label: "Understanding an archival plate", action: "guide", target: "plate-viewer" }],
     },
+    {
+      id: "faq-50", num: "50", category: "search-navigation", published: true, revised: "2026-12-01",
+      question: "How do I jump directly to a specific plate in a study?",
+      answer: "Use the slide-over Study Index (shown as Karana Index in 108 Tāṇḍava, grouped across Sets 1–18). You can open it from the Study View header, the Book View toolbar or on-page overlay, or the Plate Viewer header, then filter by plate number or title to jump straight to that plate—including a directional page-flip in Book View. Member-only plates remain subject to normal membership access.",
+      keywords: ["study index", "index", "table of contents", "toc", "jump", "karana index", "plate number", "navigate", "book view"],
+      links: [{ label: "Study Index navigation guide", action: "guide", target: "study-views" }],
+    },
 
     // ── 3. Membership & Access (7) ──────────────────────────────────────────
     {

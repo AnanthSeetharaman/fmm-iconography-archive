@@ -2148,14 +2148,17 @@ async function runScholarSearch(options = {}) {
     }
 
     if (state.searchResults.length === 0) {
+      const assertionNotice = data.assertion_notice || "";
       resultsContainer.innerHTML = `
         <div style="background:var(--paper-card); border:1px solid var(--line); border-radius:var(--radius-lg); padding:48px 24px; text-align:center;">
           <img src="assets/icons/grantha-lexicon.svg" class="fmm-icon" style="width:48px; height:48px; opacity:0.6; margin-bottom:12px;" alt="" />
-          <h3 style="font-family:var(--font-serif); font-size:20px; margin-bottom:8px;">No Studies Matched Your Search</h3>
-          <p style="color:var(--muted); font-size:14px; max-width:480px; margin:0 auto;">${
-            hasActiveTax
-              ? `No published plates matched your refinement within <strong>${sanitizeHTML(activeTax.title)}</strong>. Try clearing the search term or category filter.`
-              : `Try searching canonical terms like <em>Nataraja</em>, <em>Makara-kundala</em>, <em>Lalitasana</em>, <em>Abhaya Hasta</em>, <em>Navatala</em>, or <em>Dakshinamurti</em>.`
+          <h3 style="font-family:var(--font-serif); font-size:20px; margin-bottom:8px;">${assertionNotice ? "No Verified Exact Match" : "No Studies Matched Your Search"}</h3>
+          <p style="color:var(--muted); font-size:14px; max-width:540px; margin:0 auto; line-height:1.6;">${
+            assertionNotice
+              ? sanitizeHTML(assertionNotice)
+              : hasActiveTax
+                ? `No published plates matched your refinement within <strong>${sanitizeHTML(activeTax.title)}</strong>. Try clearing the search term or category filter.`
+                : `Try searching canonical terms like <em>Nataraja</em>, <em>Makara-kundala</em>, <em>Lalitasana</em>, <em>Abhaya Hasta</em>, <em>Navatala</em>, or <em>Dakshinamurti</em>.`
           }</p>
           ${hasActiveTax ? `<button type="button" class="btn-secondary" onclick="clearGatewayCategory()" style="margin-top:16px;">Clear Category Filter</button>` : ""}
         </div>
@@ -7008,7 +7011,13 @@ window.loadSeriesDrilldown = async function (seriesId) {
       }
     }
     if (actionsEl) {
+      const hasContentPlates = (plates && plates.length > 0) || Number(ser.total_plates || 0) > 0;
+      const idxBtnLabel = Number(ser.id) === 6 ? "☰ Karana Index" : "☰ Study Index";
+      const idxBtnHtml = hasContentPlates
+        ? `<button type="button" class="btn-secondary" id="studyViewIndexBtn" onclick="window.openStudyIndexDrawer({ seriesId: ${Number(ser.id)}, context: 'study' })" style="padding:9px 16px; font-size:13px; font-weight:700; border-color:rgba(212,166,74,0.45);">${idxBtnLabel}</button>`
+        : "";
       actionsEl.innerHTML = `
+        ${idxBtnHtml}
         <button class="btn-primary btn-gold" onclick="downloadSeriesPdf(${ser.id}, '${ser.name.replace(/'/g, "\'")}')" style="padding:9px 18px; font-size:13px; font-weight:700;">
           <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Series PDF
         </button>
@@ -7043,7 +7052,7 @@ window.loadSeriesDrilldown = async function (seriesId) {
         <div class="col-card-body" style="display:flex; flex-direction:column; flex:1;">
           <div class="col-card-meta">${p.is_front_matter ? `Front Matter (${sanitizeHTML(p.front_matter_roman || 'i')}) · ${sanitizeHTML(p.plate_badge)}` : sanitizeHTML(p.plate_badge)} · ${isPublic ? 'Open Access' : 'Scholar Tier'}</div>
           <h4 class="col-card-title" style="font-size:16px; margin:0 0 6px 0;">${sanitizeHTML(p.title)}</h4>
-          <p class="col-card-desc" style="font-size:12px; line-height:1.5; color:var(--muted); flex:1; margin-bottom:12px;">
+          <p class="col-card-desc" style="font-size:12px; line-height:1.5; color:var(--muted); flex:1; margin-bottom:12px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;">
             ${sanitizeHTML(p.overview || p.caption || p.snippet || 'Archival plate with inscribed iconometric canon.')}
           </p>
           
@@ -10123,6 +10132,16 @@ function populateBookToc(chapters) {
 }
 
 window.toggleBookToc = function() {
+  if (currentBookData && currentBookData.series && currentBookData.series.id && typeof window.openStudyIndexDrawer === "function") {
+    const curPl = (currentBookData.plates || [])[currentBookPageIndex];
+    const curPid = curPl ? (curPl.slide_id || curPl.id || "") : "";
+    window.openStudyIndexDrawer({
+      seriesId: currentBookData.series.id,
+      context: "book",
+      activePlateId: curPid,
+    });
+    return;
+  }
   const drawer = document.getElementById("bookTocDrawer");
   if (drawer) {
     drawer.classList.toggle("open");
@@ -10655,6 +10674,8 @@ function renderBookSpread() {
     const chapPillLabel = document.getElementById("readerCurrentChapterLabel");
     if (volEl) volEl.textContent = `Book ${bookNumber}`;
     if (titleEl) titleEl.textContent = ser.name || "Iconographic Study";
+    const bookIdxLbl = document.getElementById("bookStudyIndexLabel");
+    if (bookIdxLbl) bookIdxLbl.textContent = Number(ser.id) === 6 ? "Karana Index" : "Study Index";
     if (chapPillLabel) chapPillLabel.textContent = `Front Cover · ${ser.name || "Iconographic Study"}`;
 
     const coverImg = document.getElementById("bookClosedCoverImg");
@@ -10865,7 +10886,7 @@ function renderBookSpread() {
 
   const badgesHtml = `
     <span class="study-meta-pill" style="color:var(--accent); font-weight:700;">${sanitizeHTML(isLeftFm ? padPlate : `Plate ${padPlate}`)}</span>
-    ${(leftPlate && leftPlate.is_new) ? '<span class="plate-new-pill-inline">NEW</span>' : ''}
+    ${(plate && plate.is_new) ? '<span class="plate-new-pill-inline">NEW</span>' : ''}
     ${canAccessLeft ? '<span class="study-meta-pill" style="color:var(--success);">✓ Open Access</span>' : '<span class="study-meta-pill" style="color:var(--gold);">🔒 Scholar Tier</span>'}
     <span class="study-meta-pill">South Indian Sacred Bronze</span>
     <span class="study-meta-pill">Chola Tradition</span>
@@ -14020,6 +14041,18 @@ async function _renderCurrentUavPlate() {
   const isFmPlate = !!plate.is_front_matter;
   const pNumVal = Number(plate.plate_number) || 1;
   const serName = (plate.series_name || _uavState.series?.name || "ICONOGRAPHIC DOCUMENTATION").toUpperCase();
+  const uavIdxBtn = document.getElementById("uavStudyIndexBtn");
+  const resolvedSeriesId = plate.series_id || (_uavState.series && _uavState.series.id) || null;
+  if (uavIdxBtn) {
+    if (resolvedSeriesId) {
+      uavIdxBtn.style.display = "inline-flex";
+      const lbl = uavIdxBtn.querySelector(".uav-idx-label");
+      if (lbl) lbl.textContent = Number(resolvedSeriesId) === 6 ? "Karana Index" : "Index";
+      uavIdxBtn.title = Number(resolvedSeriesId) === 6 ? "Open 108 Karana Index" : "Open Study Index (Table of Contents)";
+    } else {
+      uavIdxBtn.style.display = "none";
+    }
+  }
   const stNum = isFmPlate
     ? (plate.front_matter_label || plate.plate_badge || "FRONT MATTER").toUpperCase()
     : (plate.plate_badge || `Plate ${formatPlateNum(pNumVal, contentPlatesTotal)}`).toUpperCase();
@@ -14090,7 +14123,8 @@ async function _renderCurrentUavPlate() {
   const hasGitdStructured = !!(
     (plate.gitd && plate.gitd.has_gitd_data && Array.isArray(plate.gitd.annotations) && plate.gitd.annotations.length) ||
     (plate.ayudha && plate.ayudha.has_ayudha_data && Array.isArray(plate.ayudha.segments) && plate.ayudha.segments.length) ||
-    (plate.tandava && plate.tandava.has_tandava_data && Array.isArray(plate.tandava.entries) && plate.tandava.entries.length)
+    (plate.tandava && plate.tandava.has_tandava_data && Array.isArray(plate.tandava.entries) && plate.tandava.entries.length) ||
+    (plate.mythics && plate.mythics.has_mythics_data && Array.isArray(plate.mythics.plate_notes) && plate.mythics.plate_notes.length)
   );
   if (anSec && anBody) {
     if (anTxt && !hasGitdStructured) {
@@ -15389,6 +15423,68 @@ window.renderUavGitdDetails = function (plate) {
   if (hsLayer) hsLayer.innerHTML = "";
   if (!sec || !body) return;
 
+  // MYTHICS_V1 Structured Character Notes + Reconciled 62-Entry Study Index
+  const mythics = plate && plate.mythics;
+  if (mythics && mythics.has_mythics_data) {
+    const subj = mythics.primary_subject || {};
+    const notes = Array.isArray(mythics.plate_notes) ? mythics.plate_notes : [];
+    const hlTerm = (_uavState.highlightTerm || "").trim();
+    const origNum = mythics.original_entry_number;
+    const isSubject = mythics.plate_type === "subject_study";
+
+    if (headEl) {
+      headEl.textContent = isSubject
+        ? "MYTHICS CHARACTER RECORD · STRUCTURED ARCHIVAL NOTES"
+        : "MYTHICS SERIES RECORD · STRUCTURED NOTES";
+    }
+    if (metaBadge) {
+      metaBadge.textContent = isSubject && origNum
+        ? `Mythics · Printed Entry #${origNum} (62 Named Entries · 61 Printed Positions)`
+        : `Mythics · ${(mythics.plate_type || "archival").replace(/_/g, " ").toUpperCase()} · 62 Named Entries`;
+    }
+
+    const aliases = Array.isArray(subj.alternative_names) && subj.alternative_names.length
+      ? `<div style="margin-top:4px; font-size:12.5px; color:var(--muted);">Alternative Names: <strong style="color:var(--ink);">${_escHtml(subj.alternative_names.join(" · "))}</strong></div>`
+      : "";
+
+    const notesHtml = notes.map(secItem => {
+      const secTitle = _escHtml(secItem.heading || secItem.section || "Notes");
+      const textVal = (secItem.text || "").trim();
+      const items = Array.isArray(secItem.items) ? secItem.items : [];
+      if (!textVal && !items.length) return "";
+      const innerHtml = items.length
+        ? `<ul style="margin:0; padding-left:18px;">${items.map(it => `<li style="margin:4px 0; line-height:1.58; color:var(--ink); font-size:13.5px;">${_applyHighlightHtml(_escHtml(String(it)), hlTerm)}</li>`).join("")}</ul>`
+        : `<p style="margin:0; line-height:1.6; color:var(--ink); font-size:13.5px;">${_applyHighlightHtml(_escHtml(textVal), hlTerm)}</p>`;
+      return `
+        <div style="margin-bottom:10px; padding:11px 14px; border-radius:9px; background:var(--paper-card); border:1px solid var(--line);">
+          <div style="font-size:11px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--gold, #b8862b); margin-bottom:5px;">${secTitle}</div>
+          ${innerHtml}
+        </div>
+      `;
+    }).join("");
+
+    const topBar = `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; padding:12px 14px; border-radius:9px; background:var(--paper-sunken); border:1px solid var(--line);">
+        <div>
+          <div style="font-family:var(--font-serif); font-size:17px; font-weight:700; color:var(--ink);">
+            ${_escHtml(subj.name || plate.title || "Mythics Plate")}
+            ${subj.entity_type ? `<span style="margin-left:8px; font-family:var(--font-sans); font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(212,166,74,0.14); color:var(--gold, #b8862b); border:1px solid rgba(212,166,74,0.35); vertical-align:middle;">${_escHtml(String(subj.entity_type).replace(/_/g, " "))}</span>` : ""}
+          </div>
+          ${aliases}
+        </div>
+        <button type="button" id="uavMythicsIndexBtn" onclick="window.uavToggleMythicsIndex()"
+          style="padding:6px 12px; border-radius:7px; border:1px solid var(--gold, #d4a64a); background:rgba(212,166,74,0.12); color:var(--ink); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;">
+          ☰ Mythics Index (62)
+        </button>
+      </div>
+      <div id="uavMythicsIndexDrawer" style="display:none; margin-bottom:14px; padding:12px; border-radius:9px; background:var(--paper-sunken); border:1px solid var(--line);"></div>
+    `;
+
+    body.innerHTML = topBar + (notesHtml || `<div style="font-size:13.5px; color:var(--muted); padding:8px 0;">Archival structural plate (${_escHtml(mythics.plate_type || "front_matter")}). Use the Mythics Index above to browse all 62 named entries.</div>`);
+    sec.style.display = "block";
+    return;
+  }
+
   // TANDAVA_108_V1 Karana View: Entry Selector + Illustration Crop Focus + Categorised Notes + Karana Index
   const tandava = plate && plate.tandava;
   if (tandava && tandava.has_tandava_data && Array.isArray(tandava.entries) && tandava.entries.length) {
@@ -15823,97 +15919,334 @@ window.uavSelectTandavaKarana = function (karanaNum, shouldZoom = true) {
   }
 };
 
-window.openTandavaKaranaIndex = async function () {
-  let modal = document.getElementById("tandavaKaranaIndexModal");
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "tandavaKaranaIndexModal";
-    modal.style.cssText = "position:fixed; inset:0; z-index:10050; background:rgba(8,6,4,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:18px;";
-    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-    document.body.appendChild(modal);
-  }
-  modal.innerHTML = `
-    <div style="width:min(760px, 96vw); max-height:86vh; display:flex; flex-direction:column; border-radius:14px; border:1px solid var(--line); background:var(--paper); color:var(--ink); overflow:hidden; box-shadow:0 24px 70px rgba(0,0,0,0.6);">
-      <div style="padding:16px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px;">
-        <div>
-          <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.14em; color:var(--gold, #d4a64a); font-weight:700;">108 Tāṇḍava · Dynamic Karana Index</div>
-          <h3 style="margin:2px 0 0; font-family:var(--font-serif); font-size:21px; color:var(--ink);">108 Dance Postures of Shiva</h3>
+// ============================================================================
+// UNIFIED OPTION A SLIDE-OVER STUDY INDEX (ALL STUDIES + 108 TANDAVA KARANAS)
+// ============================================================================
+window.__studyIndexCache = {};
+window.__studyIndexState = {
+  seriesId: null,
+  context: "study", // "study" | "book" | "viewer"
+  activePlateId: "",
+  activeKaranaNumber: null,
+  data: null,
+};
+
+function _ensureStudyIndexDrawerDom() {
+  let overlay = document.getElementById("studyIndexDrawerOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "studyIndexDrawerOverlay";
+    overlay.className = "study-idx-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Study Index");
+    overlay.onclick = (e) => {
+      if (e.target === overlay) window.closeStudyIndexDrawer();
+    };
+    overlay.innerHTML = `
+      <aside class="study-idx-drawer" id="studyIndexDrawerPanel">
+        <div class="study-idx-header">
+          <div style="min-width:0; flex:1;">
+            <div class="study-idx-kicker" id="studyIdxKicker">TABLE OF CONTENTS</div>
+            <h3 class="study-idx-title" id="studyIdxTitle">Study Index</h3>
+            <div class="study-idx-sub" id="studyIdxSub">Loading content plates…</div>
+          </div>
+          <button type="button" class="study-idx-close" onclick="window.closeStudyIndexDrawer()" title="Close Index (Esc)" aria-label="Close Study Index">&times;</button>
         </div>
-        <button type="button" onclick="document.getElementById('tandavaKaranaIndexModal')?.remove()"
-          style="width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--paper-sunken); color:var(--ink); font-size:18px; cursor:pointer;">&times;</button>
-      </div>
-      <div style="padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--paper-sunken);">
-        <input id="tandavaIdxSearch" type="search" placeholder="Search Karana name, meaning, or number (e.g. Valitoru, 04, Handful of flowers)…"
-          oninput="window._refreshTandavaIndexList()"
-          style="flex:1; min-width:220px; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:13px;" />
-        <select id="tandavaIdxSetFilter" onchange="window._refreshTandavaIndexList()"
-          style="padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-size:12.5px;">
-          <option value="">All Sets</option>
-        </select>
-        <span id="tandavaIdxCount" style="font-size:12px; color:var(--muted); font-weight:600;">Loading…</span>
-      </div>
-      <div id="tandavaIdxBody" style="padding:14px 20px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
-    </div>
-  `;
+        <div class="study-idx-controls">
+          <div class="study-idx-controls-row">
+            <input type="search" id="studyIdxSearchInput" class="study-idx-search"
+              placeholder="Filter by Plate No or Title…"
+              oninput="window._renderStudyIndexBody()" />
+            <select id="studyIdxSetFilter" class="study-idx-set-select" style="display:none;"
+              onchange="window._renderStudyIndexBody()">
+              <option value="">All Sets</option>
+            </select>
+          </div>
+          <div id="studyIdxFilterCount" style="font-size:11.5px; color:var(--muted);"></div>
+        </div>
+        <div class="study-idx-body" id="studyIdxBody"></div>
+      </aside>
+    `;
+    document.body.appendChild(overlay);
+  }
+  return overlay;
+}
 
-  window._refreshTandavaIndexList = async () => {
-    const qVal = (document.getElementById("tandavaIdxSearch")?.value || "").trim();
-    const setVal = (document.getElementById("tandavaIdxSetFilter")?.value || "").trim();
-    const qs = new URLSearchParams();
-    if (qVal) qs.set("q", qVal);
-    if (setVal) qs.set("set_number", setVal);
-    try {
-      const res = await fetch(`${API_BASE}/api/tandava/index?${qs.toString()}`, { credentials: "include" });
-      const data = await res.json();
-      const sel = document.getElementById("tandavaIdxSetFilter");
-      if (sel && sel.options.length <= 1 && Array.isArray(data.sets_present)) {
-        data.sets_present.forEach(s => {
-          const opt = document.createElement("option");
-          opt.value = String(s);
-          opt.textContent = `Set ${s} of 18`;
-          sel.appendChild(opt);
-        });
-      }
-      const cntEl = document.getElementById("tandavaIdxCount");
-      if (cntEl) cntEl.textContent = `${data.approved_karanas_count || 0} of ${data.total_expected_karanas || 108} approved`;
-      const bodyEl = document.getElementById("tandavaIdxBody");
-      if (!bodyEl) return;
-      const items = data.items || [];
-      if (!items.length) {
-        bodyEl.innerHTML = `<div style="padding:28px; text-align:center; color:var(--muted); font-size:13px;">No approved Karanas match your filter.</div>`;
-        return;
-      }
-      bodyEl.innerHTML = items.map(it => {
-        const kPad = String(it.karana_number).padStart(2, "0");
-        return `
-          <button type="button" onclick="window._jumpToTandavaKarana('${_escHtml(it.plate_id)}', ${it.karana_number})"
-            style="width:100%; height:auto; min-height:0; white-space:normal; text-align:left; padding:11px 14px; border-radius:9px; border:1px solid var(--line); background:var(--paper-raised, var(--paper)); color:var(--ink); cursor:pointer; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-shrink:0;">
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:13.5px; font-weight:700; color:var(--ink);">
-                <span style="color:var(--gold, #d4a64a); margin-right:6px;">${kPad}</span>
-                ${_escHtml(it.normalised_name || it.original_name)}
-                ${it.meaning ? `<span style="font-weight:400; font-style:italic; color:var(--muted); margin-left:6px;">— ${_escHtml(it.meaning)}</span>` : ""}
-              </div>
-              ${it.primary_description ? `<div style="font-size:12px; color:var(--muted); margin-top:3px; line-height:1.4;">${_escHtml(it.primary_description.slice(0, 140))}${it.primary_description.length > 140 ? "…" : ""}</div>` : ""}
-            </div>
-            <span style="font-size:11px; color:var(--muted); white-space:nowrap; padding:3px 8px; border-radius:6px; border:1px solid var(--line);">Set ${it.set_number || 1}</span>
-          </button>
-        `;
-      }).join("");
-    } catch (e) {
-      const bodyEl = document.getElementById("tandavaIdxBody");
-      if (bodyEl) bodyEl.innerHTML = `<div style="padding:20px; color:#fca5a5;">Failed to load Karana Index.</div>`;
+window.closeStudyIndexDrawer = function () {
+  const overlay = document.getElementById("studyIndexDrawerOverlay");
+  if (overlay) overlay.classList.remove("is-open");
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const overlay = document.getElementById("studyIndexDrawerOverlay");
+    if (overlay && overlay.classList.contains("is-open")) {
+      e.stopPropagation();
+      window.closeStudyIndexDrawer();
     }
+  }
+});
+
+window._renderStudyIndexBody = function () {
+  const st = window.__studyIndexState;
+  const data = st.data;
+  const bodyEl = document.getElementById("studyIdxBody");
+  const countEl = document.getElementById("studyIdxFilterCount");
+  if (!bodyEl || !data) return;
+
+  const q = (document.getElementById("studyIdxSearchInput")?.value || "").trim().toLowerCase();
+  const setVal = (document.getElementById("studyIdxSetFilter")?.value || "").trim();
+  const allItems = Array.isArray(data.items) ? data.items : [];
+  const isKarana = data.index_type === "karana_grouped";
+
+  const filtered = allItems.filter((it) => {
+    if (isKarana && setVal && String(it.set_number) !== setVal) return false;
+    if (!q) return true;
+    const hay = [
+      it.display_number || "",
+      it.title || "",
+      it.meaning || "",
+      it.printed_number ? `printed #${it.printed_number} #${it.printed_number}` : "",
+      it.karana_number ? String(it.karana_number).padStart(2, "0") : "",
+      it.set_number ? `set ${it.set_number}` : "",
+    ].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (countEl) {
+    const unit = isKarana ? "Karanas" : "content plates";
+    countEl.textContent = q || setVal
+      ? `Showing ${filtered.length} of ${allItems.length} ${unit}`
+      : `${allItems.length} ${unit} · Click any entry to jump directly`;
+  }
+
+  if (!filtered.length) {
+    bodyEl.innerHTML = `<div style="padding:28px 14px; text-align:center; color:var(--muted); font-size:13px;">No entries match "${_escHtml(q || setVal)}".</div>`;
+    return;
+  }
+
+  const renderRow = (it) => {
+    const isAct = isKarana
+      ? (st.activeKaranaNumber != null && Number(st.activeKaranaNumber) === Number(it.karana_number))
+      : (st.activePlateId && String(it.plate_id) === String(st.activePlateId));
+    const accessBadge = it.can_access
+      ? (it.is_public ? `<span class="study-idx-badge-open">Open</span>` : ``)
+      : `<span class="study-idx-badge-locked">🔒 Scholar</span>`;
+    const newBadge = it.is_new ? `<span class="study-idx-badge-new">NEW</span>` : ``;
+    const noteBadge = it.badge_note ? `<span class="study-idx-badge-note">${_escHtml(it.badge_note)}</span>` : ``;
+    const kArg = isKarana ? Number(it.karana_number) : "null";
+    return `
+      <button type="button" class="study-idx-row ${isAct ? "is-active" : ""}"
+        data-plate-id="${_escHtml(it.plate_id)}"
+        onclick="window._jumpFromStudyIndex('${_escHtml(it.plate_id)}', ${kArg}, ${it.can_access ? "true" : "false"}, '${_escHtml((it.title || "").replace(/'/g, "\\'"))}')">
+        <div class="study-idx-row-main">
+          <div class="study-idx-row-meta">
+            <span class="study-idx-num">${_escHtml(it.display_number || "")}</span>
+            ${newBadge}${noteBadge}
+          </div>
+          <div class="study-idx-row-title">${_escHtml(it.title || "")}</div>
+          ${it.meaning ? `<div class="study-idx-row-meaning">${_escHtml(it.meaning)}</div>` : ""}
+        </div>
+        ${accessBadge ? `<div style="flex-shrink:0; padding-top:2px;">${accessBadge}</div>` : ""}
+      </button>
+    `;
   };
 
-  window._jumpToTandavaKarana = async (plateId, kNum) => {
-    document.getElementById("tandavaKaranaIndexModal")?.remove();
-    _uavState.selectedKaranaNumber = kNum;
+  if (isKarana) {
+    const bySet = new Map();
+    filtered.forEach((it) => {
+      const s = Number(it.set_number || 1);
+      if (!bySet.has(s)) bySet.set(s, []);
+      bySet.get(s).push(it);
+    });
+    let html = "";
+    Array.from(bySet.keys()).sort((a, b) => a - b).forEach((sNum) => {
+      const grp = bySet.get(sNum);
+      html += `<div class="study-idx-set-header"><span>Set ${sNum} of 18</span><span>${grp.length} Karanas</span></div>`;
+      html += grp.map(renderRow).join("");
+    });
+    bodyEl.innerHTML = html;
+  } else {
+    bodyEl.innerHTML = filtered.map(renderRow).join("");
+  }
+
+  const activeEl = bodyEl.querySelector(".study-idx-row.is-active");
+  if (activeEl && !q && !setVal) {
+    setTimeout(() => activeEl.scrollIntoView({ block: "nearest" }), 40);
+  }
+};
+
+window._jumpFromStudyIndex = async function (plateId, karanaNum, canAccess, titleText) {
+  const st = window.__studyIndexState;
+  window.closeStudyIndexDrawer();
+
+  if (!canAccess) {
+    if (typeof openSubscriptionGate === "function") {
+      openSubscriptionGate({
+        title: titleText || "Scholar Pro Plate",
+        total_slides: 1,
+      });
+    }
+    return;
+  }
+
+  if (karanaNum !== null && karanaNum !== undefined) {
+    _uavState.selectedKaranaNumber = Number(karanaNum);
     _uavState._autoFocusKaranaOnRender = true;
-    if (typeof window.openArchivalViewerByPlateId === "function") {
-      await window.openArchivalViewerByPlateId(plateId, "auto");
-    }
-  };
+  }
 
-  window._refreshTandavaIndexList();
+  if (st.context === "book" && currentBookData && Array.isArray(currentBookData.plates)) {
+    const idx = currentBookData.plates.findIndex((p) => String(p.slide_id || p.id) === String(plateId));
+    if (idx >= 0) {
+      const firstInside = getBookFirstInsideIndex(currentBookData);
+      const targetOpeningEndpaper = usesOpeningEndpaper() && (idx <= firstInside);
+      const targetAligned = targetOpeningEndpaper ? firstInside : alignInsideBookIndex(idx);
+
+      if (isBookCoverClosed) {
+        isBookCoverClosed = false;
+        isBookOpeningEndpaper = targetOpeningEndpaper;
+        currentBookPageIndex = targetAligned;
+        const binder = document.getElementById("antiqueBookBinder");
+        if (binder) {
+          binder.classList.remove("book-opening-anim");
+          void binder.offsetWidth;
+          binder.classList.add("book-opening-anim");
+          setTimeout(() => binder.classList.remove("book-opening-anim"), 380);
+        }
+        if (typeof renderBookSpread === "function") renderBookSpread();
+      } else if (targetAligned !== currentBookPageIndex && !isPageTurnAnimating && typeof animateBookPageTurn === "function") {
+        const dir = targetAligned > currentBookPageIndex ? "next" : "prev";
+        isBookOpeningEndpaper = targetOpeningEndpaper;
+        animateBookPageTurn(dir, targetAligned);
+      } else {
+        isBookOpeningEndpaper = targetOpeningEndpaper;
+        currentBookPageIndex = targetAligned;
+        if (typeof renderBookSpread === "function") renderBookSpread();
+      }
+      return;
+    }
+  }
+
+  if (st.context === "viewer" && Array.isArray(_uavState.plates) && _uavState.plates.length) {
+    const idx = _uavState.plates.findIndex((p) => String(p.id || p.slide_id) === String(plateId));
+    if (idx >= 0) {
+      _uavState.index = idx;
+      if (typeof _renderCurrentUavPlate === "function") {
+        await _renderCurrentUavPlate();
+      }
+      return;
+    }
+  }
+
+  if (typeof window.openArchivalViewerByPlateId === "function") {
+    await window.openArchivalViewerByPlateId(plateId, "auto");
+  }
+};
+
+window.openStudyIndexDrawer = async function ({ seriesId, context = "study", activePlateId = "", activeKaranaNumber = null } = {}) {
+  if (!seriesId) return;
+  const overlay = _ensureStudyIndexDrawerDom();
+  const st = window.__studyIndexState;
+  st.seriesId = Number(seriesId);
+  st.context = context;
+  st.activePlateId = activePlateId || "";
+  st.activeKaranaNumber = activeKaranaNumber;
+
+  const kickerEl = document.getElementById("studyIdxKicker");
+  const titleEl = document.getElementById("studyIdxTitle");
+  const subEl = document.getElementById("studyIdxSub");
+  const searchEl = document.getElementById("studyIdxSearchInput");
+  const setSel = document.getElementById("studyIdxSetFilter");
+  const bodyEl = document.getElementById("studyIdxBody");
+
+  if (searchEl) searchEl.value = "";
+  if (setSel) {
+    setSel.style.display = "none";
+    setSel.innerHTML = `<option value="">All Sets</option>`;
+  }
+  if (titleEl) titleEl.textContent = "Loading Study Index…";
+  if (subEl) subEl.textContent = "Retrieving content plates…";
+  if (bodyEl) bodyEl.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted); font-size:13px;">Loading Table of Contents…</div>`;
+
+  overlay.classList.add("is-open");
+
+  try {
+    let data = window.__studyIndexCache[seriesId];
+    if (!data) {
+      const res = await fetch(`${API_BASE}/api/series/${encodeURIComponent(seriesId)}/index`, { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+      window.__studyIndexCache[seriesId] = data;
+    }
+    st.data = data;
+
+    const isKarana = data.index_type === "karana_grouped";
+    if (kickerEl) {
+      kickerEl.textContent = isKarana ? "108 TĀṆḌAVA · KARANA INDEX" : "STUDY INDEX · TABLE OF CONTENTS";
+    }
+    if (titleEl) titleEl.textContent = data.series_name || "Study Index";
+    if (subEl) {
+      if (isKarana) {
+        subEl.textContent = `${data.total_entries || 108} Karanas grouped across ${(data.sets_present || []).length || 18} Sets`;
+      } else if (data.index_type === "mythics_manifest") {
+        subEl.textContent = `${data.total_entries} Content Plates (${data.printed_positions || 61} Printed Positions · Duplicate #33 preserved)`;
+      } else {
+        subEl.textContent = `${data.total_entries} Content Plates · Plate No & Title`;
+      }
+    }
+    if (searchEl) {
+      searchEl.placeholder = isKarana
+        ? "Search Karana no, name, or meaning…"
+        : "Filter by Plate No or Title…";
+    }
+    if (setSel && isKarana && Array.isArray(data.sets_present)) {
+      setSel.style.display = "block";
+      data.sets_present.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = String(s);
+        opt.textContent = `Set ${s}`;
+        setSel.appendChild(opt);
+      });
+    }
+
+    window._renderStudyIndexBody();
+    setTimeout(() => { if (searchEl && window.innerWidth > 768) searchEl.focus(); }, 60);
+  } catch (err) {
+    if (bodyEl) {
+      bodyEl.innerHTML = `<div style="padding:20px; color:var(--danger, #e05252); font-size:13px;">Failed to load Study Index: ${_escHtml(err.message)}</div>`;
+    }
+  }
+};
+
+window.openUavStudyIndex = function () {
+  const curPlate = (_uavState.plates || [])[_uavState.index];
+  const serId = (curPlate && curPlate.series_id) || (_uavState.series && _uavState.series.id);
+  if (!serId) return;
+  window.openStudyIndexDrawer({
+    seriesId: serId,
+    context: "viewer",
+    activePlateId: curPlate ? (curPlate.id || curPlate.slide_id || "") : "",
+    activeKaranaNumber: Number(serId) === 6 ? _uavState.selectedKaranaNumber : null,
+  });
+};
+
+// Route 108 Tandava Karana Index and Mythics Index directly into the unified Option A Slide-Over Drawer
+window.openTandavaKaranaIndex = function () {
+  const curPlate = (_uavState.plates || [])[_uavState.index];
+  window.openStudyIndexDrawer({
+    seriesId: 6,
+    context: curPlate ? "viewer" : "study",
+    activePlateId: curPlate ? (curPlate.id || curPlate.slide_id || "") : "",
+    activeKaranaNumber: _uavState.selectedKaranaNumber,
+  });
+};
+
+window.uavToggleMythicsIndex = function () {
+  const curPlate = (_uavState.plates || [])[_uavState.index];
+  window.openStudyIndexDrawer({
+    seriesId: 5,
+    context: "viewer",
+    activePlateId: curPlate ? (curPlate.id || curPlate.slide_id || "") : "",
+  });
 };

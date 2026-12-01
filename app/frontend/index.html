@@ -73,7 +73,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=129">
+  <link rel="stylesheet" href="styles.css?v=134">
 </head>
 
 <body class="drm-protected">
@@ -738,14 +738,8 @@
               <button class="reader-opt-btn reader-paper-tone-btn" id="btnBookPaperTone" onclick="toggleBookPaperTone()" title="Switch book pages between Dark Folio and Warm Archival Parchment.">
                 <span id="bookPaperToneLabel">📜 Warm Parchment</span>
               </button>
-              <button class="reader-opt-btn" onclick="openCurrentPlateLightbox(event)" title="Examine the archival plate in high resolution (300 DPI).">
-                <span><img src="assets/icons/drishti-lens.svg" class="fmm-icon" alt="" /></span> High-Resolution View
-              </button>
-              <button class="reader-opt-btn" onclick="openCurrentCuratorialModal(event)" title="View accompanying iconographic descriptions and references.">
-                <span><img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" /></span> Iconographic Notes
-              </button>
-              <button class="reader-opt-btn" onclick="downloadCurrentPlate('pdf')" title="Download the individual archival plate as a PDF.">
-                <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Plate PDF
+              <button class="reader-opt-btn" id="btnBookStudyIndex" onclick="toggleBookToc()" title="Open Study Index (Table of Contents) to jump directly to any plate.">
+                <span>☰</span> <span id="bookStudyIndexLabel">Study Index</span>
               </button>
               <button class="reader-opt-btn" id="btnDownloadBookPdf" title="Download the complete iconographic study as a PDF.">
                 <span><img src="assets/icons/tamra-download.svg" class="fmm-icon" alt="" /></span> Download Study PDF
@@ -833,6 +827,10 @@
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
                         <span>Iconographic Notes</span>
                       </button>
+                      <button type="button" class="plate-action-pill-btn" onclick="event.stopPropagation(); toggleBookToc();" title="Open Study Index to jump to any plate.">
+                        <span>☰</span>
+                        <span>Index</span>
+                      </button>
                     </div>
                   </div>
                   <div class="plate-seal-emblem">
@@ -890,6 +888,10 @@
                       <button type="button" class="plate-action-pill-btn curatorial" onclick="openRightCuratorialModal(event)" title="View accompanying iconographic descriptions and references.">
                         <img src="assets/icons/padma-scholar.svg" class="fmm-icon" alt="" />
                         <span>Iconographic Notes</span>
+                      </button>
+                      <button type="button" class="plate-action-pill-btn" onclick="event.stopPropagation(); toggleBookToc();" title="Open Study Index to jump to any plate.">
+                        <span>☰</span>
+                        <span>Index</span>
                       </button>
                     </div>
                   </div>
@@ -2338,6 +2340,97 @@
           Both formats access the same content and respect the same membership permissions. Availability and completion
           are distinct: a completed study may not yet be digitally available in the Archives.
         </p>
+
+        <!-- Study Index (Linkable Table of Contents) Subsection + Wireframe Diagram -->
+        <div id="study-index-guide" style="margin-top:26px; padding-top:22px; border-top:1px solid var(--line);">
+          <div class="guide-section-eyebrow" style="margin-bottom:6px;">DIRECT PLATE NAVIGATION &middot; LINKABLE TABLE OF CONTENTS</div>
+          <h3 style="font-family:var(--font-serif); font-size:21px; margin:0 0 10px; color:var(--ink);">Jumping directly to a plate with the Study Index</h3>
+          <p class="guide-prose">
+            Every published study includes a slide-over <strong>Study Index</strong> (displayed as <strong>Karana Index</strong>
+            in <em>108 Tāṇḍava</em>, grouped by Sets 1&ndash;18). Open it from <strong>Study View</strong>, the
+            <strong>Book View</strong> toolbar or page overlay, or the <strong>Plate Viewer</strong> header to filter
+            by plate number or title and jump straight to any content plate&mdash;complete with a directional page-flip
+            in Book View.
+          </p>
+
+          <!-- Theme-Aware Inline SVG Wireframe Diagram -->
+          <div class="guide-schematic-card" style="margin-top:16px; padding:16px; overflow:hidden;">
+            <div class="guide-schematic-head" style="margin-bottom:12px;">
+              <span>NAVIGATION WIREFRAME &middot; STUDY INDEX SLIDE-OVER DRAWER</span>
+            </div>
+            <svg viewBox="0 0 880 250" width="100%" role="img" aria-label="Wireframe diagram showing how Study View, Book View, and Plate Viewer open the right-hand slide-over Study Index drawer to jump directly to any plate" style="display:block; height:auto; max-width:100%;">
+              <defs>
+                <marker id="idxWireArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--gold, #b8862b)" />
+                </marker>
+              </defs>
+
+              <!-- Column 1: 3 Entry Points -->
+              <text x="16" y="20" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="var(--gold, #b8862b)">1. OPEN FROM ANY VIEW</text>
+
+              <rect x="16" y="34" width="210" height="54" rx="9" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="30" y="56" font-size="12.5" font-weight="700" fill="var(--ink)">Study View Header</text>
+              <text x="30" y="74" font-size="11" fill="var(--muted)">☰ Study Index · Download PDF</text>
+
+              <rect x="16" y="102" width="210" height="54" rx="9" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="30" y="124" font-size="12.5" font-weight="700" fill="var(--ink)">Book View Bar &amp; Page</text>
+              <text x="30" y="142" font-size="11" fill="var(--muted)">Toolbar pill + On-page ☰ Index</text>
+
+              <rect x="16" y="170" width="210" height="54" rx="9" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="30" y="192" font-size="12.5" font-weight="700" fill="var(--ink)">Unified Plate Viewer</text>
+              <text x="30" y="210" font-size="11" fill="var(--muted)">Top-right ☰ Index button</text>
+
+              <!-- Arrows Col 1 -> Col 2 -->
+              <path d="M 228 61 L 284 115" fill="none" stroke="var(--gold, #b8862b)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#idxWireArrow)" />
+              <path d="M 228 129 L 282 129" fill="none" stroke="var(--gold, #b8862b)" stroke-width="1.8" marker-end="url(#idxWireArrow)" />
+              <path d="M 228 197 L 284 143" fill="none" stroke="var(--gold, #b8862b)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#idxWireArrow)" />
+
+              <!-- Column 2: Slide-Over Drawer Wireframe -->
+              <text x="292" y="20" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="var(--gold, #b8862b)">2. SLIDE-OVER STUDY INDEX DRAWER</text>
+              <rect x="292" y="32" width="300" height="202" rx="11" fill="var(--paper-card)" stroke="var(--gold, #b8862b)" stroke-width="1.6" />
+              <!-- Mini Plate Left + Drawer Right inside frame -->
+              <rect x="304" y="46" width="96" height="174" rx="6" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="352" y="124" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--muted)">Plate stays</text>
+              <text x="352" y="139" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--muted)">visible</text>
+
+              <rect x="410" y="44" width="172" height="178" rx="7" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="420" y="61" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="var(--gold, #b8862b)">TABLE OF CONTENTS</text>
+              <rect x="420" y="69" width="152" height="22" rx="5" fill="var(--paper-card)" stroke="var(--line)" stroke-width="1" />
+              <text x="427" y="83" font-size="9.5" fill="var(--muted)">Filter Plate No or Title…</text>
+
+              <!-- Active row -->
+              <rect x="420" y="98" width="152" height="32" rx="5" fill="rgba(212,166,74,0.16)" stroke="var(--gold, #b8862b)" stroke-width="1.2" />
+              <text x="427" y="111" font-size="9.5" font-weight="700" fill="var(--gold, #b8862b)">Plate 001</text>
+              <text x="427" y="124" font-size="10" font-weight="600" fill="var(--ink)">Apsaras (Celestial…)</text>
+
+              <!-- Row 2 -->
+              <rect x="420" y="136" width="152" height="32" rx="5" fill="var(--paper-card)" stroke="var(--line)" stroke-width="1" />
+              <text x="427" y="149" font-size="9.5" font-weight="700" fill="var(--gold, #b8862b)">Plate 002</text>
+              <text x="427" y="162" font-size="10" fill="var(--ink)">Apasmāra-Puruṣa</text>
+
+              <!-- Row 3 -->
+              <rect x="420" y="174" width="152" height="32" rx="5" fill="var(--paper-card)" stroke="var(--line)" stroke-width="1" />
+              <text x="427" y="187" font-size="9.5" font-weight="700" fill="var(--gold, #b8862b)">Plate 033 · Printed #33</text>
+              <text x="427" y="200" font-size="10" fill="var(--ink)">Nāgas / Nāgadeva</text>
+
+              <!-- Arrow Col 2 -> Col 3 -->
+              <path d="M 594 129 L 642 129" fill="none" stroke="var(--gold, #b8862b)" stroke-width="1.8" marker-end="url(#idxWireArrow)" />
+
+              <!-- Column 3: Direct Jump Result -->
+              <text x="652" y="20" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="var(--gold, #b8862b)">3. DIRECT JUMP</text>
+
+              <rect x="652" y="42" width="212" height="82" rx="9" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="666" y="66" font-size="12.5" font-weight="700" fill="var(--ink)">Book View Page-Flip</text>
+              <text x="666" y="85" font-size="11" fill="var(--muted)">Turns directly forward or</text>
+              <text x="666" y="101" font-size="11" fill="var(--muted)">backward to that spread</text>
+
+              <rect x="652" y="138" width="212" height="82" rx="9" fill="var(--paper-sunken)" stroke="var(--line)" stroke-width="1.2" />
+              <text x="666" y="162" font-size="12.5" font-weight="700" fill="var(--ink)">Plate Viewer &amp; Karana</text>
+              <text x="666" y="181" font-size="11" fill="var(--muted)">Opens exact plate &amp; notes</text>
+              <text x="666" y="197" font-size="11" fill="var(--muted)">(respects membership tier)</text>
+            </svg>
+          </div>
+        </div>
       </section>
 
       <!-- 7. Understanding an Archival Plate & Navigating Study Indexes -->
@@ -3457,6 +3550,10 @@
           </div>
 
           <div class="uav-window-btns">
+            <button type="button" class="uav-index-btn" id="uavStudyIndexBtn" onclick="window.openUavStudyIndex()"
+              title="Open Study Index (Table of Contents)" aria-label="Open Study Index" style="display:none;">
+              <span>☰</span><span class="uav-idx-label">Index</span>
+            </button>
             <button type="button" class="uav-icon-btn" id="uavFullscreenBtn" onclick="toggleUavFullscreen()"
               title="Toggle Full Screen" aria-label="Toggle Full Screen">&#x26F6;</button>
             <button type="button" class="uav-icon-btn uav-close-btn" onclick="closeArchivalViewer()"
@@ -4741,8 +4838,8 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="guide_faq_data.js?v=1"></script>
-  <script src="app.js?v=172"></script>
+  <script src="guide_faq_data.js?v=2"></script>
+  <script src="app.js?v=179"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
