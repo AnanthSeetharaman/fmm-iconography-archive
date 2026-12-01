@@ -441,19 +441,18 @@ def send_payment_receipt(
             f"<p style='font-size:12px;color:#666;'>Manual renewal; no automatic debit. For support or invoice queries, email archives@fivemetalmasonry.com.</p>"
             f"{_button(APP_BASE_URL, 'Open the Archives')}"
         )
-        send_async(
+        return send_email(
             to_email,
             f"Indian Iconography Archives | GST Tax Invoice {inv_no} — Membership Activated",
             _layout("GST Tax Invoice & Membership Confirmation", body),
             f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
             f"Your {tier_label} membership is active. Invoice {inv_no}.",
         )
-        return
 
     body = (f"<p>Dear {escape(name)},</p><p>Thank you. Your <b>{escape(tier_label)}</b> membership "
             f"(&#8377;{amount_inr:.2f}) on Indian Iconography Archives &mdash; A Digital Research Corpus by Five Metal Masonry &mdash; "
             f"is now active.</p>{_button(APP_BASE_URL, 'Open the Archives')}")
-    send_async(
+    return send_email(
         to_email,
         "Indian Iconography Archives | Membership Activated",
         _layout("Membership activated", body),

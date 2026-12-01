@@ -2700,20 +2700,24 @@ async def api_razorpay_webhook(request: Request):
         _ensure_payment_orders_table(conn)
         ord_row = conn.execute(
             """
-            SELECT order_id, invoice_number, user_id, tier, billing_cycle, duration_days, total_paise, status
+            SELECT order_id, invoice_number, user_id, email, tier, billing_cycle, duration_days,
+                   sac_code, tax_type, base_paise, gst_paise, cgst_paise, sgst_paise, igst_paise,
+                   total_paise, billing_name, billing_country, billing_state, billing_address,
+                   billing_postal_code, customer_gstin, status
             FROM payment_orders_invoices
             WHERE order_id = ? LIMIT 1;
             """,
             (order_id,),
         ).fetchone()
         if ord_row:
-            if ord_row[7] == "paid":
+            if ord_row[21] == "paid":
                 return {"status": "ok", "handled": "membership", "idempotent": True, "order_id": order_id}
             user_id = ord_row[2]
-            tier_key = ord_row[3]
-            cycle = ord_row[4]
-            duration_days = int(ord_row[5] or 30)
-            amount_inr = float(Decimal(int(ord_row[6] or 0)) / Decimal("100"))
+            ord_email = ord_row[3]
+            tier_key = ord_row[4]
+            cycle = ord_row[5]
+            duration_days = int(ord_row[6] or 30)
+            amount_inr = float(Decimal(int(ord_row[14] or 0)) / Decimal("100"))
             next_billing_dt = now_utc + timedelta(days=duration_days)
             invoice_number = ord_row[1] or f"FMM-INV-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
             conn.execute(
@@ -2749,6 +2753,34 @@ async def api_razorpay_webhook(request: Request):
                     (f"sub_{uuid.uuid4().hex[:12]}", user_id, tier_key, cycle, amount_inr, next_billing_dt.replace(tzinfo=None)),
                 )
             conn.commit()
+            if ord_email:
+                tier_label = "Student Scholar" if tier_key == "student" else ("Admin Live Smoke Test" if tier_key == "qa_live_10" else "Scholar Pro")
+                invoice_data = {
+                    "invoice_number": invoice_number,
+                    "invoice_date": now_utc.strftime("%d %b %Y"),
+                    "order_id": order_id,
+                    "payment_id": payment_id,
+                    "valid_from": now_utc.strftime("%d %b %Y"),
+                    "valid_until": next_billing_dt.strftime("%d %b %Y"),
+                    "sac_code": ord_row[7],
+                    "tax_type": ord_row[8],
+                    "base_inr": float(Decimal(int(ord_row[9] or 0)) / Decimal("100")),
+                    "gst_inr": float(Decimal(int(ord_row[10] or 0)) / Decimal("100")),
+                    "cgst_inr": float(Decimal(int(ord_row[11] or 0)) / Decimal("100")),
+                    "sgst_inr": float(Decimal(int(ord_row[12] or 0)) / Decimal("100")),
+                    "igst_inr": float(Decimal(int(ord_row[13] or 0)) / Decimal("100")),
+                    "total_inr": amount_inr,
+                    "place_of_supply": f"{ord_row[17]}, {ord_row[16]}",
+                    "billing_address": f"{ord_row[18]}, {ord_row[17]} - {ord_row[19]}, {ord_row[16]}",
+                    "customer_gstin": ord_row[20],
+                }
+                send_payment_receipt(
+                    ord_email,
+                    ord_row[15] or "Scholar",
+                    f"{tier_label} ({cycle.title()})",
+                    amount_inr,
+                    invoice_data=invoice_data,
+                )
             return {"status": "ok", "handled": "membership", "order_id": order_id, "invoice_number": invoice_number}
 
         try:
