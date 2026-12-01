@@ -20,11 +20,12 @@ import smtplib
 import ssl
 import threading
 import config  # noqa: F401  (loads app/.env before reading env vars below)
+from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 from html import escape
-from typing import Optional
+from typing import List, Optional, Tuple
 
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
@@ -32,7 +33,7 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").replace(" ", "")
 MAIL_FROM = os.environ.get("MAIL_FROM", "archives@fivemetalmasonry.com")
 MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Indian Iconography Archives")
-APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")
+APP_BASE_URL = (os.environ.get("APP_BASE_URL") or "https://archive.fivemetalmasonry.com").strip().rstrip("/")
 
 
 def email_enabled() -> bool:
@@ -58,18 +59,35 @@ def _button(url: str, label: str) -> str:
             f'<p style="font-size:13px;color:#7a6a50;">Or paste this link into your browser:<br>{escape(url)}</p>')
 
 
-def send_email(to_email: str, subject: str, html: str, text: str = "") -> bool:
-    """Send a single email synchronously. Returns True on success."""
+def send_email(
+    to_email: str,
+    subject: str,
+    html: str,
+    text: str = "",
+    attachments: Optional[List[Tuple[str, bytes, str]]] = None,
+) -> bool:
+    """Send a single email synchronously (with optional PDF/binary attachments). Returns True on success."""
     if not email_enabled():
         print("[email] SMTP not configured; skipping send to", to_email)
         return False
-    msg = MIMEMultipart("alternative")
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(text or subject, "plain", "utf-8"))
+    alt.attach(MIMEText(html, "html", "utf-8"))
+
+    if attachments:
+        msg = MIMEMultipart("mixed")
+        msg.attach(alt)
+        for fname, fbytes, subtype in attachments:
+            part = MIMEApplication(fbytes, _subtype=subtype or "pdf")
+            part.add_header("Content-Disposition", "attachment", filename=fname)
+            msg.attach(part)
+    else:
+        msg = alt
+
     msg["Subject"] = subject
     msg["From"] = formataddr((MAIL_FROM_NAME, MAIL_FROM))
     msg["To"] = to_email
     msg["Reply-To"] = MAIL_FROM
-    msg.attach(MIMEText(text or subject, "plain", "utf-8"))
-    msg.attach(MIMEText(html, "html", "utf-8"))
     try:
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
             server.starttls(context=ssl.create_default_context())
@@ -379,6 +397,177 @@ def send_student_activated_notice(to_email: str, name: str, valid_until_str: Opt
     )
 
 
+def _build_gst_invoice_pdf_bytes(
+    name: str,
+    to_email: str,
+    tier_label: str,
+    amount_inr: float,
+    invoice_data: dict,
+) -> Optional[bytes]:
+    """Generates a clean, print-ready A4 GST Tax Invoice PDF using ReportLab."""
+    try:
+        import io
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.units import mm
+        from reportlab.pdfgen import canvas
+
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=A4)
+        w, h = A4
+
+        gold = colors.HexColor("#8a6d2f")
+        ink = colors.HexColor("#221b14")
+        muted = colors.HexColor("#665c4f")
+        line_c = colors.HexColor("#d9c9a3")
+        bg_box = colors.HexColor("#faf6ec")
+
+        inv_no = str(invoice_data.get("invoice_number") or "FMM-INV")
+        inv_date = str(invoice_data.get("invoice_date") or "")
+        order_id = str(invoice_data.get("order_id") or "")
+        payment_id = str(invoice_data.get("payment_id") or "")
+        valid_from = str(invoice_data.get("valid_from") or "")
+        valid_until = str(invoice_data.get("valid_until") or "")
+        sac = str(invoice_data.get("sac_code") or "998439")
+        tax_type = str(invoice_data.get("tax_type") or "CGST+SGST")
+        place_of_supply = str(invoice_data.get("place_of_supply") or "")
+        billing_addr = str(invoice_data.get("billing_address") or "")
+        cust_gstin = str(invoice_data.get("customer_gstin") or "").strip()
+        base_inr = float(invoice_data.get("base_inr") or 0.0)
+        cgst_inr = float(invoice_data.get("cgst_inr") or 0.0)
+        sgst_inr = float(invoice_data.get("sgst_inr") or 0.0)
+        igst_inr = float(invoice_data.get("igst_inr") or 0.0)
+        total_inr = float(invoice_data.get("total_inr") or amount_inr)
+        is_export = tax_type == "EXPORT_ZERO_RATED"
+
+        # Header banner
+        y = h - 22 * mm
+        c.setFillColor(gold)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(20 * mm, y, "INDIAN ICONOGRAPHY ARCHIVES")
+        c.setFillColor(muted)
+        c.setFont("Helvetica", 9)
+        c.drawString(20 * mm, y - 5 * mm, "A Digital Research Corpus by Five Metal Masonry  |  https://archive.fivemetalmasonry.com")
+
+        c.setFillColor(ink)
+        c.setFont("Helvetica-Bold", 16)
+        doc_title = "EXPORT INVOICE (ZERO-RATED LUT)" if is_export else "GST TAX INVOICE"
+        c.drawRightString(w - 20 * mm, y - 1 * mm, doc_title)
+
+        c.setStrokeColor(gold)
+        c.setLineWidth(1.4)
+        c.line(20 * mm, y - 10 * mm, w - 20 * mm, y - 10 * mm)
+
+        # Invoice metadata & Bill To
+        y -= 20 * mm
+        c.setFillColor(bg_box)
+        c.setStrokeColor(line_c)
+        c.setLineWidth(0.8)
+        c.roundRect(20 * mm, y - 34 * mm, w - 40 * mm, 36 * mm, 4, stroke=1, fill=1)
+
+        c.setFillColor(gold)
+        c.setFont("Helvetica-Bold", 8.5)
+        c.drawString(25 * mm, y - 5 * mm, "BILLED TO")
+        c.drawString(115 * mm, y - 5 * mm, "INVOICE DETAILS")
+
+        c.setFillColor(ink)
+        c.setFont("Helvetica-Bold", 10.5)
+        c.drawString(25 * mm, y - 11.5 * mm, (name or "Archive Member")[:45])
+        c.setFont("Helvetica", 9)
+        c.setFillColor(muted)
+        c.drawString(25 * mm, y - 17 * mm, (to_email or "")[:50])
+        c.drawString(25 * mm, y - 22.5 * mm, (billing_addr or place_of_supply)[:55])
+        if cust_gstin:
+            c.drawString(25 * mm, y - 28 * mm, f"Customer GSTIN: {cust_gstin}")
+        else:
+            c.drawString(25 * mm, y - 28 * mm, f"Place of Supply: {place_of_supply}")
+
+        meta_rows = [
+            ("Invoice No:", inv_no),
+            ("Invoice Date:", inv_date),
+            ("Order ID:", order_id),
+            ("Payment ID:", payment_id),
+            ("SAC Code:", sac),
+        ]
+        my = y - 11.5 * mm
+        for k, v in meta_rows:
+            c.setFont("Helvetica-Bold", 8.5)
+            c.setFillColor(muted)
+            c.drawString(115 * mm, my, k)
+            c.setFont("Helvetica", 8.5)
+            c.setFillColor(ink)
+            c.drawRightString(w - 25 * mm, my, v[:34])
+            my -= 4.8 * mm
+
+        # Line items table
+        y -= 48 * mm
+        c.setFillColor(gold)
+        c.rect(20 * mm, y - 8 * mm, w - 40 * mm, 8 * mm, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.setFont("Helvetica-Bold", 9)
+        c.drawString(25 * mm, y - 5.5 * mm, "DESCRIPTION OF DIGITAL SERVICE")
+        c.drawRightString(w - 25 * mm, y - 5.5 * mm, "AMOUNT (INR)")
+
+        y -= 16 * mm
+        c.setFillColor(ink)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(25 * mm, y, f"{tier_label} — Online Archival Access (SAC {sac})")
+        c.drawRightString(w - 25 * mm, y, f"INR {base_inr:,.2f}")
+        c.setFillColor(muted)
+        c.setFont("Helvetica", 8.5)
+        c.drawString(25 * mm, y - 5 * mm, f"Validity Period: {valid_from} to {valid_until}  |  Manual renewal; no automatic debit")
+
+        y -= 14 * mm
+        c.setStrokeColor(line_c)
+        c.setLineWidth(0.6)
+        c.line(20 * mm, y, w - 20 * mm, y)
+
+        tax_lines = []
+        if is_export:
+            tax_lines.append(("Indian GST (Zero-Rated Export under LUT)", 0.0))
+        elif tax_type == "CGST+SGST":
+            tax_lines.append(("CGST @ 9%", cgst_inr))
+            tax_lines.append(("SGST @ 9%", sgst_inr))
+        else:
+            tax_lines.append(("IGST @ 18%", igst_inr))
+
+        y -= 7 * mm
+        for lbl, val in tax_lines:
+            c.setFillColor(muted)
+            c.setFont("Helvetica", 9.5)
+            c.drawString(105 * mm, y, lbl)
+            c.setFillColor(ink)
+            c.drawRightString(w - 25 * mm, y, f"INR {val:,.2f}")
+            y -= 6.5 * mm
+
+        y -= 2 * mm
+        c.setStrokeColor(gold)
+        c.setLineWidth(1.2)
+        c.line(100 * mm, y, w - 20 * mm, y)
+        y -= 8 * mm
+        c.setFillColor(ink)
+        c.setFont("Helvetica-Bold", 11.5)
+        c.drawString(105 * mm, y, "Total Paid (INR)")
+        c.setFillColor(gold)
+        c.drawRightString(w - 25 * mm, y, f"INR {total_inr:,.2f}")
+
+        # Footer note
+        c.setStrokeColor(line_c)
+        c.setLineWidth(0.6)
+        c.line(20 * mm, 28 * mm, w - 20 * mm, 28 * mm)
+        c.setFillColor(muted)
+        c.setFont("Helvetica", 8)
+        c.drawString(20 * mm, 22 * mm, "Five Metal Masonry  |  Indian Iconography Archives  |  archives@fivemetalmasonry.com")
+        c.drawString(20 * mm, 17 * mm, "Computer-generated tax invoice. No physical signature required.")
+
+        c.showPage()
+        c.save()
+        return buf.getvalue()
+    except Exception as e:
+        print(f"[email] GST invoice PDF generation failed: {e}")
+        return None
+
+
 def send_payment_receipt(
     to_email: str,
     name: str,
@@ -441,12 +630,15 @@ def send_payment_receipt(
             f"<p style='font-size:12px;color:#666;'>Manual renewal; no automatic debit. For support or invoice queries, email archives@fivemetalmasonry.com.</p>"
             f"{_button(APP_BASE_URL, 'Open the Archives')}"
         )
+        pdf_bytes = _build_gst_invoice_pdf_bytes(name, to_email, tier_label, amount_inr, invoice_data)
+        atts = [(f"{inv_no or 'FMM-GST-Invoice'}.pdf", pdf_bytes, "pdf")] if pdf_bytes else None
         return send_email(
             to_email,
             f"Indian Iconography Archives | GST Tax Invoice {inv_no} — Membership Activated",
             _layout("GST Tax Invoice & Membership Confirmation", body),
             f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\n"
-            f"Your {tier_label} membership is active. Invoice {inv_no}.",
+            f"Your {tier_label} membership is active. Invoice {inv_no} is attached as a PDF.",
+            attachments=atts,
         )
 
     body = (f"<p>Dear {escape(name)},</p><p>Thank you. Your <b>{escape(tier_label)}</b> membership "
