@@ -404,23 +404,11 @@ def _build_gst_invoice_pdf_bytes(
     amount_inr: float,
     invoice_data: dict,
 ) -> Optional[bytes]:
-    """Generates a clean, print-ready A4 GST Tax Invoice PDF using ReportLab."""
+    """Generates a clean, zero-dependency, print-ready A4 vector GST Tax Invoice PDF (PDF 1.4)."""
     try:
-        import io
-        from reportlab.lib import colors
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.units import mm
-        from reportlab.pdfgen import canvas
-
-        buf = io.BytesIO()
-        c = canvas.Canvas(buf, pagesize=A4)
-        w, h = A4
-
-        gold = colors.HexColor("#8a6d2f")
-        ink = colors.HexColor("#221b14")
-        muted = colors.HexColor("#665c4f")
-        line_c = colors.HexColor("#d9c9a3")
-        bg_box = colors.HexColor("#faf6ec")
+        def _pdf_esc(s: str) -> str:
+            clean = "".join(ch if 32 <= ord(ch) <= 126 else " " for ch in str(s or ""))
+            return clean.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
         inv_no = str(invoice_data.get("invoice_number") or "FMM-INV")
         inv_date = str(invoice_data.get("invoice_date") or "")
@@ -440,47 +428,53 @@ def _build_gst_invoice_pdf_bytes(
         total_inr = float(invoice_data.get("total_inr") or amount_inr)
         is_export = tax_type == "EXPORT_ZERO_RATED"
 
-        # Header banner
-        y = h - 22 * mm
-        c.setFillColor(gold)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(20 * mm, y, "INDIAN ICONOGRAPHY ARCHIVES")
-        c.setFillColor(muted)
-        c.setFont("Helvetica", 9)
-        c.drawString(20 * mm, y - 5 * mm, "A Digital Research Corpus by Five Metal Masonry  |  https://archive.fivemetalmasonry.com")
+        # A4 in PDF points: 595 x 842
+        ops: List[str] = []
 
-        c.setFillColor(ink)
-        c.setFont("Helvetica-Bold", 16)
-        doc_title = "EXPORT INVOICE (ZERO-RATED LUT)" if is_export else "GST TAX INVOICE"
-        c.drawRightString(w - 20 * mm, y - 1 * mm, doc_title)
+        def txt(x: float, y: float, s: str, size: float = 10, bold: bool = False, rgb=(0.13, 0.11, 0.08)):
+            font = "/F2" if bold else "/F1"
+            ops.append(f"{rgb[0]:.3f} {rgb[1]:.3f} {rgb[2]:.3f} rg BT {font} {size:.1f} Tf {x:.1f} {y:.1f} Td ({_pdf_esc(s)}) Tj ET")
 
-        c.setStrokeColor(gold)
-        c.setLineWidth(1.4)
-        c.line(20 * mm, y - 10 * mm, w - 20 * mm, y - 10 * mm)
+        def rect(x: float, y: float, rw: float, rh: float, fill_rgb=None, stroke_rgb=None, lw: float = 0.8):
+            parts = []
+            if fill_rgb:
+                parts.append(f"{fill_rgb[0]:.3f} {fill_rgb[1]:.3f} {fill_rgb[2]:.3f} rg")
+            if stroke_rgb:
+                parts.append(f"{stroke_rgb[0]:.3f} {stroke_rgb[1]:.3f} {stroke_rgb[2]:.3f} RG {lw:.2f} w")
+            mode = "B" if (fill_rgb and stroke_rgb) else ("f" if fill_rgb else "S")
+            parts.append(f"{x:.1f} {y:.1f} {rw:.1f} {rh:.1f} re {mode}")
+            ops.append(" ".join(parts))
 
-        # Invoice metadata & Bill To
-        y -= 20 * mm
-        c.setFillColor(bg_box)
-        c.setStrokeColor(line_c)
-        c.setLineWidth(0.8)
-        c.roundRect(20 * mm, y - 34 * mm, w - 40 * mm, 36 * mm, 4, stroke=1, fill=1)
+        def hline(x1: float, x2: float, y: float, rgb=(0.85, 0.79, 0.64), lw: float = 0.8):
+            ops.append(f"{rgb[0]:.3f} {rgb[1]:.3f} {rgb[2]:.3f} RG {lw:.2f} w {x1:.1f} {y:.1f} m {x2:.1f} {y:.1f} l S")
 
-        c.setFillColor(gold)
-        c.setFont("Helvetica-Bold", 8.5)
-        c.drawString(25 * mm, y - 5 * mm, "BILLED TO")
-        c.drawString(115 * mm, y - 5 * mm, "INVOICE DETAILS")
+        GOLD = (0.54, 0.43, 0.18)
+        INK = (0.13, 0.11, 0.08)
+        MUTED = (0.42, 0.37, 0.31)
+        LINE = (0.85, 0.79, 0.64)
+        BOX = (0.98, 0.96, 0.92)
+        WHITE = (1.0, 1.0, 1.0)
 
-        c.setFillColor(ink)
-        c.setFont("Helvetica-Bold", 10.5)
-        c.drawString(25 * mm, y - 11.5 * mm, (name or "Archive Member")[:45])
-        c.setFont("Helvetica", 9)
-        c.setFillColor(muted)
-        c.drawString(25 * mm, y - 17 * mm, (to_email or "")[:50])
-        c.drawString(25 * mm, y - 22.5 * mm, (billing_addr or place_of_supply)[:55])
+        # Header
+        txt(52, 785, "INDIAN ICONOGRAPHY ARCHIVES", 12, bold=True, rgb=GOLD)
+        txt(52, 769, "A Digital Research Corpus by Five Metal Masonry  |  https://archive.fivemetalmasonry.com", 8.5, rgb=MUTED)
+        doc_title = "EXPORT INVOICE (LUT)" if is_export else "GST TAX INVOICE"
+        txt(395, 783, doc_title, 15, bold=True, rgb=INK)
+        hline(52, 543, 756, rgb=GOLD, lw=1.4)
+
+        # Info box
+        rect(52, 640, 491, 104, fill_rgb=BOX, stroke_rgb=LINE, lw=0.8)
+        txt(64, 728, "BILLED TO", 8.5, bold=True, rgb=GOLD)
+        txt(315, 728, "INVOICE DETAILS", 8.5, bold=True, rgb=GOLD)
+
+        txt(64, 711, (name or "Archive Member")[:42], 10.5, bold=True, rgb=INK)
+        txt(64, 696, (to_email or "")[:45], 9, rgb=MUTED)
+        txt(64, 681, (billing_addr or place_of_supply)[:48], 8.5, rgb=MUTED)
         if cust_gstin:
-            c.drawString(25 * mm, y - 28 * mm, f"Customer GSTIN: {cust_gstin}")
+            txt(64, 666, f"Customer GSTIN: {cust_gstin}", 8.5, rgb=INK)
+            txt(64, 652, f"Place of Supply: {place_of_supply}", 8.5, rgb=MUTED)
         else:
-            c.drawString(25 * mm, y - 28 * mm, f"Place of Supply: {place_of_supply}")
+            txt(64, 666, f"Place of Supply: {place_of_supply}", 8.5, rgb=MUTED)
 
         meta_rows = [
             ("Invoice No:", inv_no),
@@ -489,80 +483,73 @@ def _build_gst_invoice_pdf_bytes(
             ("Payment ID:", payment_id),
             ("SAC Code:", sac),
         ]
-        my = y - 11.5 * mm
+        my = 711
         for k, v in meta_rows:
-            c.setFont("Helvetica-Bold", 8.5)
-            c.setFillColor(muted)
-            c.drawString(115 * mm, my, k)
-            c.setFont("Helvetica", 8.5)
-            c.setFillColor(ink)
-            c.drawRightString(w - 25 * mm, my, v[:34])
-            my -= 4.8 * mm
+            txt(315, my, k, 8.5, bold=True, rgb=MUTED)
+            txt(390, my, v[:30], 8.5, rgb=INK)
+            my -= 14
 
-        # Line items table
-        y -= 48 * mm
-        c.setFillColor(gold)
-        c.rect(20 * mm, y - 8 * mm, w - 40 * mm, 8 * mm, stroke=0, fill=1)
-        c.setFillColor(colors.white)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawString(25 * mm, y - 5.5 * mm, "DESCRIPTION OF DIGITAL SERVICE")
-        c.drawRightString(w - 25 * mm, y - 5.5 * mm, "AMOUNT (INR)")
+        # Line items header
+        rect(52, 594, 491, 24, fill_rgb=GOLD)
+        txt(64, 603, "DESCRIPTION OF DIGITAL SERVICE", 9, bold=True, rgb=WHITE)
+        txt(455, 603, "AMOUNT (INR)", 9, bold=True, rgb=WHITE)
 
-        y -= 16 * mm
-        c.setFillColor(ink)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(25 * mm, y, f"{tier_label} — Online Archival Access (SAC {sac})")
-        c.drawRightString(w - 25 * mm, y, f"INR {base_inr:,.2f}")
-        c.setFillColor(muted)
-        c.setFont("Helvetica", 8.5)
-        c.drawString(25 * mm, y - 5 * mm, f"Validity Period: {valid_from} to {valid_until}  |  Manual renewal; no automatic debit")
+        # Service row
+        txt(64, 572, f"{tier_label} - Online Archival Access (SAC {sac})", 10, bold=True, rgb=INK)
+        txt(458, 572, f"INR {base_inr:,.2f}", 10, bold=True, rgb=INK)
+        txt(64, 557, f"Validity: {valid_from} to {valid_until}  |  Manual renewal; no automatic debit", 8.5, rgb=MUTED)
+        hline(52, 543, 542, rgb=LINE, lw=0.7)
 
-        y -= 14 * mm
-        c.setStrokeColor(line_c)
-        c.setLineWidth(0.6)
-        c.line(20 * mm, y, w - 20 * mm, y)
-
-        tax_lines = []
+        # Tax rows
+        ty = 522
         if is_export:
-            tax_lines.append(("Indian GST (Zero-Rated Export under LUT)", 0.0))
+            txt(290, ty, "Indian GST (Zero-Rated Export under LUT)", 9.5, rgb=MUTED)
+            txt(468, ty, "INR 0.00", 9.5, rgb=INK)
+            ty -= 18
         elif tax_type == "CGST+SGST":
-            tax_lines.append(("CGST @ 9%", cgst_inr))
-            tax_lines.append(("SGST @ 9%", sgst_inr))
+            txt(325, ty, "CGST @ 9%", 9.5, rgb=MUTED)
+            txt(468, ty, f"INR {cgst_inr:,.2f}", 9.5, rgb=INK)
+            ty -= 18
+            txt(325, ty, "SGST @ 9%", 9.5, rgb=MUTED)
+            txt(468, ty, f"INR {sgst_inr:,.2f}", 9.5, rgb=INK)
+            ty -= 18
         else:
-            tax_lines.append(("IGST @ 18%", igst_inr))
+            txt(325, ty, "IGST @ 18%", 9.5, rgb=MUTED)
+            txt(468, ty, f"INR {igst_inr:,.2f}", 9.5, rgb=INK)
+            ty -= 18
 
-        y -= 7 * mm
-        for lbl, val in tax_lines:
-            c.setFillColor(muted)
-            c.setFont("Helvetica", 9.5)
-            c.drawString(105 * mm, y, lbl)
-            c.setFillColor(ink)
-            c.drawRightString(w - 25 * mm, y, f"INR {val:,.2f}")
-            y -= 6.5 * mm
+        hline(285, 543, ty + 6, rgb=GOLD, lw=1.2)
+        ty -= 12
+        txt(325, ty, "Total Paid (INR)", 11.5, bold=True, rgb=INK)
+        txt(455, ty, f"INR {total_inr:,.2f}", 11.5, bold=True, rgb=GOLD)
 
-        y -= 2 * mm
-        c.setStrokeColor(gold)
-        c.setLineWidth(1.2)
-        c.line(100 * mm, y, w - 20 * mm, y)
-        y -= 8 * mm
-        c.setFillColor(ink)
-        c.setFont("Helvetica-Bold", 11.5)
-        c.drawString(105 * mm, y, "Total Paid (INR)")
-        c.setFillColor(gold)
-        c.drawRightString(w - 25 * mm, y, f"INR {total_inr:,.2f}")
+        # Footer
+        hline(52, 543, 76, rgb=LINE, lw=0.7)
+        txt(52, 60, "Five Metal Masonry  |  Indian Iconography Archives  |  archives@fivemetalmasonry.com", 8.5, rgb=MUTED)
+        txt(52, 46, "Computer-generated tax invoice. No physical signature required.  https://archive.fivemetalmasonry.com", 8, rgb=MUTED)
 
-        # Footer note
-        c.setStrokeColor(line_c)
-        c.setLineWidth(0.6)
-        c.line(20 * mm, 28 * mm, w - 20 * mm, 28 * mm)
-        c.setFillColor(muted)
-        c.setFont("Helvetica", 8)
-        c.drawString(20 * mm, 22 * mm, "Five Metal Masonry  |  Indian Iconography Archives  |  archives@fivemetalmasonry.com")
-        c.drawString(20 * mm, 17 * mm, "Computer-generated tax invoice. No physical signature required.")
+        stream_bytes = ("\n".join(ops) + "\n").encode("latin-1", errors="replace")
 
-        c.showPage()
-        c.save()
-        return buf.getvalue()
+        objs = [
+            b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+            b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+            b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj\n",
+            b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+            b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj\n",
+            f"6 0 obj << /Length {len(stream_bytes)} >> stream\n".encode("ascii") + stream_bytes + b"endstream endobj\n",
+        ]
+
+        out = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for obj in objs:
+            offsets.append(len(out))
+            out.extend(obj)
+        xref_pos = len(out)
+        out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+        for off in offsets[1:]:
+            out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+        out.extend(f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+        return bytes(out)
     except Exception as e:
         print(f"[email] GST invoice PDF generation failed: {e}")
         return None
