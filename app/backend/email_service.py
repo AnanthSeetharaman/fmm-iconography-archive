@@ -648,3 +648,75 @@ def send_payment_receipt(
         _layout("Membership activated", body),
         f"INDIAN ICONOGRAPHY ARCHIVES\nA Digital Research Corpus by Five Metal Masonry\n\nYour {tier_label} membership is active.",
     )
+
+
+
+def send_subscription_lifecycle_email(
+    to_email: str,
+    name: str,
+    event_kind: str,
+    details: dict,
+) -> bool:
+    """
+    Sends transactional recurring-payment lifecycle emails (Page 20 spec):
+    mandate_authorised | upcoming_debit | failure_halted | cancellation_confirmed | plan_completion
+    """
+    if not to_email:
+        return False
+    amt_str = f"&#8377;{float(details.get('amount_inr') or 0):,.2f}"
+    paid_through = escape(str(details.get("paid_through") or ""))
+    next_date = escape(str(details.get("next_debit_date") or ""))
+    plan_lbl = escape(str(details.get("plan_label") or "Archive Membership"))
+    term_str = escape(str(details.get("term_label") or ""))
+    manage_url = f"{APP_BASE_URL}/membership"
+
+    if event_kind == "mandate_authorised":
+        subject = f"Indian Iconography Archives | Automatic Renewal Authorised ({plan_lbl})"
+        title = "Automatic Renewal Authorised"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your automatic renewal mandate for <b>{plan_lbl}</b> has been authorised.</p>"
+            f"<p><b>Recurring Amount:</b> {amt_str} &middot; <b>Authorised Term:</b> {term_str}<br/>"
+            f"<b>Next Scheduled Debit:</b> {next_date or 'Per billing schedule'}</p>"
+            f"<p style='font-size:12.5px;color:#666;'>You can cancel future automatic debits at any time from your Membership profile.</p>"
+            f"{_button(manage_url, 'Manage Renewal')}"
+        )
+    elif event_kind == "upcoming_debit":
+        subject = f"Indian Iconography Archives | Upcoming Automatic Renewal ({amt_str})"
+        title = "Upcoming Automatic Renewal Reminder"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>This is a reminder that your <b>{plan_lbl}</b> automatic renewal of <b>{amt_str}</b> is scheduled on <b>{next_date}</b>.</p>"
+            f"<p style='font-size:12.5px;color:#666;'>If you prefer not to renew automatically, you may cancel anytime from your Membership profile.</p>"
+            f"{_button(manage_url, 'Review Renewal Settings')}"
+        )
+    elif event_kind == "failure_halted":
+        subject = "Indian Iconography Archives | Action Needed: Renewal Payment Unsuccessful"
+        title = "Renewal Payment Could Not Be Processed"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your recent automatic renewal for <b>{plan_lbl}</b> ({amt_str}) could not be completed. "
+            f"Your existing paid membership remains active through <b>{paid_through or 'the end of your paid period'}</b>.</p>"
+            f"<p>Please sign in to your Membership profile to review recovery options or renew manually.</p>"
+            f"{_button(manage_url, 'Sign In & Manage Renewal')}"
+        )
+    elif event_kind == "cancellation_confirmed":
+        subject = "Indian Iconography Archives | Automatic Renewal Cancelled"
+        title = "Automatic Renewal Stopped"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your automatic renewal for <b>{plan_lbl}</b> has been cancelled. No future automatic debits will occur.</p>"
+            f"<p>Your paid membership remains active until <b>{paid_through or 'the end of your current paid period'}</b>. "
+            f"Cancellation is not a refund request; prior payments remain governed by our published Membership, Cancellation &amp; Refund Policy.</p>"
+            f"{_button(manage_url, 'Open the Archives')}"
+        )
+    else:
+        subject = f"Indian Iconography Archives | Authorised Renewal Term Ending ({plan_lbl})"
+        title = "Authorised Renewal Term Completing"
+        body = (
+            f"<p>Dear {escape(name)},</p>"
+            f"<p>Your authorised automatic renewal term for <b>{plan_lbl}</b> is completing. "
+            f"No further automatic debits will occur without your fresh consent.</p>"
+            f"{_button(manage_url, 'Choose Renewal Option')}"
+        )
+    return send_email(to_email, subject, _layout(title, body), f"{title} — {plan_lbl}. Manage at {manage_url}")

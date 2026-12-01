@@ -60,6 +60,8 @@ from email_service import (
 from pdf_service import generate_study_pdf, generate_image_only_pdf, get_or_create_series_pdf, get_or_create_plate_file
 import billing_service as _billing_service
 from billing_routes import router as _billing_admin_router
+import subscription_service as _subscription_service
+from subscription_routes import router as _subscription_router
 from editorial_service import (
     ensure_editorial_columns,
     backfill_editorial_fields,
@@ -2785,6 +2787,16 @@ async def api_razorpay_webhook(request: Request):
                     fail_reason,
                 ),
             )
+
+        # Additive Razorpay subscription.* webhook dispatch (preserves one-time & On-Demand handlers untouched)
+        if event_name.startswith("subscription."):
+            sub_res = _subscription_service.process_subscription_webhook_event(conn, event_name, event_data)
+            conn.execute(
+                "UPDATE billing_webhook_events SET status = 'processed', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?",
+                (event_id,),
+            )
+            conn.commit()
+            return {"status": "ok", "handled": "subscription", "event": event_name, "result": sub_res}
 
         if event_name not in ("payment.captured", "order.paid"):
             # Out-of-order safety: never downgrade a paid order on late failed/authorized events (BIL-044)
@@ -8589,6 +8601,7 @@ def api_crud_delete(entity: str, record_id: str, request: Request, cascade: bool
 
 
 app.include_router(_billing_admin_router)
+app.include_router(_subscription_router)
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend_static")
 
 

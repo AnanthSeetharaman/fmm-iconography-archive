@@ -118,8 +118,14 @@ def _paise_to_inr(paise: int) -> float:
     return float((Decimal(int(paise or 0)) / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+_BILLING_SCHEMA_READY = False
+
+
 def ensure_billing_schema(conn) -> None:
-    """Idempotently creates all Admin Billing, Invoicing & Financial Management tables."""
+    """Idempotently creates all Admin Billing, Invoicing & Financial Management tables (once per process)."""
+    global _BILLING_SCHEMA_READY
+    if _BILLING_SCHEMA_READY:
+        return
     ddls = [
         """
         CREATE TABLE IF NOT EXISTS billing_settings_versions (
@@ -330,6 +336,7 @@ def ensure_billing_schema(conn) -> None:
             ),
         )
     conn.commit()
+    _BILLING_SCHEMA_READY = True
 
 
 def record_billing_audit(

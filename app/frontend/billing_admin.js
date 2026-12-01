@@ -9,6 +9,7 @@
   const BILLING_TABS = [
     { id: "overview", label: "Overview" },
     { id: "orders", label: "Orders" },
+    { id: "subscriptions", label: "Subscriptions" },
     { id: "invoices", label: "Invoices" },
     { id: "payments", label: "Payments" },
     { id: "refunds", label: "Refunds & Credit Notes" },
@@ -260,6 +261,7 @@
     try {
       if (tab === "overview") await renderOverview(container);
       else if (tab === "orders") await renderOrders(container);
+      else if (tab === "subscriptions") await renderSubscriptions(container);
       else if (tab === "invoices") await renderInvoices(container);
       else if (tab === "payments") await renderPayments(container);
       else if (tab === "refunds") await renderRefunds(container);
@@ -607,6 +609,189 @@
     } catch (e) {
       body.innerHTML = `<div class="billing-error-box">${esc(e.message)}</div>`;
     }
+  }
+
+  // =========================================================================
+  // 2B. SUBSCRIPTIONS & RECURRING PAYMENTS (ADMIN ONLY — MRR/ARR, SYNC, CANCEL, SETTINGS)
+  // =========================================================================
+  async function renderSubscriptions(el) {
+    const [subData, cfgData] = await Promise.all([
+      bFetch("/api/admin/subscriptions?page=1&page_size=50"),
+      bFetch("/api/admin/subscription-settings"),
+    ]);
+    const m = subData.metrics || {};
+    const items = subData.items || [];
+    const scfg = cfgData.settings || {};
+    const activePlans = cfgData.active_plans || [];
+
+    el.innerHTML = `
+      <div class="billing-status-strip">
+        <div class="billing-health-pill">
+          <strong>Domestic AutoPay:</strong> <span class="billing-badge ${scfg.domestic_autopay_enabled ? "is-paid" : "is-failed"}">${scfg.domestic_autopay_enabled ? "ON" : "OFF"}</span>
+          &middot; <strong>International Recurring:</strong> <span class="billing-badge">OFF (Locked v1.0)</span>
+          &middot; <strong>Env:</strong> ${esc((cfgData.environment || "test").toUpperCase())}
+        </div>
+        <div class="billing-health-actions">
+          <button type="button" class="btn-secondary billing-btn-sm" id="subProvisionPlansBtn">Provision / Validate 4 Plans</button>
+          <button type="button" class="btn-secondary billing-btn-sm" id="subReconcileAllBtn">Reconcile Pending</button>
+          <a class="btn-secondary billing-btn-sm" href="/api/admin/subscriptions/export" download>Export CSV (${subData.total || 0})</a>
+        </div>
+      </div>
+
+      <div class="billing-kpi-grid">
+        <div class="billing-kpi-card">
+          <div class="billing-kpi-label">Active Mandates</div>
+          <div class="billing-kpi-val">${Number(m.active_mandates || 0)}</div>
+          <div class="billing-kpi-sub">Paid active memberships: ${Number(m.paid_active_memberships || 0)}</div>
+        </div>
+        <div class="billing-kpi-card">
+          <div class="billing-kpi-label">Pending / Halted</div>
+          <div class="billing-kpi-val">${Number(m.pending || 0)} / ${Number(m.halted || 0)}</div>
+          <div class="billing-kpi-sub">Cancel pending: ${Number(m.cancellation_pending || 0)}</div>
+        </div>
+        <div class="billing-kpi-card">
+          <div class="billing-kpi-label">Renewals Due (7d)</div>
+          <div class="billing-kpi-val">${Number(m.due_in_7_days || 0)}</div>
+          <div class="billing-kpi-sub">Scheduled in next 7 days</div>
+        </div>
+        <div class="billing-kpi-card">
+          <div class="billing-kpi-label">MRR (excl. GST)</div>
+          <div class="billing-kpi-val">${fmtInr(m.mrr_excl_gst_paise)}</div>
+          <div class="billing-kpi-sub">ARR Run Rate: ${fmtInr(m.arr_excl_gst_paise)}</div>
+        </div>
+      </div>
+      <div class="billing-muted" style="margin:-8px 0 14px;">${esc(m.mrr_basis || "")}</div>
+
+      <div class="billing-panel" style="margin-bottom:16px;">
+        <div class="billing-panel-head"><h3>Subscriptions Register (${items.length})</h3></div>
+        <div class="billing-table-wrap">
+          <table class="billing-table">
+            <thead>
+              <tr><th>Subscription ID</th><th>Member</th><th>Plan</th><th>Amount</th><th>Cycles</th><th>Paid Through / Next</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              ${items.length === 0 ? `<tr><td colspan="8" class="billing-empty">No recurring subscriptions recorded yet.</td></tr>` : items.map(s => `
+                <tr>
+                  <td><strong>${esc(s.subscription_id)}</strong><div class="billing-muted">${esc(s.provider_subscription_id)}</div></td>
+                  <td>${esc(s.email || s.user_id)}</td>
+                  <td>${esc(s.tier)} <span class="billing-muted">(${esc(s.billing_cycle)})</span></td>
+                  <td><strong>${fmtInr(s.amount_paise)}</strong></td>
+                  <td>${s.paid_count} / ${s.total_count}</td>
+                  <td>${esc((s.current_period_end || "—").slice(0, 10))}<div class="billing-muted">Next: ${esc((s.next_charge_at || "—").slice(0, 10))}</div></td>
+                  <td><span class="billing-badge is-${esc(s.status)}">${esc(s.status)}</span></td>
+                  <td class="billing-actions-cell">
+                    <button type="button" class="btn-secondary billing-btn-xs sub-sync-btn" data-sid="${esc(s.subscription_id)}">Sync</button>
+                    ${["active", "authenticated", "pending"].includes(s.status) ? `<button type="button" class="btn-secondary billing-btn-xs sub-cancel-btn" data-sid="${esc(s.subscription_id)}">Cancel</button>` : ""}
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="billing-two-col">
+        <div class="billing-panel">
+          <div class="billing-panel-head"><h3>Recurring Payment Settings</h3></div>
+          <form id="subSettingsForm" class="billing-form-grid">
+            <label class="billing-check-row billing-field-wide">
+              <input type="checkbox" id="subDomEnabledChk" ${scfg.domestic_autopay_enabled ? "checked" : ""} />
+              <span>Enable Domestic INR AutoPay for New Checkouts (uncheck to roll back to manual-only)</span>
+            </label>
+            <label class="billing-field">
+              <span>Monthly Authorised Term (cycles)</span>
+              <input type="number" min="1" max="120" id="subMonthlyCountInp" class="billing-input" value="${Number(scfg.monthly_total_count || 12)}" />
+            </label>
+            <label class="billing-field">
+              <span>Annual Authorised Term (cycles)</span>
+              <input type="number" min="1" max="30" id="subAnnualCountInp" class="billing-input" value="${Number(scfg.annual_total_count || 5)}" />
+            </label>
+            <label class="billing-field billing-field-wide">
+              <span>Audit Change Reason *</span>
+              <input type="text" id="subCfgReasonInp" class="billing-input" placeholder="e.g. Updated domestic AutoPay term / feature flag" required />
+            </label>
+            <div class="billing-form-actions">
+              <button type="submit" class="btn-primary billing-btn-sm">Save Recurring Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="billing-panel">
+          <div class="billing-panel-head"><h3>Active Domestic Razorpay Plan Mappings (${activePlans.length}/4)</h3></div>
+          <div class="billing-table-wrap">
+            <table class="billing-table">
+              <thead><tr><th>Tier / Cycle</th><th>Gross INR</th><th>Provider Plan ID</th><th>Ver / Env</th></tr></thead>
+              <tbody>
+                ${activePlans.length === 0 ? `<tr><td colspan="4" class="billing-empty">No plan mappings provisioned yet. Click "Provision / Validate 4 Plans".</td></tr>` : activePlans.map(p => `
+                  <tr>
+                    <td>${esc(p.tier)} · ${esc(p.billing_cycle)}</td>
+                    <td><strong>${fmtInr(p.amount_paise)}</strong> <span class="billing-muted">(${p.gst_rate_pct}% GST)</span></td>
+                    <td><code>${esc(p.provider_plan_id)}</code></td>
+                    <td>v${p.version_number} · ${esc(p.environment)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("subProvisionPlansBtn")?.addEventListener("click", async () => {
+      try {
+        const r = await bFetch("/api/admin/subscriptions/provision-plans", { method: "POST" });
+        toast(`Provisioned/validated ${(r.plans || []).length} domestic Razorpay plans.`);
+        loadActiveSubTab();
+      } catch (e) { toast(e.message, true); }
+    });
+    document.getElementById("subReconcileAllBtn")?.addEventListener("click", async () => {
+      try {
+        const r = await bFetch("/api/admin/subscriptions/reconcile", { method: "POST" });
+        toast(`Reconciled ${r.synced || 0} of ${r.checked || 0} pending subscriptions.`);
+        loadActiveSubTab();
+      } catch (e) { toast(e.message, true); }
+    });
+    el.querySelectorAll(".sub-sync-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try {
+          const r = await bFetch(`/api/admin/subscriptions/${encodeURIComponent(btn.dataset.sid)}/sync`, { method: "POST" });
+          toast(`Sync status: ${r.status}${r.provider_status ? ` (${r.provider_status})` : ""}`);
+          loadActiveSubTab();
+        } catch (e) { toast(e.message, true); }
+      });
+    });
+    el.querySelectorAll(".sub-cancel-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const reason = window.prompt("Mandatory cancellation reason for audit trail:", "Admin cancelled AutoPay at member request");
+        if (!reason) return;
+        try {
+          const r = await bFetch(`/api/admin/subscriptions/${encodeURIComponent(btn.dataset.sid)}/cancel`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason }),
+          });
+          toast(`Subscription ${btn.dataset.sid}: ${r.status}`);
+          loadActiveSubTab();
+        } catch (e) { toast(e.message, true); }
+      });
+    });
+    document.getElementById("subSettingsForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await bFetch("/api/admin/subscription-settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            domestic_autopay_enabled: document.getElementById("subDomEnabledChk").checked,
+            monthly_total_count: parseInt(document.getElementById("subMonthlyCountInp").value, 10) || 12,
+            annual_total_count: parseInt(document.getElementById("subAnnualCountInp").value, 10) || 5,
+            reason: document.getElementById("subCfgReasonInp").value.trim() || "Updated via Admin Hub",
+          }),
+        });
+        toast("Recurring payment settings saved & audited.");
+        loadActiveSubTab();
+      } catch (err) { toast(err.message, true); }
+    });
   }
 
   // =========================================================================

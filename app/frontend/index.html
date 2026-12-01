@@ -73,7 +73,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=138">
+  <link rel="stylesheet" href="styles.css?v=139">
 </head>
 
 <body class="drm-protected">
@@ -2632,6 +2632,9 @@
       </div>
 
       <!-- Regional Pricing Indicator & Country Switcher -->
+      <!-- Member Renewal Management Card (Own Status Only — Not a Billing Dashboard) -->
+      <div id="memberRenewalCard" class="member-renewal-card" style="display:none; max-width:860px; margin:0 auto 20px; padding:16px 20px; border-radius:12px; border:1px solid var(--line); background:var(--paper-sunken);"></div>
+
       <div class="member-region-bar" id="memberRegionBar">
         <span class="member-region-text">
           Pricing region: <strong id="memberRegionLabel">India (IN)</strong>
@@ -4711,6 +4714,26 @@
 
         <!-- Consent & Secure Payment Action Bar -->
         <div class="checkout-action-bar">
+          <!-- Domestic INR Voluntary AutoPay Selector (Manual renewal is default; hidden for International) -->
+          <div id="chkAutoPayBlock" class="checkout-autopay-block" style="display:none; margin-bottom:12px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:var(--paper-sunken);" role="radiogroup" aria-label="Renewal preference">
+            <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:8px;">Renewal Preference (India Domestic INR)</div>
+            <label class="checkout-radio-opt" style="display:flex; align-items:flex-start; gap:8px; margin-bottom:8px; cursor:pointer; font-size:13px; color:var(--ink);">
+              <input type="radio" name="chkRenewalChoice" id="chkRenewalManual" value="manual" checked onchange="handleCheckoutRenewalModeChange()" />
+              <span><strong>Manual renewal</strong> &mdash; one-time payment, no future automatic debit.</span>
+            </label>
+            <label class="checkout-radio-opt" style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:13px; color:var(--ink);">
+              <input type="radio" name="chkRenewalChoice" id="chkRenewalAuto" value="automatic" onchange="handleCheckoutRenewalModeChange()" />
+              <span id="chkAutoPayOptionLabel"><strong>Automatic renewal (AutoPay)</strong> &mdash; recurring debit on authorised schedule (Card / UPI AutoPay / eMandate). Cancel anytime.</span>
+            </label>
+            <div id="chkAutoPayConsentWrap" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--line);">
+              <div id="chkAutoPayScheduleInfo" style="font-size:12px; color:var(--muted); margin-bottom:8px; line-height:1.45;"></div>
+              <label class="reg-checkbox-row" style="font-size:12.5px;">
+                <input type="checkbox" id="chkAutoPayConsent" />
+                <span>I authorise recurring payments on the displayed schedule and finite term. I understand cancellation stops future debits without automatically refunding prior paid periods. <span class="reg-req">*</span></span>
+              </label>
+            </div>
+          </div>
+
           <label class="reg-checkbox-row checkout-policy-check">
             <input type="checkbox" id="chkPoliciesAccept" onchange="handleCheckoutPolicyCheckboxChange()" />
             <span>
@@ -4876,8 +4899,8 @@
 
   <script src="relevance_map.js?v=14"></script>
   <script src="guide_faq_data.js?v=2"></script>
-  <script src="app.js?v=187"></script>
-  <script src="billing_admin.js?v=5"></script>
+  <script src="app.js?v=188"></script>
+  <script src="billing_admin.js?v=6"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

@@ -1026,6 +1026,9 @@ function switchTab(tabId, opts = {}) {
     if (typeof loadOcrDraftBatches === "function") loadOcrDraftBatches();
     if (typeof loadOcrGeminiModelSelector === "function") loadOcrGeminiModelSelector();
   }
+  if (tabId === "member" && state.currentUser && typeof window.loadMemberRenewalCard === "function") {
+    window.loadMemberRenewalCard();
+  }
   if (tabId === "about") setTimeout(initAbout3D, 50);
   if (tabId === "using_archives" && typeof window.renderGuideDynamicParts === "function") {
     window.renderGuideDynamicParts();
@@ -9340,6 +9343,7 @@ window.handleCheckoutCountryChange = function () {
   if (intlWrap) intlWrap.style.display = isIndia ? "none" : "block";
   if (gstinWrap) gstinWrap.style.display = isIndia ? "block" : "none";
   refreshCheckoutTaxSummary();
+  if (typeof window.refreshCheckoutAutoPayEligibility === "function") window.refreshCheckoutAutoPayEligibility();
 };
 
 window.refreshCheckoutTaxSummary = function () {
@@ -9471,6 +9475,16 @@ window.openMembershipCheckoutConfirm = function (tier = "scholar") {
     countryEl.value = defaultIso;
   }
 
+  // Reset AutoPay radio to Manual renewal default (REC-007) & uncheck AutoPay consent
+  const rMan = document.getElementById("chkRenewalManual");
+  const rAuto = document.getElementById("chkRenewalAuto");
+  const apConsent = document.getElementById("chkAutoPayConsent");
+  if (rMan) rMan.checked = true;
+  if (rAuto) rAuto.checked = false;
+  if (apConsent) apConsent.checked = false;
+  if (typeof window.handleCheckoutRenewalModeChange === "function") window.handleCheckoutRenewalModeChange();
+  if (typeof window.refreshCheckoutAutoPayEligibility === "function") window.refreshCheckoutAutoPayEligibility();
+
   const cb = document.getElementById("chkPoliciesAccept");
   if (cb) cb.checked = false;
 
@@ -9547,6 +9561,25 @@ window.confirmAndProceedRazorpay = function () {
     return showErr("Please agree to the Terms of Service, Membership, Cancellation & Refund Policy, and Copyright & Usage Policy before proceeding to payment.");
   }
 
+  const isAutoPay = Boolean(document.getElementById("chkRenewalAuto")?.checked);
+  if (isAutoPay) {
+    const apConsent = document.getElementById("chkAutoPayConsent");
+    if (!apConsent || !apConsent.checked) {
+      return showErr("Please authorise recurring payments by ticking the AutoPay consent checkbox, or switch to Manual renewal.");
+    }
+    initiateRecurringSubscriptionCheckout(_pendingCheckoutTier, {
+      billingDetails: {
+        billing_name: billingName,
+        billing_country: billingCountry,
+        billing_state: billingState,
+        billing_address: billingAddress,
+        billing_postal_code: billingPostal,
+        customer_gstin: customerGstin || null,
+      },
+    });
+    return;
+  }
+
   initiateRazorpayPayment(_pendingCheckoutTier, {
     confirmedPolicy: true,
     billingDetails: {
@@ -9558,6 +9591,231 @@ window.confirmAndProceedRazorpay = function () {
       customer_gstin: customerGstin || null,
     },
   });
+};
+
+window._activeRecurringQuote = null;
+
+window.handleCheckoutRenewalModeChange = function () {
+  const isAuto = Boolean(document.getElementById("chkRenewalAuto")?.checked);
+  const wrap = document.getElementById("chkAutoPayConsentWrap");
+  const btn = document.getElementById("chkProceedPayBtn");
+  if (wrap) wrap.style.display = isAuto ? "block" : "none";
+  if (btn && !btn.disabled) {
+    btn.textContent = isAuto ? "Subscribe & Enable AutoPay" : "Proceed to Secure Payment";
+  }
+};
+
+window.refreshCheckoutAutoPayEligibility = async function () {
+  const block = document.getElementById("chkAutoPayBlock");
+  if (!block) return;
+  const countryIso = (document.getElementById("chkBillingCountry")?.value || "IN").toUpperCase();
+  const stateVal = document.getElementById("chkBillingState")?.value || "Tamil Nadu";
+  const tier = String(_pendingCheckoutTier || "scholar").toLowerCase();
+  const cycle = window._selectedBillingCycle || "monthly";
+  if (countryIso !== "IN" || tier === "qa_live_10" || !state.currentUser) {
+    block.style.display = "none";
+    const rMan = document.getElementById("chkRenewalManual");
+    if (rMan) rMan.checked = true;
+    window.handleCheckoutRenewalModeChange();
+    window._activeRecurringQuote = null;
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/subscriptions/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        tier,
+        billing_cycle: cycle,
+        billing_country: countryIso,
+        billing_state: stateVal,
+        residence_country: state.currentUser?.country_of_residence || countryIso,
+      }),
+    });
+    if (!res.ok) {
+      block.style.display = "none";
+      const rMan = document.getElementById("chkRenewalManual");
+      if (rMan) rMan.checked = true;
+      window.handleCheckoutRenewalModeChange();
+      window._activeRecurringQuote = null;
+      return;
+    }
+    const q = await res.json();
+    if (!q.eligible) {
+      block.style.display = "none";
+      return;
+    }
+    window._activeRecurringQuote = q;
+    block.style.display = "block";
+    const inrStr = _fmtInrFromPaise(q.total_paise);
+    const freqWord = q.billing_cycle === "annual" ? "year" : "month";
+    const lbl = document.getElementById("chkAutoPayOptionLabel");
+    if (lbl) {
+      lbl.innerHTML = `<strong>Automatic renewal (AutoPay)</strong> &mdash; <strong>${inrStr}</strong> every ${freqWord} (up to ${q.total_count} authorised cycles). Cancel anytime.`;
+    }
+    const info = document.getElementById("chkAutoPayScheduleInfo");
+    if (info) {
+      info.textContent = `First charge: ${inrStr} | Next scheduled debit: ${q.next_charge_date_ist} | Finite term: ${q.total_count} ${freqWord}ly cycles | Supported methods: Card Recurring, UPI AutoPay, eMandate (bank/app eligibility applies).`;
+    }
+  } catch (_) {
+    block.style.display = "none";
+  }
+};
+
+async function initiateRecurringSubscriptionCheckout(tier = "scholar", opts = {}) {
+  if (_checkoutInFlight) return;
+  _checkoutInFlight = true;
+  const billingCycle = window._selectedBillingCycle || "monthly";
+  const bd = opts.billingDetails || {};
+  const payBtn = document.getElementById("chkProceedPayBtn");
+  if (payBtn) {
+    payBtn.disabled = true;
+    payBtn.textContent = "Creating AutoPay Mandate...";
+  }
+  _setCheckoutStatus("pending", "Preparing your domestic AutoPay mandate with Razorpay...");
+  try {
+    const q = window._activeRecurringQuote || {};
+    const res = await fetch(`${API_BASE}/api/subscriptions/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        tier,
+        billing_cycle: billingCycle,
+        policies_accepted: true,
+        autopay_consent: true,
+        billing_name: bd.billing_name,
+        billing_country: bd.billing_country || "IN",
+        residence_country: state.currentUser?.country_of_residence || bd.billing_country || "IN",
+        billing_state: bd.billing_state || "Tamil Nadu",
+        billing_address: bd.billing_address || "",
+        billing_postal_code: bd.billing_postal_code || "",
+        customer_gstin: bd.customer_gstin || null,
+        expected_total_paise: q.total_paise || null,
+        quote_id: q.quote_id || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Unable to start automatic renewal.");
+    if (typeof Razorpay === "undefined") {
+      throw new Error("Razorpay checkout library not loaded. Please refresh and try again.");
+    }
+    const rzpObj = new Razorpay({
+      key: data.key_id,
+      subscription_id: data.subscription_id,
+      name: "Five Metal Masonry Archives",
+      description: `${tier === "student" ? "Student" : "Scholar"} ${billingCycle === "annual" ? "Annual" : "Monthly"} AutoPay`,
+      prefill: { name: bd.billing_name || state.currentUser?.full_name || "", email: state.currentUser?.email || "" },
+      handler: async function (response) {
+        _setCheckoutStatus("pending", "We are verifying your AutoPay payment with Razorpay. Please do not pay again...");
+        try {
+          const vRes = await fetch(`${API_BASE}/api/subscriptions/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_subscription_id: response.razorpay_subscription_id,
+              razorpay_signature: response.razorpay_signature,
+              attempt_id: data.attempt_id,
+            }),
+          });
+          const vData = await vRes.json();
+          if (!vRes.ok) throw new Error(vData.detail || "Verification failed.");
+          if (vData.status === "pending_verification") {
+            _setCheckoutStatus("pending", vData.message || "Payment is awaiting capture confirmation.");
+          } else {
+            _setCheckoutStatus("success", `Automatic renewal active! Invoice ${vData.invoice_number || ""} will be emailed shortly.`);
+            setTimeout(() => {
+              closeModal("membershipCheckoutConfirmModal");
+              if (typeof window.loadMemberRenewalCard === "function") window.loadMemberRenewalCard();
+              if (typeof showToast === "function") showToast("AutoPay membership active!");
+            }, 1400);
+          }
+        } catch (err) {
+          _setCheckoutStatus("error", err.message || "Unable to confirm subscription payment.");
+        } finally {
+          _checkoutInFlight = false;
+          if (payBtn) { payBtn.disabled = false; window.handleCheckoutRenewalModeChange(); }
+        }
+      },
+      modal: {
+        ondismiss: function () {
+          _checkoutInFlight = false;
+          _setCheckoutStatus("error", "Checkout was cancelled. You can retry AutoPay or switch to Manual renewal.");
+          if (payBtn) { payBtn.disabled = false; window.handleCheckoutRenewalModeChange(); }
+        },
+      },
+    });
+    rzpObj.open();
+  } catch (err) {
+    _checkoutInFlight = false;
+    _setCheckoutStatus("error", err.message || "Unable to start AutoPay.");
+    if (payBtn) { payBtn.disabled = false; window.handleCheckoutRenewalModeChange(); }
+  }
+}
+
+window.loadMemberRenewalCard = async function () {
+  const card = document.getElementById("memberRenewalCard");
+  if (!card) return;
+  if (!state.currentUser) {
+    card.style.display = "none";
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/membership/renewal`, { credentials: "include" });
+    if (!res.ok) { card.style.display = "none"; return; }
+    const d = await res.json();
+    const paidThrough = d.paid_through ? String(d.paid_through).slice(0, 10) : "—";
+    const nextDebit = d.next_debit_at ? String(d.next_debit_at).slice(0, 10) : "—";
+    const amt = d.recurring_amount_paise ? _fmtInrFromPaise(d.recurring_amount_paise) : "—";
+    card.style.display = "block";
+    card.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:var(--accent); font-weight:700;">My Membership &amp; Renewal</div>
+          <div style="font-size:15px; font-weight:700; color:var(--ink); margin-top:2px;">
+            ${sanitizeHTML(String(d.tier || "Free").toUpperCase())} ${d.billing_cycle ? `· ${sanitizeHTML(d.billing_cycle)}` : ""}
+            &nbsp;<span style="font-size:12px; font-weight:600; color:var(--muted);">(${d.membership_active ? "Active" : "Inactive / Free"})</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--muted); margin-top:4px; line-height:1.5;">
+            <strong>Renewal method:</strong> ${sanitizeHTML(d.renewal_method || "Manual")}
+            &middot; <strong>Paid through:</strong> ${sanitizeHTML(paidThrough)}
+            ${d.has_autopay ? `<br/><strong>Next debit:</strong> ${sanitizeHTML(nextDebit)} (${amt}) &middot; <strong>Method:</strong> ${sanitizeHTML(d.payment_method_label || "AutoPay")} &middot; <strong>Cycles:</strong> ${d.paid_count}/${d.total_count}` : ""}
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          ${d.can_cancel_autopay ? `<button type="button" class="btn-secondary" id="memberCancelAutoPayBtn" style="padding:7px 13px; font-size:12.5px; border-color:#dc2626; color:#dc2626;">Cancel Automatic Renewal</button>` : ""}
+        </div>
+      </div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:8px;">
+        Invoices are emailed automatically to your registered address. Need help? <a href="mailto:archives@fivemetalmasonry.com" style="color:var(--accent);">archives@fivemetalmasonry.com</a>
+      </div>
+    `;
+    document.getElementById("memberCancelAutoPayBtn")?.addEventListener("click", async () => {
+      const ok = window.confirm(
+        `Cancel automatic renewal?\n\n• Your paid membership remains active until ${paidThrough}.\n• Future automatic debits will stop once confirmed.\n• Cancelling renewal is not a refund request.`
+      );
+      if (!ok) return;
+      try {
+        const cRes = await fetch(`${API_BASE}/api/subscriptions/cancel`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ subscription_id: d.subscription_id, reason: "Member cancelled from profile" }),
+        });
+        const cData = await cRes.json();
+        if (!cRes.ok) throw new Error(cData.detail || "Unable to cancel automatic renewal.");
+        if (typeof showToast === "function") showToast(cData.message || "Automatic renewal cancelled.");
+        window.loadMemberRenewalCard();
+      } catch (err) {
+        alert(err.message || "Cancellation failed.");
+      }
+    });
+  } catch (_) {
+    card.style.display = "none";
+  }
 };
 
 async function initiateRazorpayPayment(tier = "scholar", opts = {}) {
