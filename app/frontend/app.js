@@ -429,16 +429,25 @@ document.addEventListener("DOMContentLoaded", () => {
   // On page load keep search area empty until user searches
   // (No auto-search on page load)
 
-  // Restore policy route, clean page path (/about, /membership, /pricing), or hash tab if specified
+  // Restore policy route, clean page path (/about, /membership, /pricing, /using-the-archives, /faqs), or hash tab if specified
   const initialPolicySlug = getPolicySlugFromLocation();
   const initialPathTab = typeof getTabFromLocationPath === "function" ? getTabFromLocationPath() : null;
+  const initialHashAnchor = (window.location.hash || "").replace(/^#/, "");
   if (initialPolicySlug) {
     setTimeout(() => openPolicyPage(initialPolicySlug, false), 30);
   } else if (initialPathTab) {
-    setTimeout(() => switchTab(initialPathTab, { fromPopstate: true }), 40);
+    setTimeout(() => {
+      switchTab(initialPathTab, { fromPopstate: true, anchor: initialHashAnchor });
+      if (initialPathTab === "faqs" && initialHashAnchor) {
+        if (initialHashAnchor.startsWith("faq-")) openFaqQuestion(initialHashAnchor, { fromPopstate: true });
+        else if (initialHashAnchor.startsWith("cat-")) openFaqCategory(initialHashAnchor.replace(/^cat-/, ""), { fromPopstate: true });
+      } else if (initialPathTab === "using_archives" && initialHashAnchor) {
+        openGuideSection(initialHashAnchor, { fromPopstate: true });
+      }
+    }, 40);
   } else if (window.location.hash) {
     const targetTab = window.location.hash.replace("#", "").replace("tab-", "");
-    if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives"].includes(targetTab)) {
+    if (["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives", "using_archives", "faqs"].includes(targetTab)) {
       setTimeout(() => switchTab(targetTab), 50);
     }
   }
@@ -447,13 +456,20 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("popstate", () => {
     const slug = getPolicySlugFromLocation();
     const pathTab = typeof getTabFromLocationPath === "function" ? getTabFromLocationPath() : null;
+    const hashAnchor = (window.location.hash || "").replace(/^#/, "");
     if (slug) {
       openPolicyPage(slug, false);
     } else if (pathTab) {
-      switchTab(pathTab, { fromPopstate: true });
+      switchTab(pathTab, { fromPopstate: true, anchor: hashAnchor });
+      if (pathTab === "faqs" && hashAnchor) {
+        if (hashAnchor.startsWith("faq-")) openFaqQuestion(hashAnchor, { fromPopstate: true });
+        else if (hashAnchor.startsWith("cat-")) openFaqCategory(hashAnchor.replace(/^cat-/, ""), { fromPopstate: true });
+      } else if (pathTab === "using_archives" && hashAnchor) {
+        openGuideSection(hashAnchor, { fromPopstate: true });
+      }
     } else {
       const hashTab = (window.location.hash || "").replace("#", "").replace("tab-", "");
-      const validTabs = ["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives"];
+      const validTabs = ["search", "collections", "book_view", "ocr_studio", "admin_studio", "about", "member", "dictionary", "why_archives", "using_archives", "faqs"];
       switchTab(validTabs.includes(hashTab) ? hashTab : "search", { fromPopstate: true });
     }
   });
@@ -821,11 +837,12 @@ window.closeMobileStudiesMenu = function() {
 
 function initNavigation() {
   document.querySelectorAll(".nav-tab-btn").forEach(btn => {
-    if (btn.id === "studiesDropdownTrigger") return; // handled by dropdown controller
+    if (btn.id === "studiesDropdownTrigger" || btn.id === "aboutDropdownTrigger") return; // handled by dropdown controllers
     btn.addEventListener("click", () => {
       const target = btn.dataset.tab;
       if (!target) return;
       closeDesktopStudiesDropdown(false);
+      if (typeof closeDesktopAboutDropdown === "function") closeDesktopAboutDropdown(false);
       switchTab(target);
     });
   });
@@ -914,8 +931,63 @@ function initNavigation() {
     if (studiesWrap && studiesWrap.classList.contains("open") && !studiesWrap.contains(e.target)) {
       closeDesktopStudiesDropdown(false);
     }
+    if (typeof closeDesktopAboutDropdown === "function" && !e.target.closest("#aboutNavDropdownWrap")) {
+      closeDesktopAboutDropdown(false);
+    }
+  });
+
+  // Keyboard Escape closes About the Archives dropdown and returns focus to trigger
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const wrap = document.getElementById("aboutNavDropdownWrap");
+      if (wrap && wrap.classList.contains("is-open")) {
+        closeDesktopAboutDropdown(true);
+      }
+    }
   });
 }
+
+window.toggleDesktopAboutDropdown = function (e) {
+  if (e) e.stopPropagation();
+  const wrap = document.getElementById("aboutNavDropdownWrap");
+  const trigger = document.getElementById("aboutDropdownTrigger");
+  if (!wrap) return;
+  const willOpen = !wrap.classList.contains("is-open");
+  if (typeof closeDesktopStudiesDropdown === "function") closeDesktopStudiesDropdown(false);
+  wrap.classList.toggle("is-open", willOpen);
+  if (trigger) trigger.setAttribute("aria-expanded", String(willOpen));
+  if (willOpen) {
+    const firstItem = wrap.querySelector(".nav-about-menu-item");
+    if (firstItem && e && e.detail === 0) firstItem.focus();
+  }
+};
+
+window.closeDesktopAboutDropdown = function (restoreFocus) {
+  const wrap = document.getElementById("aboutNavDropdownWrap");
+  const trigger = document.getElementById("aboutDropdownTrigger");
+  if (!wrap) return;
+  wrap.classList.remove("is-open");
+  if (trigger) {
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger.focus();
+  }
+};
+
+window.selectAboutDropdownTab = function (tabId) {
+  closeDesktopAboutDropdown(false);
+  switchTab(tabId);
+};
+
+window.toggleMobileAboutGroup = function () {
+  const btn = document.getElementById("mobileAboutGroupToggle");
+  const panel = document.getElementById("mobileAboutGroupPanel");
+  const grp = document.getElementById("mobileDrawerAboutGroup");
+  if (!btn || !panel) return;
+  const willOpen = panel.hidden;
+  panel.hidden = !willOpen;
+  btn.setAttribute("aria-expanded", String(willOpen));
+  if (grp) grp.classList.toggle("is-open", willOpen);
+};
 
 function switchTab(tabId, opts = {}) {
   if (tabId === "collections") {
@@ -938,6 +1010,12 @@ function switchTab(tabId, opts = {}) {
     if (typeof loadOcrGeminiModelSelector === "function") loadOcrGeminiModelSelector();
   }
   if (tabId === "about") setTimeout(initAbout3D, 50);
+  if (tabId === "using_archives" && typeof window.renderGuideDynamicParts === "function") {
+    window.renderGuideDynamicParts();
+  }
+  if (tabId === "faqs" && typeof window.renderFaqPage === "function") {
+    window.renderFaqPage();
+  }
   if (tabId === "settings") {
     loadAdminSettings();
     if (typeof loadStudentApplications === "function") loadStudentApplications();
@@ -956,7 +1034,10 @@ function switchTab(tabId, opts = {}) {
     }
   }
   const TAB_CLEAN_PATHS = {
-    about: { path: "/about", title: "About the Archives — Indian Iconography Archives" },
+    about: { path: "/about", title: "About — Indian Iconography Archives" },
+    why_archives: { path: "/why-archives", title: "Why the Archives? — Indian Iconography Archives" },
+    using_archives: { path: "/using-the-archives", title: "Using the Archives — Indian Iconography Archives" },
+    faqs: { path: "/faqs", title: "Frequently Asked Questions — Indian Iconography Archives" },
     member: { path: "/membership", title: "Membership & Pricing — Indian Iconography Archives" },
   };
   state.activeTab = tabId;
@@ -968,8 +1049,10 @@ function switchTab(tabId, opts = {}) {
     if (!opts.fromPopstate && tabId !== "policy") {
       if (TAB_CLEAN_PATHS[tabId]) {
         const cleanPath = TAB_CLEAN_PATHS[tabId].path;
-        if (window.location.pathname !== cleanPath) {
-          history.pushState({ tab: tabId }, "", cleanPath);
+        const hashSuffix = opts.anchor ? `#${opts.anchor}` : "";
+        const targetUrl = `${cleanPath}${hashSuffix}`;
+        if ((window.location.pathname + window.location.hash) !== targetUrl) {
+          history.pushState({ tab: tabId, anchor: opts.anchor || "" }, "", targetUrl);
         }
       } else if (window.location.pathname && window.location.pathname !== "/") {
         history.pushState({ tab: tabId }, "", "/#" + tabId);
@@ -979,13 +1062,26 @@ function switchTab(tabId, opts = {}) {
     }
   } catch (e) { }
 
-  // Update desktop navigation buttons (Iconographic Studies stays highlighted on both Study View and Book View)
+  // Update desktop navigation buttons (Iconographic Studies & About the Archives stay highlighted on their child pages)
+  const ABOUT_GROUP_TABS = new Set(["about", "why_archives", "using_archives", "faqs"]);
   document.querySelectorAll(".nav-tab-btn").forEach(b => {
     const isStudiesTrigger = b.dataset.tab === "collections";
+    const isAboutTrigger = b.dataset.tab === "about_group";
     const isActive = isStudiesTrigger
       ? (tabId === "collections" || tabId === "book_view")
-      : (b.dataset.tab === tabId);
+      : isAboutTrigger
+        ? ABOUT_GROUP_TABS.has(tabId)
+        : (b.dataset.tab === tabId);
     b.classList.toggle("active", isActive);
+  });
+  document.querySelectorAll(".nav-about-menu-item").forEach(item => {
+    const active = item.dataset.aboutTab === tabId;
+    item.classList.toggle("is-current", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".mobile-drawer-sublink").forEach(item => {
+    item.classList.toggle("active", item.dataset.tab === tabId);
   });
 
   // Update mobile bottom tab buttons
@@ -12908,6 +13004,9 @@ const CLEAN_PAGE_PATH_TABS = {
   "pricing": "member",
   "plans": "member",
   "why-archives": "why_archives",
+  "using-the-archives": "using_archives",
+  "faqs": "faqs",
+  "faq": "faqs",
 };
 
 function getTabFromLocationPath() {

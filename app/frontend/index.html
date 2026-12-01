@@ -72,7 +72,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=124">
+  <link rel="stylesheet" href="styles.css?v=126">
 </head>
 
 <body class="drm-protected">
@@ -148,8 +148,36 @@
           Admin Hub
           <span class="badge">Admin</span>
         </button>
-        <button class="nav-tab-btn" data-tab="why_archives">Why the Archives?</button>
-        <button class="nav-tab-btn" data-tab="about">About</button>
+        <div class="nav-dropdown-wrap" id="aboutNavDropdownWrap">
+          <button type="button" class="nav-tab-btn nav-about-trigger" id="aboutDropdownTrigger" data-tab="about_group"
+            aria-haspopup="true" aria-expanded="false" aria-controls="aboutDropdownMenu"
+            onclick="toggleDesktopAboutDropdown(event)">
+            <span>About the Archives</span>
+            <span class="nav-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div class="nav-about-dropdown" id="aboutDropdownMenu" role="menu" aria-label="About the Archives">
+            <button type="button" class="nav-about-menu-item" role="menuitem" data-about-tab="about"
+              onclick="selectAboutDropdownTab('about')">
+              <span class="nav-about-item-title">About</span>
+              <span class="nav-about-item-desc">Identity, origins, founder &amp; purpose</span>
+            </button>
+            <button type="button" class="nav-about-menu-item" role="menuitem" data-about-tab="why_archives"
+              onclick="selectAboutDropdownTab('why_archives')">
+              <span class="nav-about-item-title">Why the Archives?</span>
+              <span class="nav-about-item-desc">Research journey, methodology &amp; value</span>
+            </button>
+            <button type="button" class="nav-about-menu-item" role="menuitem" data-about-tab="using_archives"
+              onclick="selectAboutDropdownTab('using_archives')">
+              <span class="nav-about-item-title">Using the Archives</span>
+              <span class="nav-about-item-desc">Visual guide to search, reading &amp; discovery</span>
+            </button>
+            <button type="button" class="nav-about-menu-item" role="menuitem" data-about-tab="faqs"
+              onclick="selectAboutDropdownTab('faqs')">
+              <span class="nav-about-item-title">FAQs</span>
+              <span class="nav-about-item-desc">Answers on research, access, billing &amp; support</span>
+            </button>
+          </div>
+        </div>
         <button class="nav-tab-btn" data-tab="member">Membership</button>
         <a class="nav-explore-bronzes-btn" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
           title="Explore handcrafted Panchaloha bronze sculptures by Five Metal Masonry.">
@@ -417,6 +445,14 @@
               <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Navatala')">Navatala</button>
               <button type="button" class="topic-chip-btn" onclick="runTopicSearch('Dakshinamurti')">Dakshinamurti</button>
             </div>
+            <div class="contextual-help-strip" aria-label="Archive guidance">
+              <span>New to the Archives?</span>
+              <a href="/using-the-archives" class="contextual-help-link" onclick="openGuideSection(''); return false;">Using the Archives guide &rarr;</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/using-the-archives#search" class="contextual-help-link" target="_blank" rel="noopener noreferrer">Search guide &#8599;</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/faqs" class="contextual-help-link" onclick="switchTab('faqs'); return false;">FAQs</a>
+            </div>
           </div>
         </div>
       </div>
@@ -434,6 +470,8 @@
           </div>
           <div class="ranking-notice">
             <strong>Archival Ranking</strong>: Relevance &middot; Iconographic Affinity &middot; Text Match
+            &nbsp;&middot;&nbsp;
+            <a href="/using-the-archives#relevance-map" target="_blank" rel="noopener noreferrer" class="contextual-help-link" title="Opens in a new tab">How to read this map &#8599;</a>
           </div>
         </div>
       </div>
@@ -2005,6 +2043,486 @@
   </section>
 
   <!-- ==================================================================== -->
+  <!-- SCREEN: USING THE ARCHIVES (Public Visual User Guide)                -->
+  <!-- ==================================================================== -->
+  <section class="screen-pane" id="tab-using_archives" aria-labelledby="guideHeroHeading">
+    <div class="guide-page-shell">
+      <header class="guide-hero">
+        <div class="guide-eyebrow">EXPLORE &middot; NAVIGATE &middot; DISCOVER</div>
+        <h1 class="guide-hero-title" id="guideHeroHeading">Getting the Most out of the Archives</h1>
+        <p class="guide-hero-lead">
+          A visual guide to discovering, exploring and studying the growing corpus of Indian iconographic knowledge.
+          Learn how to find specific information, follow iconographic relationships and explore complete studies through
+          the Archives&rsquo; complementary viewing formats.
+        </p>
+
+        <nav class="guide-jump-grid" aria-label="Guide sections">
+          <a href="#search" class="guide-jump-tile" onclick="openGuideSection('search'); return false;">Search</a>
+          <a href="#relevance-map" class="guide-jump-tile" onclick="openGuideSection('relevance-map'); return false;">Visual Search</a>
+          <a href="#tags" class="guide-jump-tile" onclick="openGuideSection('tags'); return false;">Iconographic Tags</a>
+          <a href="#study-views" class="guide-jump-tile" onclick="openGuideSection('study-views'); return false;">Study View</a>
+          <a href="#study-views" class="guide-jump-tile" onclick="openGuideSection('study-views'); return false;">Book View</a>
+          <a href="#plate-viewer" class="guide-jump-tile" onclick="openGuideSection('plate-viewer'); return false;">Plate Notes</a>
+          <a href="#study-index" class="guide-jump-tile" onclick="openGuideSection('study-index'); return false;">Study Index</a>
+          <a href="#membership" class="guide-jump-tile" onclick="openGuideSection('membership'); return false;">Membership &amp; Downloads</a>
+        </nav>
+      </header>
+
+      <!-- 1. Three Ways to Discover Knowledge -->
+      <section class="guide-section" id="discovery" aria-labelledby="guideDiscoveryHeading">
+        <div class="guide-section-eyebrow">01 / DISCOVERY MODES</div>
+        <h2 class="guide-section-title" id="guideDiscoveryHeading">Three Ways to Discover Knowledge</h2>
+        <div class="guide-three-col">
+          <article class="guide-mode-card">
+            <h3>Search the Archives</h3>
+            <p>Know what you are looking for? Search for a divine form, attribute, ornament, gesture, posture or technical term across the research corpus.</p>
+            <a href="#search" class="guide-card-link" onclick="switchTab('search'); return false;">Go to Search &rarr;</a>
+          </article>
+          <article class="guide-mode-card">
+            <h3>The Language of Iconography</h3>
+            <p>Explore visually through the homepage gateway. Select an iconographic category to discover associated knowledge across studies.</p>
+            <a href="#visual-gateway" class="guide-card-link" onclick="openGuideSection('visual-gateway'); return false;">Explore visual gateway &rarr;</a>
+          </article>
+          <article class="guide-mode-card">
+            <h3>Iconographic Studies</h3>
+            <p>Explore a subject systematically through individual archival plates or read the study in its original sequence using Book View.</p>
+            <a href="#collections" class="guide-card-link" onclick="switchTab('collections'); return false;">Browse all studies &rarr;</a>
+          </article>
+        </div>
+        <p class="guide-callout-line">Different starting points. One interconnected research corpus.</p>
+      </section>
+
+      <!-- 2. The Language of Iconography (Visual Gateway) -->
+      <section class="guide-section" id="visual-gateway" aria-labelledby="guideGatewayHeading">
+        <div class="guide-section-eyebrow">02 / VISUAL GATEWAY</div>
+        <h2 class="guide-section-title" id="guideGatewayHeading">The Language of Iconography</h2>
+        <p class="guide-prose">
+          Begin with a visual category even if you do not know the precise technical term. Select a category below to
+          explore relevant records across published studies in the Archives.
+        </p>
+        <div class="guide-gateway-grid">
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Nataraja')">
+            <span class="guide-gw-name">Divine Forms</span>
+            <span class="guide-gw-sub">Deities, murti bhedas &amp; manifestations &rarr;</span>
+          </button>
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Lalitasana')">
+            <span class="guide-gw-name">Asana &amp; Sthana</span>
+            <span class="guide-gw-sub">Seated, standing &amp; dynamic postures &rarr;</span>
+          </button>
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Sarpa mudra')">
+            <span class="guide-gw-name">Mudra &amp; Hasta</span>
+            <span class="guide-gw-sub">Symbolic hand gestures &amp; poses &rarr;</span>
+          </button>
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Aksamala')">
+            <span class="guide-gw-name">Ayudha &amp; Attributes</span>
+            <span class="guide-gw-sub">Sacred implements &amp; emblems &rarr;</span>
+          </button>
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Makara-kundala')">
+            <span class="guide-gw-name">Abharana</span>
+            <span class="guide-gw-sub">Crowns, ear ornaments, haras &amp; anklets &rarr;</span>
+          </button>
+          <button type="button" class="guide-gateway-card" onclick="runGuideExampleSearch('Nandi')">
+            <span class="guide-gw-name">Vahana</span>
+            <span class="guide-gw-sub">Sacred mounts &amp; attendant emblems &rarr;</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. Searching the Archives & Two Ways to View Results -->
+      <section class="guide-section" id="search" aria-labelledby="guideSearchHeading">
+        <div class="guide-section-eyebrow">03 / SEARCH &amp; VIEWS</div>
+        <h2 class="guide-section-title" id="guideSearchHeading">Searching the Archives</h2>
+        <div class="guide-two-col">
+          <div class="guide-col-text">
+            <p class="guide-prose">
+              Enter a name, technical term, descriptive phrase or iconographic relationship in the search field.
+              Search across all published studies, or narrow your search using the available study filter. Alternate
+              spellings may be recognised through the Archives&rsquo; approved terminology and aliases.
+            </p>
+            <div id="search-views" class="guide-subblock">
+              <h3 class="guide-subheading">Two ways to view search results</h3>
+              <p class="guide-prose">
+                <strong>List View:</strong> Best suited to scanning results, comparing matches and locating specific
+                archival plates. Select a result to examine the corresponding plate and its notes.
+              </p>
+              <p class="guide-prose">
+                <strong>Visual Search &amp; Relevance Map:</strong> Explore results spatially. The search term occupies
+                the centre, with more relevant matches closer and less relevant matches farther away. Select a result
+                node to open its archival record in a separate tab.
+              </p>
+              <p class="guide-prose-muted">
+                Both views use the same query, filters, ranked results and access permissions. Switching views does not
+                start a new search or change the underlying content. Ordinary searches start in List View; iconographic
+                tag searches open the Relevance Map by default.
+              </p>
+            </div>
+          </div>
+          <div class="guide-col-visual">
+            <div class="guide-schematic-card">
+              <div class="guide-schematic-head">
+                <span>SEARCH THE ARCHIVES &middot; ILLUSTRATIVE EXAMPLE</span>
+                <span class="guide-demo-pill">Sample</span>
+              </div>
+              <div class="guide-mock-searchbar">
+                <span>Trisula</span>
+                <button type="button" class="guide-mock-searchbtn" onclick="runGuideExampleSearch('Trisula')">Try live search &rarr;</button>
+              </div>
+              <div class="guide-mock-row">Study filter: <strong>All Iconographic Studies</strong></div>
+              <div class="guide-mock-row">List View (default) &nbsp;|&nbsp; Visual Search &amp; Relevance Map</div>
+              <div class="guide-mock-divider">Illustrative List View ranking (demo scores)</div>
+              <div class="guide-mock-result"><span>Trisula &mdash; Ayudha</span><strong>99% (Demo)</strong></div>
+              <div class="guide-mock-result"><span>Associated divine attributes</span><strong>86% (Demo)</strong></div>
+              <div class="guide-mock-result"><span>Related sculptural detail</span><strong>54% (Demo)</strong></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Understanding the Relevance Map -->
+      <section class="guide-section" id="relevance-map" aria-labelledby="guideMapHeading">
+        <div class="guide-section-eyebrow">04 / VISUAL SEARCH</div>
+        <h2 class="guide-section-title" id="guideMapHeading">Understanding the Relevance Map</h2>
+        <div class="guide-two-col">
+          <div class="guide-col-visual">
+            <figure class="guide-schematic-card guide-map-figure">
+              <div class="guide-schematic-head">
+                <span>RELEVANCE MAP &middot; ILLUSTRATIVE SCHEMATIC</span>
+                <span class="guide-demo-pill">Illustrative</span>
+              </div>
+              <svg class="guide-map-svg" viewBox="0 0 420 270" role="img"
+                aria-label="Schematic concentric relevance map centred on Trisula showing four tiers: Primary at 98 percent nearest the centre, Material at 85 percent, Supporting at 65 percent, and Indirect at 32 percent farthest out.">
+                <circle cx="210" cy="135" r="118" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="4 4" />
+                <circle cx="210" cy="135" r="88" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-dasharray="4 4" />
+                <circle cx="210" cy="135" r="58" fill="none" stroke="currentColor" stroke-opacity="0.36" stroke-dasharray="4 4" />
+                <line x1="210" y1="135" x2="210" y2="77" stroke="#c89d54" stroke-width="1.4" />
+                <line x1="210" y1="135" x2="122" y2="135" stroke="#c89d54" stroke-width="1.4" />
+                <line x1="210" y1="135" x2="286" y2="180" stroke="#c89d54" stroke-width="1.4" />
+                <line x1="210" y1="135" x2="92" y2="135" stroke="#c89d54" stroke-opacity="0.6" stroke-width="1.1" />
+                <circle cx="210" cy="135" r="30" fill="#c89d54" />
+                <text x="210" y="139" text-anchor="middle" fill="#18120c" font-size="12" font-weight="700">Trisula</text>
+                <circle cx="210" cy="70" r="18" fill="#1f1914" stroke="#c89d54" stroke-width="1.8" />
+                <text x="210" y="74" text-anchor="middle" fill="#f5ead6" font-size="10.5" font-weight="700">98%</text>
+                <text x="242" y="74" text-anchor="start" fill="currentColor" font-size="10.5" font-weight="600">Primary</text>
+                <circle cx="136" cy="135" r="17" fill="#1f1914" stroke="#c89d54" stroke-width="1.6" />
+                <text x="136" y="139" text-anchor="middle" fill="#f5ead6" font-size="10.5" font-weight="700">85%</text>
+                <text x="136" y="165" text-anchor="middle" fill="currentColor" font-size="10">Material</text>
+                <circle cx="286" cy="180" r="17" fill="#1f1914" stroke="#c89d54" stroke-width="1.4" />
+                <text x="286" y="184" text-anchor="middle" fill="#f5ead6" font-size="10.5" font-weight="700">65%</text>
+                <text x="286" y="210" text-anchor="middle" fill="currentColor" font-size="10">Supporting</text>
+                <circle cx="80" cy="135" r="16" fill="#1f1914" stroke="#c89d54" stroke-opacity="0.7" stroke-width="1.3" />
+                <text x="80" y="139" text-anchor="middle" fill="#f5ead6" font-size="10" font-weight="700">32%</text>
+                <text x="80" y="165" text-anchor="middle" fill="currentColor" font-size="10">Indirect</text>
+              </svg>
+              <figcaption class="guide-figcaption">
+                Illustrative scores and generic nodes for demonstration. Live maps display actual published plate names and query scores.
+              </figcaption>
+            </figure>
+          </div>
+          <div class="guide-col-text">
+            <p class="guide-prose">
+              The Relevance Map is a visual representation of how closely archival records match your search. Each node
+              displays the plate or indexed entry name and its relevance percentage. The four relevance tiers distinguish
+              <strong>Primary</strong>, <strong>Material</strong>, <strong>Supporting</strong> and eligible
+              <strong>Indirect</strong> matches.
+            </p>
+            <div class="guide-notice-box">
+              <strong>What does relevance mean?</strong> A relevance percentage indicates the strength of a match to the
+              current query. It is <strong>not</strong> an accuracy rating, a measure of scholarly authority or a
+              confidence score for the identification of a sculpture.
+            </div>
+            <p class="guide-prose-muted">
+              Use the available filters and map controls to refine your exploration. If the map is crowded, switch to
+              List View to examine the same results.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Iconographic Tags: Gateways to Knowledge -->
+      <section class="guide-section" id="tags" aria-labelledby="guideTagsHeading">
+        <div class="guide-section-eyebrow">05 / ICONOGRAPHIC TAGS</div>
+        <h2 class="guide-section-title" id="guideTagsHeading">Iconographic Tags: gateways to knowledge</h2>
+        <div class="guide-two-col">
+          <div class="guide-col-text">
+            <p class="guide-prose">
+              Iconographic tags are not merely descriptive labels. Each tag serves as a gateway to related knowledge
+              across the Archives. Select a tag to discover other archival plates, illustrations, technical descriptions
+              and studies associated with that concept.
+            </p>
+            <ol class="guide-step-list">
+              <li>Open a plate such as <strong>Mythics &mdash; Apasmara</strong>.</li>
+              <li>Select an iconographic tag (for example, <em>Nataraja</em>, <em>Sarpa mudra</em> or <em>Kanthi</em>).</li>
+              <li>The Relevance Map opens in a <strong>new tab</strong>, centred on the selected tag across published studies.</li>
+              <li>Select a result node to open its exact plate or indexed entry.</li>
+              <li>Return to your original tab with your plate, notes and scroll position preserved.</li>
+            </ol>
+          </div>
+          <div class="guide-col-visual">
+            <div class="guide-schematic-card">
+              <div class="guide-schematic-head">
+                <span>INTERACTIVE TAG DEMO (READ-ONLY)</span>
+                <span class="guide-demo-pill">Demonstration</span>
+              </div>
+              <div class="guide-demo-tag-bar" role="group" aria-label="Select a demonstration tag">
+                <button type="button" class="guide-demo-tag-btn is-active" data-demo-tag="Nataraja" aria-pressed="true" onclick="selectGuideTagDemo('Nataraja')">Nataraja</button>
+                <button type="button" class="guide-demo-tag-btn" data-demo-tag="Sarpa mudra" aria-pressed="false" onclick="selectGuideTagDemo('Sarpa mudra')">Sarpa mudra</button>
+                <button type="button" class="guide-demo-tag-btn" data-demo-tag="Aksamala" aria-pressed="false" onclick="selectGuideTagDemo('Aksamala')">Aksamala</button>
+                <button type="button" class="guide-demo-tag-btn" data-demo-tag="Kanthi" aria-pressed="false" onclick="selectGuideTagDemo('Kanthi')">Kanthi</button>
+              </div>
+              <div class="guide-demo-center-pill">Centred on: <strong id="guideDemoMapCenter">Nataraja</strong></div>
+              <div id="guideDemoMapResults" class="guide-demo-node-list"></div>
+              <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:11.5px; color:var(--muted);">Illustrative demonstration only</span>
+                <a href="#search" id="guideDemoTrySearchLink" class="guide-card-link">Try &ldquo;Nataraja&rdquo; in live Search &rarr;</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Study View and Book View -->
+      <section class="guide-section" id="study-views" aria-labelledby="guideStudyViewsHeading">
+        <div class="guide-section-eyebrow">06 / READING FORMATS</div>
+        <h2 class="guide-section-title" id="guideStudyViewsHeading">Study View and Book View</h2>
+        <p class="guide-prose">
+          The same iconographic study can be explored in two complementary formats. Choose <strong>Study View</strong>
+          when looking for particular subjects or details, and <strong>Book View</strong> when reading a study from
+          beginning to end.
+        </p>
+        <div class="guide-two-col" style="margin-top:16px;">
+          <div class="guide-schematic-card">
+            <div class="guide-schematic-head"><span>STUDY VIEW &middot; EXAMPLE</span></div>
+            <div class="guide-mock-row">Browse All Studies &rarr; <strong>Mythics</strong></div>
+            <div class="guide-mock-row">[Apsaras] &nbsp; [Apasmara] &nbsp; [Aruna]</div>
+            <div class="guide-mock-row">Select a plate &rarr; Original plate, notes &amp; iconographic tags</div>
+            <div style="margin-top:12px;">
+              <a href="#collections" class="guide-card-link" onclick="switchTab('collections'); return false;">Open Study View &rarr;</a>
+            </div>
+          </div>
+          <div class="guide-schematic-card">
+            <div class="guide-schematic-head"><span>BOOK VIEW &middot; EXAMPLE</span></div>
+            <div class="guide-mock-row">Iconographic Studies &rarr; <strong>Book View</strong> &rarr; Read Book</div>
+            <div class="guide-mock-row">Previous page &nbsp;|&nbsp; Original authored plate &nbsp;|&nbsp; Next page</div>
+            <div class="guide-mock-row">Read in sequence; use available page navigation</div>
+            <div style="margin-top:12px;">
+              <a href="#book_view" class="guide-card-link" onclick="switchTab('book_view'); return false;">Open Book View &rarr;</a>
+            </div>
+          </div>
+        </div>
+        <div class="guide-table-wrap">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th scope="col">Study View</th>
+                <th scope="col">Book View</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Browse and jump to individual plates</td>
+                <td>Sequential reading in original order</td>
+              </tr>
+              <tr>
+                <td>Research-oriented navigation</td>
+                <td>Interactive bookshelf and reader</td>
+              </tr>
+              <tr>
+                <td>Locate specific subjects and notes</td>
+                <td>Read the study as an authored visual work</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="guide-prose-muted">
+          Both formats access the same content and respect the same membership permissions. Availability and completion
+          are distinct: a completed study may not yet be digitally available in the Archives.
+        </p>
+      </section>
+
+      <!-- 7. Understanding an Archival Plate & Navigating Study Indexes -->
+      <section class="guide-section" id="plate-viewer" aria-labelledby="guidePlateHeading">
+        <div class="guide-section-eyebrow">07 / ARCHIVAL PLATE VIEWER</div>
+        <h2 class="guide-section-title" id="guidePlateHeading">Understanding an archival plate</h2>
+        <div class="guide-two-col">
+          <div class="guide-col-text">
+            <p class="guide-prose">
+              Each archival plate presents the author&rsquo;s original visual study. Depending on the study and available
+              information, you can examine the plate, read structured notes, follow iconographic tags and consult
+              references.
+            </p>
+            <p class="guide-prose-muted">
+              Plate Notes organise information extracted from the original study. <strong>The original plate remains the
+              authoritative authored record.</strong> Read the original text and references when precision matters; report
+              discrepancies through Archives support.
+            </p>
+            <div id="study-index" class="guide-subblock">
+              <h3 class="guide-subheading">Navigating study indexes</h3>
+              <p class="guide-prose">
+                Where a study includes a subject index or Table of Contents, use it to jump directly to an individual
+                entry. In composite plates, such as the published <strong>108 Tandava</strong> study, an individual
+                <strong>Karana View</strong> lets you examine a particular illustration and its accompanying description
+                while keeping the original authored plate sequence intact.
+              </p>
+            </div>
+          </div>
+          <div class="guide-col-visual">
+            <div class="guide-schematic-card">
+              <div class="guide-schematic-head"><span>ANNOTATED PLATE VIEWER &middot; KEY AREAS</span></div>
+              <ol class="guide-callout-list">
+                <li><strong>Original archival plate</strong> &mdash; zoom, pan and examine the authored illustration</li>
+                <li><strong>Plate Notes</strong> &mdash; categorised iconographic information &amp; structured entries</li>
+                <li><strong>Iconographic tags</strong> &mdash; select any concept to explore related records across studies</li>
+                <li><strong>References &amp; original text</strong> &mdash; expandable archival text and citation format</li>
+                <li><strong>Downloads</strong> &mdash; archival PDF controls displayed according to your membership or On-Demand license</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Searching Effectively -->
+      <section class="guide-section" id="effective-search" aria-labelledby="guideEffectiveHeading">
+        <div class="guide-section-eyebrow">08 / EXAMPLE QUERIES</div>
+        <h2 class="guide-section-title" id="guideEffectiveHeading">Searching effectively</h2>
+        <p class="guide-prose">
+          Try a precise technical term, a plain-English description or a combination of concepts. If a query is too
+          broad, narrow it by study or add a distinguishing feature. If no result appears, try an approved alternate
+          spelling or a broader term.
+        </p>
+        <div class="guide-table-wrap">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th scope="col">Research objective</th>
+                <th scope="col">Verified example query</th>
+              </tr>
+            </thead>
+            <tbody id="guideExampleQueriesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 9. Guided Research Journey: Aksamala -->
+      <section class="guide-section" id="research-journey" aria-labelledby="guideJourneyHeading">
+        <div class="guide-section-eyebrow">09 / GUIDED RESEARCH JOURNEY</div>
+        <h2 class="guide-section-title" id="guideJourneyHeading">A guided research journey: Aksamala</h2>
+        <p class="guide-prose">
+          Begin with an observation: what is the string of beads held by a deity called? Follow this six-step example
+          to see how the Archives connects visual details with technical terminology and related studies.
+        </p>
+        <div class="guide-journey-grid">
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">01</span>
+            <div><strong>Observe the detail</strong><p>Notice the string of beads held in a sculpture&rsquo;s hand.</p></div>
+          </div>
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">02</span>
+            <div><strong>Search for rosary or Aksamala</strong><p><a href="#search" class="guide-card-link" onclick="runGuideExampleSearch('Aksamala'); return false;">Run &ldquo;Aksamala&rdquo; search &rarr;</a></p></div>
+          </div>
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">03</span>
+            <div><strong>Open the Ayudha plate</strong><p>Examine its authored illustration, classification and scriptural notes.</p></div>
+          </div>
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">04</span>
+            <div><strong>Follow an iconographic tag</strong><p>Select a related tag such as <em>Daksinamurti</em> or <em>Vyakhyana mudra</em>.</p></div>
+          </div>
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">05</span>
+            <div><strong>Explore in the Relevance Map</strong><p>Inspect closely related plates across other published studies in a new tab.</p></div>
+          </div>
+          <div class="guide-journey-step">
+            <span class="guide-journey-num">06</span>
+            <div><strong>Deepen in Study or Book View</strong><p>Continue reading the surrounding study in sequence (member-only plates remain protected by normal access checks).</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. Membership, Access & Downloads -->
+      <section class="guide-section" id="membership" aria-labelledby="guideMembershipHeading">
+        <div id="downloads" class="guide-anchor-offset"></div>
+        <div class="guide-section-eyebrow">10 / ACCESS &amp; DOWNLOADS</div>
+        <h2 class="guide-section-title" id="guideMembershipHeading">Membership, access and downloads</h2>
+        <p class="guide-prose">
+          Open-access plates allow visitors to sample the research corpus. Membership provides additional access
+          according to the selected plan. Visit <strong>Membership</strong> to compare current privileges, fair-use PDF
+          allowances and On-Demand PDF options, and consult the
+          <a href="/copyright-usage" class="guide-inline-link" onclick="openPolicyPage('copyright-usage'); return false;">Copyright &amp; Usage Policy</a>
+          before reproducing or distributing material. Download controls appear according to your authorised access.
+        </p>
+
+        <div class="guide-closing-cta">
+          <a href="#search" class="btn-primary btn-gold" onclick="switchTab('search'); return false;">Search the Archives</a>
+          <a href="#collections" class="btn-secondary" onclick="switchTab('collections'); return false;">Browse Iconographic Studies</a>
+          <a href="/membership" class="btn-secondary" onclick="switchTab('member'); return false;">Membership</a>
+          <a href="/faqs" class="btn-secondary" onclick="switchTab('faqs'); return false;">FAQs</a>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- SCREEN: FREQUENTLY ASKED QUESTIONS (Public, Searchable)              -->
+  <!-- ==================================================================== -->
+  <section class="screen-pane" id="tab-faqs" aria-labelledby="faqHeroHeading">
+    <div class="faq-page-shell">
+      <header class="faq-hero">
+        <div class="guide-eyebrow">INFORMATION &amp; ASSISTANCE</div>
+        <h1 class="guide-hero-title" id="faqHeroHeading">Frequently Asked Questions</h1>
+        <p class="guide-hero-lead">
+          Find concise answers about the research corpus, search &amp; navigation, membership access, archival PDF
+          downloads, payments and technical support.
+        </p>
+
+        <div class="faq-search-bar-wrap">
+          <label for="faqSearchInput" class="sr-only">Search frequently asked questions</label>
+          <input type="search" id="faqSearchInput" class="faq-search-input"
+            placeholder="Search frequently asked questions..."
+            autocomplete="off"
+            oninput="handleFaqSearchInput(this.value)" />
+          <button type="button" id="faqSearchResetBtn" class="faq-search-reset-btn" style="display:none;"
+            onclick="resetFaqSearch()">Reset</button>
+        </div>
+
+        <div class="faq-toolbar-meta">
+          <div id="faqSearchCount" class="faq-search-count" aria-live="polite"></div>
+          <div class="faq-expand-controls">
+            <button type="button" class="faq-text-btn" onclick="expandAllFaqCategories(true)">Expand all categories</button>
+            <span aria-hidden="true">&middot;</span>
+            <button type="button" class="faq-text-btn" onclick="expandAllFaqCategories(false)">Collapse all</button>
+          </div>
+        </div>
+
+        <nav class="faq-cat-jump-bar" id="faqCategoryJumpBar" aria-label="FAQ categories"></nav>
+      </header>
+
+      <div id="faqAccordionRoot" class="faq-accordion-root"></div>
+
+      <div id="faqEmptyState" class="faq-empty-state" style="display:none;" role="status">
+        <p class="faq-empty-msg">No matching questions. Try another term or contact us.</p>
+        <div class="faq-empty-actions">
+          <button type="button" class="btn-secondary" onclick="resetFaqSearch()">Reset search</button>
+          <a href="mailto:archives@fivemetalmasonry.com" class="btn-primary btn-gold">Contact archives@fivemetalmasonry.com</a>
+        </div>
+      </div>
+
+      <footer class="faq-support-card">
+        <div>
+          <div class="guide-eyebrow" style="margin-bottom:4px;">STILL NEED HELP?</div>
+          <p style="margin:0; font-size:14px; color:var(--ink-soft);">
+            Email <a href="mailto:archives@fivemetalmasonry.com" class="guide-inline-link">archives@fivemetalmasonry.com</a>
+            with the relevant plate URL or transaction reference (never share OTPs or payment credentials).
+          </p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <a href="/using-the-archives" class="btn-secondary" onclick="switchTab('using_archives'); return false;">Using the Archives</a>
+          <a href="/contact-grievance" class="btn-secondary" onclick="openPolicyPage('contact-grievance'); return false;">Contact &amp; Policies</a>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
   <!-- SCREEN 6: MEMBER ACCESS & MEMBERSHIP TIERS                           -->
   <!-- ==================================================================== -->
   <section class="screen-pane" id="tab-member">
@@ -2143,6 +2661,8 @@
       </div>
       <p style="text-align:center; font-size:12px; color:var(--muted); margin:12px 0 0 0;">
         Displayed totals include 18% GST charged in addition to the base membership fee for domestic (India) plans. Manual renewal; no automatic debit.
+        &nbsp;&middot;&nbsp;
+        <a href="/faqs#cat-membership-access" class="contextual-help-link" onclick="openFaqCategory('membership-access'); return false;">Membership &amp; access FAQs &rarr;</a>
       </p>
 
       <!-- Archival Patronage / Mission Statement -->
@@ -2808,8 +3328,10 @@
             <li><a href="/" onclick="switchTab('search'); return false;">Home</a></li>
             <li><a href="#collections" onclick="switchTab('collections'); return false;">Iconographic Studies</a></li>
             <li><a href="#book_view" onclick="switchTab('book_view'); return false;">Book View</a></li>
-            <li><a href="#why_archives" onclick="switchTab('why_archives'); return false;">Why the Archives?</a></li>
-            <li><a href="/about" onclick="switchTab('about'); return false;">About the Archives</a></li>
+            <li><a href="/about" onclick="switchTab('about'); return false;">About</a></li>
+            <li><a href="/why-archives" onclick="switchTab('why_archives'); return false;">Why the Archives?</a></li>
+            <li><a href="/using-the-archives" onclick="switchTab('using_archives'); return false;">Using the Archives</a></li>
+            <li><a href="/faqs" onclick="switchTab('faqs'); return false;">Frequently Asked Questions</a></li>
             <li><a href="/membership" onclick="switchTab('member'); return false;">Membership &amp; Pricing</a></li>
           </ul>
         </div>
@@ -3050,6 +3572,7 @@
 
         <div class="uav-download-group">
           <button type="button" class="uav-dl-btn" onclick="copyUavCitation()">Copy Citation</button>
+          <a href="/faqs#cat-downloads-usage" target="_blank" rel="noopener noreferrer" class="uav-dl-btn" style="text-decoration:none;" title="Opens in a new tab so your current plate stays open">Rights &amp; Citations &#8599;</a>
           <button type="button" class="uav-dl-btn uav-dl-primary" id="uavDownloadPlatePdfBtn" onclick="downloadUavPlatePdf()">
             Download Plate PDF
           </button>
@@ -3807,8 +4330,20 @@
         </div>
       </div>
 
-      <button type="button" class="mobile-drawer-link" data-tab="why_archives" onclick="mobileNavGo('why_archives')">Why the Archives?</button>
-      <button type="button" class="mobile-drawer-link" data-tab="about" onclick="mobileNavGo('about')">About</button>
+      <div class="mobile-drawer-about-group" id="mobileDrawerAboutGroup">
+        <button type="button" class="mobile-drawer-link mobile-drawer-about-toggle" id="mobileAboutGroupToggle"
+          aria-expanded="false" aria-controls="mobileAboutGroupPanel"
+          onclick="toggleMobileAboutGroup()">
+          <span>About the Archives</span>
+          <span class="mobile-about-caret" aria-hidden="true">&#9662;</span>
+        </button>
+        <div class="mobile-drawer-about-panel" id="mobileAboutGroupPanel" hidden>
+          <button type="button" class="mobile-drawer-sublink" data-tab="about" onclick="mobileNavGo('about')">About</button>
+          <button type="button" class="mobile-drawer-sublink" data-tab="why_archives" onclick="mobileNavGo('why_archives')">Why the Archives?</button>
+          <button type="button" class="mobile-drawer-sublink" data-tab="using_archives" onclick="mobileNavGo('using_archives')">Using the Archives</button>
+          <button type="button" class="mobile-drawer-sublink" data-tab="faqs" onclick="mobileNavGo('faqs')">Frequently Asked Questions</button>
+        </div>
+      </div>
       <button type="button" class="mobile-drawer-link" data-tab="member" onclick="mobileNavGo('member')">Membership</button>
 
       <a class="mobile-drawer-bronzes" href="https://fivemetalmasonry.com" target="_blank" rel="noopener noreferrer"
@@ -4205,7 +4740,8 @@
   </div>
 
   <script src="relevance_map.js?v=14"></script>
-  <script src="app.js?v=167"></script>
+  <script src="guide_faq_data.js?v=1"></script>
+  <script src="app.js?v=168"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {
@@ -4397,6 +4933,7 @@
           </div>
           <div style="text-align:center; font-size:11.5px; color:var(--muted); margin-top:10px;">
             Strictly archival PDF format &middot; Personalized license footer &middot; Secure checkout via Razorpay
+            &middot; <a href="/faqs#cat-payments-refunds" target="_blank" rel="noopener noreferrer" class="contextual-help-link">Payment &amp; GST FAQs &#8599;</a>
           </div>
         </div>
       </div>
