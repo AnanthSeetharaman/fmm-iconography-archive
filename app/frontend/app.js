@@ -9279,13 +9279,17 @@ function _fmtInrFromPaise(paise) {
 }
 
 function _calcClientGstPaise(tier, billingCycle, stateName, countryIso) {
-  const isStudent = String(tier || "scholar").toLowerCase() === "student";
-  const isAnnual = String(billingCycle || "monthly").toLowerCase() === "annual";
+  const tierLow = String(tier || "scholar").toLowerCase();
+  const isQaLive10 = tierLow === "qa_live_10";
+  const isStudent = tierLow === "student";
+  const isAnnual = !isQaLive10 && String(billingCycle || "monthly").toLowerCase() === "annual";
   const iso = String(countryIso || "IN").trim().toUpperCase();
   const isIndia = iso === "IN" || iso === "INDIA";
 
   let basePaise;
-  if (isIndia) {
+  if (isQaLive10) {
+    basePaise = 1000;
+  } else if (isIndia) {
     basePaise = isStudent ? (isAnnual ? 149900 : 14900) : (isAnnual ? 399900 : 39900);
   } else {
     basePaise = isStudent ? (isAnnual ? 550000 : 50000) : (isAnnual ? 1100000 : 100000);
@@ -9307,7 +9311,7 @@ function _calcClientGstPaise(tier, billingCycle, stateName, countryIso) {
   }
 
   const totalPaise = basePaise + gstPaise;
-  return { basePaise, gstPaise, totalPaise, cgstPaise, sgstPaise, igstPaise, isIntra, isIndia, isStudent, isAnnual, countryIso: iso };
+  return { basePaise, gstPaise, totalPaise, cgstPaise, sgstPaise, igstPaise, isIntra, isIndia, isStudent, isQaLive10, isAnnual, countryIso: iso };
 }
 
 window.handleCheckoutCountryChange = function () {
@@ -9336,7 +9340,12 @@ window.refreshCheckoutTaxSummary = function () {
     if (el) el.textContent = val;
   };
   const regionLabel = calc.isIndia ? "India" : "International";
-  setTxt("chkPlanName", `${calc.isStudent ? "Student" : "Scholar"} · ${calc.isAnnual ? "Annual" : "Monthly"} · ${regionLabel}`);
+  setTxt(
+    "chkPlanName",
+    calc.isQaLive10
+      ? `Admin Live Smoke Test · 1 Day · ${regionLabel}`
+      : `${calc.isStudent ? "Student" : "Scholar"} · ${calc.isAnnual ? "Annual" : "Monthly"} · ${regionLabel}`
+  );
   setTxt("chkBaseFee", _fmtInrFromPaise(calc.basePaise));
   setTxt("chkGstLabel", calc.isIndia ? "GST (18%)" : "Indian GST*");
   setTxt("chkGstAmount", calc.isIndia ? _fmtInrFromPaise(calc.gstPaise) : "₹0.00*");
