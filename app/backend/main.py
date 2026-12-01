@@ -5594,8 +5594,16 @@ async def api_ocr_upload(
                     detail=f"Upload rejected for '{f.filename}': Image is not related to Shilpa Shastra or sacred iconography. {validation_reason}"
                 )
 
-        # 2 & 2b. Run Dual-Engine OCR and GCS persistence IN PARALLEL to shave 2-4s off every upload
+        # 2 & 2b. Check active series profile FIRST so GITD_V1 can run Gemini Spatial AI + GCS upload
+        # in parallel (skipping redundant sequential Cloud Vision pre-pass and shaving 4-6s per plate).
         from concurrent.futures import ThreadPoolExecutor as _TPE
+        from gitd_profile_service import get_active_profile_for_series, run_gitd_spatial_extraction
+
+        _pconn = get_db()
+        try:
+            active_prof = get_active_profile_for_series(_pconn, series_id=series_id, study_slug=study_slug, raw_ocr="")
+        finally:
+            _pconn.close()
 
         def _upload_to_gcs_task() -> str:
             _local_url = f"/storage/images/{study_slug}/{safe_filename}"
@@ -5619,11 +5627,30 @@ async def api_ocr_upload(
                 print(f"[OCR Upload] GCS upload skipped/fallback to local: {_gcs_err}")
             return _local_url
 
-        with _TPE(max_workers=2) as _pool:
-            _ocr_fut = _pool.submit(perform_ocr, str(file_path), engine)
-            _gcs_fut = _pool.submit(_upload_to_gcs_task)
-            raw_ocr, cleaned_ocr, engine_used = _ocr_fut.result()
-            rel_url = _gcs_fut.result()
+        _precomputed_gitd_ext = None
+        if active_prof and active_prof.get("profile_id") == "GITD_V1":
+            with _TPE(max_workers=2) as _pool:
+                _gitd_fut = _pool.submit(run_gitd_spatial_extraction, str(file_path), None, "")
+                _gcs_fut = _pool.submit(_upload_to_gcs_task)
+                _precomputed_gitd_ext = _gitd_fut.result()
+                rel_url = _gcs_fut.result()
+            cleaned_ocr = (_precomputed_gitd_ext or {}).get("verbatim_spatial_text") or ""
+            raw_ocr = cleaned_ocr
+            engine_used = "vertex_gemini" if (_precomputed_gitd_ext or {}).get("ai_mode") == "vertex_gemini" else "gcp_vision"
+            if not raw_ocr:
+                raw_ocr, cleaned_ocr, engine_used = perform_ocr(str(file_path), engine)
+        else:
+            with _TPE(max_workers=2) as _pool:
+                _ocr_fut = _pool.submit(perform_ocr, str(file_path), engine)
+                _gcs_fut = _pool.submit(_upload_to_gcs_task)
+                raw_ocr, cleaned_ocr, engine_used = _ocr_fut.result()
+                rel_url = _gcs_fut.result()
+            if not active_prof:
+                _pconn2 = get_db()
+                try:
+                    active_prof = get_active_profile_for_series(_pconn2, series_id=series_id, study_slug=study_slug, raw_ocr=raw_ocr)
+                finally:
+                    _pconn2.close()
 
         if not raw_ocr:
             if file_path.exists():
@@ -5639,14 +5666,6 @@ async def api_ocr_upload(
                     f"or that Cloud Vision API is enabled on GCP project fivemetalmasonry-archive)."
                 ),
             )
-
-        # 3. Series-Specific AI Processing Profile check (e.g. GITD V1.0 — God is in the Details)
-        from gitd_profile_service import get_active_profile_for_series, run_gitd_spatial_extraction
-        _pconn = get_db()
-        try:
-            active_prof = get_active_profile_for_series(_pconn, series_id=series_id, study_slug=study_slug, raw_ocr=raw_ocr)
-        finally:
-            _pconn.close()
 
         def _normalize_title_to_iast(raw_t: Optional[str]) -> Optional[str]:
             if not raw_t or not str(raw_t).strip():
@@ -5718,7 +5737,7 @@ async def api_ocr_upload(
 
         inferred_title = None
         if active_prof and active_prof.get("profile_id") == "GITD_V1":
-            gitd_ext = run_gitd_spatial_extraction(image_path=str(file_path), raw_ocr=raw_ocr)
+            gitd_ext = _precomputed_gitd_ext or run_gitd_spatial_extraction(image_path=str(file_path), raw_ocr=raw_ocr)
             cleaned_ocr = gitd_ext.get("verbatim_spatial_text") or cleaned_ocr
             proposals = gitd_ext.get("suggested_tags") or extract_candidate_proposals(cleaned_ocr)
             structured_meta = gitd_ext

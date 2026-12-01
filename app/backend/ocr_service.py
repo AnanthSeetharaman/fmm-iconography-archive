@@ -107,9 +107,12 @@ def get_active_vertex_location() -> str:
     return os.environ.get("VERTEX_AI_LOCATION") or "global"
 
 
+_GENAI_CLIENT_CACHE: Dict[Tuple[str, str, str], Any] = {}
+
+
 def get_genai_client(location: Optional[str] = None):
     """
-    Returns an authenticated google.genai.Client:
+    Returns a cached, authenticated google.genai.Client:
     1. On Google Cloud Run (K_SERVICE set), uses Vertex AI with Application Default Credentials (ADC)
        against the GCP project (complies with org policies that disallow API keys).
     2. Otherwise uses GEMINI_API_KEY if configured, with Vertex AI ADC as a final fallback.
@@ -125,17 +128,32 @@ def get_genai_client(location: Optional[str] = None):
     vertex_location = location or get_active_vertex_location()
 
     if is_cloud_run:
+        cache_key = ("vertex", gcp_project, vertex_location)
+        if cache_key in _GENAI_CLIENT_CACHE:
+            return _GENAI_CLIENT_CACHE[cache_key]
         try:
-            return genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+            client = genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+            _GENAI_CLIENT_CACHE[cache_key] = client
+            return client
         except Exception as e:
             print(f"[GenAI] Vertex AI ADC init failed on Cloud Run, trying API key fallback: {e}")
 
     api_key = get_gemini_api_key()
     if api_key:
-        return genai.Client(api_key=api_key)
+        cache_key = ("apikey", api_key[:12], "")
+        if cache_key in _GENAI_CLIENT_CACHE:
+            return _GENAI_CLIENT_CACHE[cache_key]
+        client = genai.Client(api_key=api_key)
+        _GENAI_CLIENT_CACHE[cache_key] = client
+        return client
 
+    cache_key = ("vertex", gcp_project, vertex_location)
+    if cache_key in _GENAI_CLIENT_CACHE:
+        return _GENAI_CLIENT_CACHE[cache_key]
     try:
-        return genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+        client = genai.Client(vertexai=True, project=gcp_project, location=vertex_location)
+        _GENAI_CLIENT_CACHE[cache_key] = client
+        return client
     except Exception:
         return None
 

@@ -1353,9 +1353,16 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                 preferred_loc = get_active_vertex_location()
                 model_chain = list(dict.fromkeys([active_mdl] + list(LLM_FALLBACK_MODELS)))
                 candidate_pairs = []
+                # Remember the last working (model, location) for this (active_mdl, preferred_loc) config
+                # so subsequent uploads skip dead 404 probe round-trips (~3-5s saved per plate).
+                _pref_key = (active_mdl, preferred_loc)
+                _cached_pair = getattr(run_gitd_spatial_extraction, "_last_ok_pair", {}).get(_pref_key)
+                if _cached_pair:
+                    candidate_pairs.append(_cached_pair)
                 for loc_cand in dict.fromkeys([preferred_loc, "global", "us-central1"]):
                     for mdl_cand in model_chain:
-                        candidate_pairs.append((mdl_cand, loc_cand))
+                        if (mdl_cand, loc_cand) not in candidate_pairs:
+                            candidate_pairs.append((mdl_cand, loc_cand))
 
                 resp = None
                 last_err = None
@@ -1365,12 +1372,14 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                         if not c_try:
                             continue
                         try:
-                            # Use MINIMAL thinking on Gemini 3.x (cuts ~65s deep reasoning down to ~5-8s)
+                            # Use MINIMAL thinking on ALL Gemini 3 models (including gemini-3-flash-preview,
+                            # gemini-3.5-flash, gemini-3.8-flash) — cuts ~60s deep reasoning down to ~5-8s!
                             _think_cfg = None
+                            _mdl_low = str(mdl_cand).lower()
                             if hasattr(gtypes, "ThinkingConfig"):
-                                if hasattr(gtypes, "ThinkingLevel") and "3." in str(mdl_cand):
+                                if hasattr(gtypes, "ThinkingLevel") and ("gemini-3" in _mdl_low or "3." in _mdl_low):
                                     _think_cfg = gtypes.ThinkingConfig(thinking_level=gtypes.ThinkingLevel.MINIMAL)
-                                elif "2.5" in str(mdl_cand):
+                                elif "2.5" in _mdl_low:
                                     _think_cfg = gtypes.ThinkingConfig(thinking_budget=0)
                             gen_cfg = gtypes.GenerateContentConfig(
                                 response_mime_type="application/json",
@@ -1387,6 +1396,9 @@ Return ONLY valid JSON (no markdown code fences, no extra prose) matching this e
                                 contents=contents,
                                 config=gtypes.GenerateContentConfig(response_mime_type="application/json"),
                             )
+                        if not hasattr(run_gitd_spatial_extraction, "_last_ok_pair"):
+                            run_gitd_spatial_extraction._last_ok_pair = {}
+                        run_gitd_spatial_extraction._last_ok_pair[_pref_key] = (mdl_cand, loc_cand)
                         print(f"[GITD_V1] Spatial AI succeeded with model={mdl_cand} location={loc_cand} in {_time.monotonic() - _t_img:.2f}s")
                         break
                     except Exception as pair_err:
