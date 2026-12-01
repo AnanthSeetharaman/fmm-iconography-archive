@@ -1555,7 +1555,7 @@ function updateAuthUI() {
   syncMobileDrawerAuth();
   const smokeBar = document.getElementById("adminLiveSmokeTestBar");
   if (smokeBar) {
-    smokeBar.style.display = (state.user && state.user.role === "admin") ? "flex" : "none";
+    smokeBar.style.display = (state.currentUser && state.currentUser.role === "admin") ? "flex" : "none";
   }
   const guestView = document.getElementById("authGuestView");
   const userView = document.getElementById("authUserView");
