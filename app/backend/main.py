@@ -2278,6 +2278,8 @@ class CreateOrderPayload(BaseModel):
 def _resolve_paid_tier(tier: Optional[str], billing_cycle: Optional[str] = "monthly"):
     """Maps any requested tier (built-in or admin-created) + billing_cycle to (tier_key, price_config_key, default_price_inr, cycle, duration_days)."""
     t = (tier or "scholar_pro").strip().lower()
+    if t == "qa_live_10":
+        return "qa_live_10", "qa_live_10_inr", 10.0, "monthly", 1
     if t == "scholar":
         t = "scholar_pro"
     cycle = "annual" if (billing_cycle or "").strip().lower() in ("annual", "yearly", "year") else "monthly"
@@ -2307,6 +2309,10 @@ def api_payment_quote(
 ):
     """Returns server-calculated regional pricing, GST/Export tax split, SAC 998439, and exact total in paise & INR."""
     tier_key, _, _, cycle, duration_days = _resolve_paid_tier(tier, billing_cycle)
+    if tier_key == "qa_live_10":
+        u_chk = get_current_user_from_request(request)
+        if not u_chk or u_chk.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Admin access required for QA live smoke test tier.")
     bill_iso = _normalize_country_iso(billing_country, default="IN")
     res_iso = _normalize_country_iso(residence_country, default=bill_iso) if residence_country else bill_iso
     ip_iso = _derive_ip_country(request)
@@ -2317,6 +2323,7 @@ def api_payment_quote(
         billing_iso=bill_iso,
         billing_state=billing_state,
         ip_country=ip_iso,
+        override_base_paise=1000 if tier_key == "qa_live_10" else None,
     )
     breakdown.update({"tier": tier_key, "billing_cycle": cycle, "duration_days": duration_days})
     return breakdown
@@ -2360,6 +2367,8 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
         payload.tier if payload else "scholar",
         payload.billing_cycle if payload else "monthly",
     )
+    if tier_key == "qa_live_10" and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required for QA live smoke test tier.")
     ip_iso = _derive_ip_country(request)
 
     conn = get_db()
@@ -2385,6 +2394,7 @@ def api_create_order(request: Request, payload: Optional[CreateOrderPayload] = B
             billing_iso=b_country_iso,
             billing_state=b_state,
             ip_country=ip_iso,
+            override_base_paise=1000 if tier_key == "qa_live_10" else None,
         )
 
         # Log immutable policy acceptances before creating payment order
@@ -2536,17 +2546,21 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
             expected_paise = fallback_tax["total_paise"]
             expected_currency = "INR"
 
-        # Confirm captured status, amount, currency & order binding from Razorpay when reachable
+        # Strictly confirm captured status, amount, currency & order binding from Razorpay
         rzp_payment = fetch_payment_details(payload.razorpay_payment_id)
-        if rzp_payment:
-            if rzp_payment.get("order_id") and rzp_payment.get("order_id") != payload.razorpay_order_id:
-                raise HTTPException(status_code=400, detail="Payment order mismatch.")
-            if rzp_payment.get("amount") is not None and int(rzp_payment.get("amount")) != expected_paise:
-                raise HTTPException(status_code=400, detail="Paid amount does not match expected order total.")
-            if rzp_payment.get("currency") and str(rzp_payment.get("currency")).upper() != expected_currency:
-                raise HTTPException(status_code=400, detail="Payment currency mismatch.")
-            if rzp_payment.get("status") not in {"captured", "authorized"}:
-                raise HTTPException(status_code=400, detail=f"Payment is not captured (status: {rzp_payment.get('status')}).")
+        if not rzp_payment:
+            raise HTTPException(
+                status_code=400,
+                detail="Unable to confirm payment record with Razorpay. Please try again or contact support.",
+            )
+        if rzp_payment.get("order_id") and rzp_payment.get("order_id") != payload.razorpay_order_id:
+            raise HTTPException(status_code=400, detail="Payment order mismatch.")
+        if rzp_payment.get("amount") is not None and int(rzp_payment.get("amount")) != expected_paise:
+            raise HTTPException(status_code=400, detail="Paid amount does not match expected order total.")
+        if rzp_payment.get("currency") and str(rzp_payment.get("currency")).upper() != expected_currency:
+            raise HTTPException(status_code=400, detail="Payment currency mismatch.")
+        if rzp_payment.get("status") not in {"captured", "authorized"}:
+            raise HTTPException(status_code=400, detail=f"Payment is not captured (status: {rzp_payment.get('status')}).")
 
         amount_inr = float(Decimal(expected_paise) / Decimal("100"))
         next_billing_dt = now_utc + timedelta(days=duration_days)
@@ -2638,6 +2652,131 @@ def api_verify_payment(payload: PaymentVerifyRequest, request: Request):
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         conn.close()
+
+@app.post("/api/payment/webhook")
+async def api_razorpay_webhook(request: Request):
+    """
+    Server-to-server Razorpay Webhook handler (HMAC-SHA256 verified via X-Razorpay-Signature).
+    Handles `payment.captured` and `order.paid` idempotently for both Membership orders
+    and On-Demand PDF orders so payments always unlock even if the buyer closes their browser.
+    """
+    import hashlib
+    import hmac
+    from datetime import datetime, timedelta, timezone
+    from config import RAZORPAY_WEBHOOK_SECRET
+
+    secret = (RAZORPAY_WEBHOOK_SECRET or os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")).strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Razorpay webhook secret not configured.")
+
+    raw_body = await request.body()
+    sig_header = (request.headers.get("X-Razorpay-Signature") or "").strip()
+    if not sig_header:
+        raise HTTPException(status_code=400, detail="Missing X-Razorpay-Signature header.")
+
+    expected_sig = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, sig_header):
+        raise HTTPException(status_code=400, detail="Invalid webhook signature.")
+
+    try:
+        event_data = json.loads(raw_body.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Malformed webhook JSON payload.")
+
+    event_name = (event_data.get("event") or "").strip()
+    if event_name not in ("payment.captured", "order.paid"):
+        return {"status": "ignored", "event": event_name}
+
+    pay_entity = ((event_data.get("payload") or {}).get("payment") or {}).get("entity") or {}
+    ord_entity = ((event_data.get("payload") or {}).get("order") or {}).get("entity") or {}
+    order_id = str(pay_entity.get("order_id") or ord_entity.get("id") or "").strip()
+    payment_id = str(pay_entity.get("id") or "").strip()
+    if not order_id:
+        return {"status": "ignored", "reason": "no_order_id"}
+
+    now_utc = datetime.now(timezone.utc)
+    conn = get_db()
+    try:
+        _ensure_payment_orders_table(conn)
+        ord_row = conn.execute(
+            """
+            SELECT order_id, invoice_number, user_id, tier, billing_cycle, duration_days, total_paise, status
+            FROM payment_orders_invoices
+            WHERE order_id = ? LIMIT 1;
+            """,
+            (order_id,),
+        ).fetchone()
+        if ord_row:
+            if ord_row[7] == "paid":
+                return {"status": "ok", "handled": "membership", "idempotent": True, "order_id": order_id}
+            user_id = ord_row[2]
+            tier_key = ord_row[3]
+            cycle = ord_row[4]
+            duration_days = int(ord_row[5] or 30)
+            amount_inr = float(Decimal(int(ord_row[6] or 0)) / Decimal("100"))
+            next_billing_dt = now_utc + timedelta(days=duration_days)
+            invoice_number = ord_row[1] or f"FMM-INV-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            conn.execute(
+                """
+                UPDATE payment_orders_invoices
+                SET status = 'paid', razorpay_payment_id = COALESCE(NULLIF(?, ''), razorpay_payment_id),
+                    invoice_number = ?, paid_at_utc = ?
+                WHERE order_id = ?;
+                """,
+                (payment_id, invoice_number, now_utc.replace(tzinfo=None), order_id),
+            )
+            _ensure_student_workflow_columns(conn)
+            sub_row = conn.execute("SELECT id FROM user_subscriptions WHERE user_id = ? LIMIT 1;", (user_id,)).fetchone()
+            if sub_row:
+                conn.execute(
+                    """
+                    UPDATE user_subscriptions
+                    SET tier = ?, status = 'active', payment_method = 'razorpay',
+                        verification_status = 'approved', billing_cycle = ?,
+                        last_payment_date = CURRENT_TIMESTAMP, next_billing_date = ?, amount_inr = ?
+                    WHERE user_id = ?;
+                    """,
+                    (tier_key, cycle, next_billing_dt.replace(tzinfo=None), amount_inr, user_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO user_subscriptions (
+                        id, user_id, tier, status, billing_cycle, amount_inr, payment_method,
+                        verification_status, last_payment_date, next_billing_date, created_at
+                    ) VALUES (?, ?, ?, 'active', ?, ?, 'razorpay', 'approved', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP);
+                    """,
+                    (f"sub_{uuid.uuid4().hex[:12]}", user_id, tier_key, cycle, amount_inr, next_billing_dt.replace(tzinfo=None)),
+                )
+            conn.commit()
+            return {"status": "ok", "handled": "membership", "order_id": order_id, "invoice_number": invoice_number}
+
+        try:
+            od_row = conn.execute(
+                "SELECT id, status FROM ondemand_pdf_orders WHERE razorpay_order_id = ? LIMIT 1;",
+                (order_id,),
+            ).fetchone()
+            if od_row:
+                if od_row[1] == "paid":
+                    return {"status": "ok", "handled": "ondemand_pdf", "idempotent": True, "order_id": order_id}
+                conn.execute(
+                    """
+                    UPDATE ondemand_pdf_orders
+                    SET status = 'paid', razorpay_payment_id = COALESCE(NULLIF(?, ''), razorpay_payment_id),
+                        paid_at = CURRENT_TIMESTAMP
+                    WHERE id = ?;
+                    """,
+                    (payment_id, od_row[0]),
+                )
+                conn.commit()
+                return {"status": "ok", "handled": "ondemand_pdf", "order_id": order_id}
+        except Exception:
+            pass
+
+        return {"status": "ok", "handled": "unmatched", "order_id": order_id}
+    finally:
+        conn.close()
+
 
 # ----------------------------------------------------------------------------
 # 1. SCHOLAR SEARCH & DISCOVERY ENDPOINTS
@@ -7544,6 +7683,9 @@ class GPayPaymentRequest(BaseModel):
 
 @app.post("/api/payment/simulate-gpay")
 def api_simulate_gpay(req: GPayPaymentRequest, request: Request):
+    from config import ALLOW_DEMO_LOGIN
+    if not ALLOW_DEMO_LOGIN:
+        raise HTTPException(status_code=404, detail="Not found")
     conn = get_db()
     req_id = f"pay_{uuid.uuid4().hex[:10]}"
     conn.execute("""

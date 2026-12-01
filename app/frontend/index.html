@@ -2753,6 +2753,17 @@
         </div>
         <span style="font-size:11.5px; font-weight:700; color:var(--bronze); white-space:nowrap;">PDF Only &middot; Instant License</span>
       </div>
+      <div id="adminLiveSmokeTestBar"
+        style="display:none; max-width:860px; margin:12px auto 0; padding:12px 18px; border-radius:10px; border:1px dashed rgba(212,166,74,0.65); background:rgba(212,166,74,0.08); font-size:12.5px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong style="color:var(--gold, #b8862b);">ADMIN ONLY · Razorpay Live Smoke Test:</strong>
+          <span style="color:var(--ink);">Test live capture &amp; GST invoice end-to-end for <strong>&#8377;10 + 18% GST (&#8377;11.80)</strong>. Invisible to non-admin users.</span>
+        </div>
+        <button type="button" class="btn-secondary" onclick="initiateRazorpayPayment('qa_live_10');"
+          style="padding:7px 14px; font-size:12px; font-weight:700; border-color:var(--gold, #d4a64a); white-space:nowrap;">
+          Run &#8377;10 Live Smoke Test
+        </button>
+      </div>
       <p style="text-align:center; font-size:12px; color:var(--muted); margin:12px 0 0 0;">
         Displayed totals include 18% GST charged in addition to the base membership fee for domestic (India) plans. Manual renewal; no automatic debit.
         &nbsp;&middot;&nbsp;
@@ -4839,7 +4850,7 @@
 
   <script src="relevance_map.js?v=14"></script>
   <script src="guide_faq_data.js?v=2"></script>
-  <script src="app.js?v=179"></script>
+  <script src="app.js?v=180"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.FMMHeroIconography3D) {

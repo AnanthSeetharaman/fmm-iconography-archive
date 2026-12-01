@@ -1553,6 +1553,10 @@ window.executeSignOut = async function () {
 function updateAuthUI() {
   syncSuperAdminDrmState();
   syncMobileDrawerAuth();
+  const smokeBar = document.getElementById("adminLiveSmokeTestBar");
+  if (smokeBar) {
+    smokeBar.style.display = (state.user && state.user.role === "admin") ? "flex" : "none";
+  }
   const guestView = document.getElementById("authGuestView");
   const userView = document.getElementById("authUserView");
   const mobileAccountLabel = document.getElementById("mobileAccountLabel");
