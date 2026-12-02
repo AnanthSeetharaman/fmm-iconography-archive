@@ -773,6 +773,30 @@ window.switchPresentationMode = function(mode) {
   const sharedFilter = (state.activeTab === "book_view" ? activeShelfFilter : activeCollectionFilter) || "all";
   syncSharedStudyFilter(sharedFilter);
 
+  if (mode === "dictionary") {
+    if (Number(currentSeriesDrilldownId) !== 2) return;
+    if (state.activeTab !== "collections") switchTab("collections");
+    const grid = document.getElementById("collectionsCardsGrid");
+    const dictPane = document.getElementById("dictionaryStudyViewPane");
+    if (grid) grid.style.display = "none";
+    if (dictPane) dictPane.style.display = "block";
+    document.querySelectorAll("#seriesDrilldownHeader .pres-switch-btn").forEach((btn) => {
+      const isActive = btn.dataset.presMode === "dictionary";
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+    if (typeof window.loadDictionaryStudyView === "function") {
+      window.loadDictionaryStudyView();
+    }
+    return;
+  }
+
+  // Leaving Dictionary View -> hide Dictionary pane and restore cards grid
+  const dictPaneHide = document.getElementById("dictionaryStudyViewPane");
+  if (dictPaneHide) dictPaneHide.style.display = "none";
+  const cardsGridShow = document.getElementById("collectionsCardsGrid");
+  if (cardsGridShow) cardsGridShow.style.display = "";
+
   if (mode === "book") {
     if (state.activeTab === "book_view") return;
     // Preserve current individual study when switching from Study drilldown to Book View
@@ -794,12 +818,19 @@ window.switchPresentationMode = function(mode) {
   }
 
   if (mode === "study") {
-    if (state.activeTab === "collections") return;
+    if (state.activeTab === "collections") {
+      document.querySelectorAll("#seriesDrilldownHeader .pres-switch-btn").forEach((btn) => {
+        const isActive = btn.dataset.presMode === "study";
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
+      return;
+    }
     // Preserve current study when switching from Book Reader to Study View
     const readerStage = document.getElementById("bookReaderStage");
     const inReader = readerStage && readerStage.style.display !== "none" && currentBookSeriesId;
     if (inReader && typeof window.openStudyFromNav === "function") {
-      window.openStudyFromNav(currentBookSeriesId);
+      window.openStudyFromNav(currentBookSeriesId, { forceStudyView: true });
       return;
     }
     // Otherwise open Study View grid with the shared All / Completed / Ongoing filter
@@ -815,14 +846,14 @@ window.switchPresentationMode = function(mode) {
   }
 };
 
-window.openStudyFromNav = function(seriesId) {
+window.openStudyFromNav = function(seriesId, opts = {}) {
   closeDesktopStudiesDropdown(false);
   closeMobileStudiesMenu();
   closeMobileNavDrawer();
   window._skipNextCollectionsLoad = true;
   switchTab("collections");
   if (typeof window.loadSeriesDrilldown === "function") {
-    window.loadSeriesDrilldown(seriesId);
+    window.loadSeriesDrilldown(seriesId, opts);
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
@@ -2189,6 +2220,7 @@ async function runScholarSearch(options = {}) {
       return;
     }
 
+    window._lastSearchDictDef = data.dictionary_definition || null;
     renderSearchResults(state.searchResults);
     // Preserve accurate cross-series count after renderSearchResults
     if (countLabel && hasActiveTax) {
@@ -2283,6 +2315,10 @@ window.__runRelevanceMapSearch = async function ({ q = "", taxonomyIds = "", lab
 function renderSearchResults(studies) {
   const resultsContainer = document.getElementById("scholarResultsContainer");
   resultsContainer.innerHTML = "";
+  if (window._lastSearchDictDef && typeof window.renderSearchDictDefPanel === "function") {
+    const panelEl = window.renderSearchDictDefPanel(window._lastSearchDictDef);
+    if (panelEl) resultsContainer.appendChild(panelEl);
+  }
   const countLabel = document.getElementById("resultsCountLabel");
   if (countLabel) {
     countLabel.textContent = studies && studies.length > 0
@@ -2374,7 +2410,8 @@ function renderSearchResults(studies) {
             ${study.approved_tags.map(tg => {
               const mapHref = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tg) : `/?view=map&q=${encodeURIComponent(tg)}`;
               const safeTg = sanitizeHTML(tg).replace(/'/g, "\\'");
-              return `<a href="${mapHref}" class="sr-v2-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')" aria-label="Open Visual Search &amp; Relevance Map for ${sanitizeHTML(tg)}">${sanitizeHTML(tg)}</a>`;
+              const chipHtml = `<a href="${mapHref}" class="sr-v2-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTg}')" aria-label="Open Visual Search &amp; Relevance Map for ${sanitizeHTML(tg)}">${sanitizeHTML(tg)}</a>`;
+              return typeof window.renderTagWithDictIcon === "function" ? window.renderTagWithDictIcon(chipHtml, tg) : chipHtml;
             }).join("")}
           </div>
         ` : ""}
@@ -6563,9 +6600,13 @@ function applyHomepageCollectionsData(data) {
   const elStudies = document.getElementById("homeStatStudies");
   const elPlates = document.getElementById("homeStatPlates");
   const elOpen = document.getElementById("homeStatOpenPlates");
+  const elNew = document.getElementById("homeStatNewPlates");
   if (elStudies) elStudies.textContent = String(totalStudies);
   if (elPlates) elPlates.textContent = String(totalPlates);
   if (elOpen) elOpen.textContent = String(openAccessPlates);
+  if (elNew && data && data.new_plates_14d !== undefined) {
+    elNew.textContent = String(Number(data.new_plates_14d) || 0);
+  }
   loadedCollectionsData = items;
   populateStudiesNavDropdowns(items, (data && data.all_series) || []);
   renderMobileHomeStudiesCarousel(items);
@@ -6574,7 +6615,7 @@ function applyHomepageCollectionsData(data) {
 async function loadHomepageShowcase() {
   // Instant 0ms hydration from sessionStorage cache
   try {
-    const cachedRaw = sessionStorage.getItem("fmm_collections_v2");
+    const cachedRaw = sessionStorage.getItem("fmm_collections_v3");
     if (cachedRaw) {
       applyHomepageCollectionsData(JSON.parse(cachedRaw));
     }
@@ -6585,7 +6626,7 @@ async function loadHomepageShowcase() {
     if (!data) return;
     applyHomepageCollectionsData(data);
     try {
-      sessionStorage.setItem("fmm_collections_v2", JSON.stringify(data));
+      sessionStorage.setItem("fmm_collections_v3", JSON.stringify(data));
     } catch (_) {}
   } catch (err) {
     console.warn("Homepage showcase load skipped:", err);
@@ -6595,7 +6636,7 @@ async function loadHomepageShowcase() {
 async function loadLatestHeroSlides() {
   // Instant 0ms render from sessionStorage cache if available
   try {
-    const cachedRaw = sessionStorage.getItem("fmm_hero_slides_v2");
+    const cachedRaw = sessionStorage.getItem("fmm_hero_slides_v3");
     if (cachedRaw) {
       const cached = JSON.parse(cachedRaw);
       if (Array.isArray(cached) && cached.length > 0) {
@@ -6616,7 +6657,7 @@ async function loadLatestHeroSlides() {
     renderHeroSlide(0);
     renderHomepageRecentAdditions(latest);
     try {
-      sessionStorage.setItem("fmm_hero_slides_v2", JSON.stringify(latest));
+      sessionStorage.setItem("fmm_hero_slides_v3", JSON.stringify(latest));
     } catch (_) {}
   } catch (err) {
     console.warn("Falling back to default hero slides:", err);
@@ -6939,6 +6980,12 @@ window.backToCollections = function () {
   currentSeriesDrilldownId = null;
   const drillHeader = document.getElementById("seriesDrilldownHeader");
   if (drillHeader) drillHeader.style.display = "none";
+  const dictBtn = document.getElementById("dictViewSwitchBtn");
+  if (dictBtn) dictBtn.style.display = "none";
+  const dictPane = document.getElementById("dictionaryStudyViewPane");
+  if (dictPane) dictPane.style.display = "none";
+  const cardsGrid = document.getElementById("collectionsCardsGrid");
+  if (cardsGrid) cardsGrid.style.display = "";
   const heroHeader = document.getElementById("collectionsHeroHeader");
   if (heroHeader) heroHeader.style.display = "block";
   if (!loadedCollectionsData || loadedCollectionsData.length === 0) {
@@ -6950,8 +6997,24 @@ window.backToCollections = function () {
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
-window.loadSeriesDrilldown = async function (seriesId) {
+window.loadSeriesDrilldown = async function (seriesId, opts = {}) {
   currentSeriesDrilldownId = seriesId;
+  const isDictStudy = Number(seriesId) === 2;
+  const defaultToDict = isDictStudy && !(opts && opts.forceStudyView);
+  const dictBtn = document.getElementById("dictViewSwitchBtn");
+  if (dictBtn) dictBtn.style.display = isDictStudy ? "inline-flex" : "none";
+  const dictPane = document.getElementById("dictionaryStudyViewPane");
+  if (dictPane) dictPane.style.display = defaultToDict ? "block" : "none";
+  const cardsGridReset = document.getElementById("collectionsCardsGrid");
+  if (cardsGridReset) cardsGridReset.style.display = defaultToDict ? "none" : "";
+  document.querySelectorAll("#seriesDrilldownHeader .pres-switch-btn").forEach((btn) => {
+    const isActive = defaultToDict ? btn.dataset.presMode === "dictionary" : btn.dataset.presMode === "study";
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", isActive ? "true" : "false");
+  });
+  if (defaultToDict && typeof window.loadDictionaryStudyView === "function") {
+    window.loadDictionaryStudyView();
+  }
   const heroHeader = document.getElementById("collectionsHeroHeader");
   if (heroHeader) heroHeader.style.display = "none";
 
@@ -14551,7 +14614,8 @@ async function _renderCurrentUavPlate() {
       tgGrid.innerHTML = tags.map((tag) => {
         const href = window.RelevanceMap ? window.RelevanceMap.buildTagMapUrl(tag) : `/?view=map&q=${encodeURIComponent(tag)}`;
         const safeTag = _escHtml(tag).replace(/'/g, "\\'");
-        return `<a href="${href}" class="uav-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTag}')" aria-label="Open Visual Search &amp; Relevance Map for ${_escHtml(tag)}">${_escHtml(tag)}</a>`;
+        const chipHtml = `<a href="${href}" class="uav-tag-chip" onclick="return window.handleIconographicTagClick(event, '${safeTag}')" aria-label="Open Visual Search &amp; Relevance Map for ${_escHtml(tag)}">${_escHtml(tag)}</a>`;
+        return typeof window.renderTagWithDictIcon === "function" ? window.renderTagWithDictIcon(chipHtml, tag) : chipHtml;
       }).join("");
       tgSec.style.display = "block";
     } else {
@@ -16637,3 +16701,468 @@ window.uavToggleMythicsIndex = function () {
     activePlateId: curPlate ? (curPlate.id || curPlate.slide_id || "") : "",
   });
 };
+
+
+// =============================================================================
+// DICTIONARY_V1 — Dictionary View (3rd Mode inside Dictionary of Iconography),
+// Contextual [Book] Icon Popover/Bottom Sheet, Global Search Compact Panel,
+// and Source Plate Card/Entry Highlight with Reset-to-Full-Plate
+// =============================================================================
+(function () {
+  window._dictEligibleTerms = window._dictEligibleTerms || {};
+  window._dictViewState = {
+    q: "",
+    letter: "All",
+    category: "all",
+    page: 1,
+    pageSize: 24,
+    lastData: null,
+  };
+  let _dictSearchTimer = null;
+  let _dictCtxReturnFocusEl = null;
+
+  function _dNorm(str) {
+    return String(str || "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s/-]+/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function _dEsc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  const BOOK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+
+  window.loadDictEligibleTerms = async function () {
+    try {
+      const resp = await fetch("/api/dictionary/eligible-terms", { credentials: "same-origin" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      window._dictEligibleTerms = (data && data.terms) || {};
+    } catch (_err) {
+      // silent fallback
+    }
+  };
+
+  window.isEligibleDictionaryTerm = function (rawTag) {
+    const idx = window._dictEligibleTerms || {};
+    const n = _dNorm(rawTag);
+    if (!n) return false;
+    if (idx[n]) return true;
+    const compact = n.replace(/[\s-]+/g, "");
+    return Boolean(idx[compact]);
+  };
+
+  window.renderTagWithDictIcon = function (tagHtml, rawTag) {
+    if (!window.isEligibleDictionaryTerm(rawTag)) {
+      return tagHtml;
+    }
+    const safeArg = _dEsc(rawTag).replace(/'/g, "\\'");
+    const label = _dEsc(rawTag);
+    return `<span class="dict-tag-wrap">${tagHtml}<button type="button" class="dict-ctx-book-btn" onclick="window.openContextualDefinition(event, '${safeArg}')" aria-label="View dictionary definition for ${label}" title="View dictionary definition for ${label}">${BOOK_SVG}</button></span>`;
+  };
+
+  window.openContextualDefinition = async function (event, term) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      _dictCtxReturnFocusEl = event.currentTarget || document.activeElement;
+    }
+    const backdrop = document.getElementById("dictContextualBackdrop");
+    const modal = document.getElementById("dictContextualModal");
+    const titleEl = document.getElementById("dictCtxTitle");
+    const aliasesEl = document.getElementById("dictCtxAliases");
+    const eyebrowEl = document.getElementById("dictCtxEyebrow");
+    const bodyEl = document.getElementById("dictCtxBody");
+    const footerEl = document.getElementById("dictCtxFooter");
+    if (!backdrop || !modal || !bodyEl) return;
+
+    titleEl.textContent = term;
+    aliasesEl.textContent = "";
+    eyebrowEl.textContent = "Dictionary of Iconography";
+    bodyEl.innerHTML = `<div style="color:var(--muted); font-size:13.5px;">Loading authored definition...</div>`;
+    footerEl.innerHTML = "";
+    backdrop.style.display = "block";
+    modal.style.display = "flex";
+    const closeBtn = document.getElementById("dictCtxCloseBtn");
+    if (closeBtn) closeBtn.focus();
+
+    try {
+      const resp = await fetch(`/api/dictionary/contextual?term=${encodeURIComponent(term)}`, { credentials: "same-origin" });
+      const data = await resp.json();
+      if (!data || !data.found || !data.entry) {
+        bodyEl.innerHTML = `<p style="margin:0; color:var(--muted);">No authorised dictionary definition is currently available for <strong>${_dEsc(term)}</strong>.</p>`;
+        footerEl.innerHTML = `<button type="button" class="dict-entry-action-btn" onclick="window.closeContextualDefinition()">Close</button>`;
+        return;
+      }
+      const ent = data.entry;
+      titleEl.textContent = ent.headword || term;
+      eyebrowEl.textContent = `Dictionary of Iconography · Section ${ent.alphabet_section || ""} · ${(ent.primary_category || "term").replace(/_/g, " ")}`;
+      const extraAliases = (ent.approved_aliases || []).filter((a) => _dNorm(a) !== _dNorm(ent.headword));
+      aliasesEl.textContent = extraAliases.length ? `Also indexed as: ${extraAliases.slice(0, 4).join(", ")}` : "";
+
+      let bodyHtml = `<p style="margin:0; color:var(--ink); font-size:14.5px; line-height:1.65;">${_dEsc(ent.definition)}</p>`;
+      if (Array.isArray(ent.senses) && ent.senses.length > 1) {
+        bodyHtml += `<div class="dict-entry-senses">${ent.senses.map((s) =>
+          `<div><strong>Sense ${s.sense_no} (${_dEsc(s.label || "")}):</strong> ${_dEsc(s.text || "")}</div>`
+        ).join("")}</div>`;
+      }
+      if (Array.isArray(ent.relationships) && ent.relationships.length) {
+        bodyHtml += `<div class="dict-entry-badges">${ent.relationships.slice(0, 6).map((r) =>
+          `<span class="dict-entry-meta-tag">${_dEsc((r.predicate || "").replace(/_/g, " "))}: <strong>${_dEsc(r.target)}</strong></span>`
+        ).join("")}</div>`;
+      }
+      bodyEl.innerHTML = bodyHtml;
+
+      const bboxArg = _dEsc(JSON.stringify(ent.bbox_entry || ent.bbox_card || null));
+      const safeHw = _dEsc(ent.headword || "").replace(/'/g, "\\'");
+      const canSource = ent.can_view_source_plate !== false;
+      const sourceBtnHtml = canSource
+        ? `<button type="button" class="dict-entry-action-btn primary" onclick="window.closeContextualDefinition(); window.openDictSourcePlate('${_dEsc(ent.plate_id)}', '${_dEsc(ent.entry_id)}', ${bboxArg}, '${safeHw}')">Open source (Plate ${ent.slide_number})</button>`
+        : `<button type="button" class="dict-entry-action-btn primary" onclick="window.closeContextualDefinition(); window.promptDictSourceMembership(${ent.slide_number})">&#128274; Open source (Members)</button>`;
+      footerEl.innerHTML = `
+        ${sourceBtnHtml}
+        <button type="button" class="dict-entry-action-btn" onclick="window.closeContextualDefinition(); window.handleIconographicTagClick(null, '${safeHw}')">Explore related plates</button>
+        <button type="button" class="dict-entry-action-btn" onclick="window.closeContextualDefinition()">Close</button>
+      `;
+    } catch (_err) {
+      bodyEl.innerHTML = `<p style="margin:0; color:var(--danger);">Could not load definition right now.</p>`;
+      footerEl.innerHTML = `<button type="button" class="dict-entry-action-btn" onclick="window.closeContextualDefinition()">Close</button>`;
+    }
+  };
+
+  window.closeContextualDefinition = function () {
+    const backdrop = document.getElementById("dictContextualBackdrop");
+    const modal = document.getElementById("dictContextualModal");
+    if (backdrop) backdrop.style.display = "none";
+    if (modal) modal.style.display = "none";
+    if (_dictCtxReturnFocusEl && typeof _dictCtxReturnFocusEl.focus === "function") {
+      try { _dictCtxReturnFocusEl.focus(); } catch (_) {}
+    }
+    _dictCtxReturnFocusEl = null;
+  };
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") {
+      const modal = document.getElementById("dictContextualModal");
+      if (modal && modal.style.display !== "none") {
+        window.closeContextualDefinition();
+      }
+    }
+  });
+
+  // Compact Dictionary Definition Panel for Global Search (DICT-087)
+  window.renderSearchDictDefPanel = function (ent) {
+    if (!ent || !ent.headword) return null;
+    const div = document.createElement("section");
+    div.className = "search-dict-def-panel";
+    div.id = "searchDictDefPanel";
+    div.setAttribute("aria-label", "Dictionary Definition");
+    const safeHw = _dEsc(ent.headword).replace(/'/g, "\\'");
+    const bboxArg = _dEsc(JSON.stringify(ent.bbox_entry || ent.bbox_card || null));
+    const aliases = (ent.approved_aliases || []).filter((a) => _dNorm(a) !== _dNorm(ent.headword));
+    const sensesHtml = (Array.isArray(ent.senses) && ent.senses.length > 1)
+      ? `<div class="dict-entry-senses" style="margin-top:8px;">${ent.senses.map((s) =>
+          `<div><strong>Sense ${s.sense_no} (${_dEsc(s.label)}):</strong> ${_dEsc(s.text)}</div>`
+        ).join("")}</div>`
+      : "";
+    const canSource = ent.can_view_source_plate !== false;
+    const sourceBtnHtml = canSource
+      ? `<button type="button" class="dict-entry-action-btn primary" onclick="window.openDictSourcePlate('${_dEsc(ent.plate_id)}', '${_dEsc(ent.entry_id)}', ${bboxArg}, '${safeHw}')">View source plate (Plate ${ent.slide_number})</button>`
+      : `<button type="button" class="dict-entry-action-btn primary" onclick="window.promptDictSourceMembership(${ent.slide_number})">&#128274; View source plate (Members)</button>`;
+    div.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+        <div>
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent);">Dictionary of Iconography · Quick Definition</div>
+          <h3 style="font-family:var(--font-serif); font-size:20px; margin:2px 0 0; color:var(--ink);">${_dEsc(ent.headword)}</h3>
+          ${aliases.length ? `<div style="font-size:12px; color:var(--muted);">Aliases: ${_dEsc(aliases.slice(0, 4).join(", "))}</div>` : ""}
+        </div>
+        <span class="dict-entry-cat-pill">${_dEsc((ent.primary_category || "term").replace(/_/g, " "))}</span>
+      </div>
+      <p style="margin:6px 0 0; font-size:14px; line-height:1.6; color:var(--ink-soft);">${_dEsc(ent.definition)}</p>
+      ${sensesHtml}
+      <div class="dict-entry-actions" style="margin-top:10px;">
+        ${sourceBtnHtml}
+        <button type="button" class="dict-entry-action-btn" onclick="window.openDictionaryViewForTerm('${safeHw}')">Open in Dictionary View</button>
+      </div>
+    `;
+    return div;
+  };
+
+  window.openDictionaryViewForTerm = async function (term) {
+    if (typeof window.openStudyFromNav === "function") {
+      await window.openStudyFromNav(2);
+    }
+    window._dictViewState.q = term || "";
+    window._dictViewState.letter = "All";
+    window._dictViewState.page = 1;
+    const inp = document.getElementById("dictViewSearchInput");
+    if (inp) inp.value = term || "";
+    window.switchPresentationMode("dictionary");
+  };
+
+  // Dictionary View (3rd view inside Dictionary of Iconography study)
+  window.loadDictionaryStudyView = async function () {
+    const st = window._dictViewState;
+    const grid = document.getElementById("dictViewEntriesGrid");
+    const countEl = document.getElementById("dictViewResultCount");
+    if (grid) grid.innerHTML = `<div style="grid-column:1/-1; padding:32px; text-align:center; color:var(--muted);">Loading Dictionary entries...</div>`;
+    try {
+      const qs = new URLSearchParams({
+        q: st.q || "",
+        letter: st.letter || "All",
+        category: st.category || "all",
+        page: String(st.page || 1),
+        page_size: String(st.pageSize || 24),
+      });
+      const resp = await fetch(`/api/dictionary/entries?${qs.toString()}`, { credentials: "same-origin" });
+      const data = await resp.json();
+      st.lastData = data;
+      _renderDictionaryView(data);
+    } catch (err) {
+      if (grid) grid.innerHTML = `<div style="grid-column:1/-1; color:var(--danger); padding:20px;">Failed to load Dictionary View: ${_dEsc(err.message)}</div>`;
+      if (countEl) countEl.textContent = "Error loading entries";
+    }
+  };
+
+  function _renderDictionaryView(data) {
+    const st = window._dictViewState;
+    const alphaEl = document.getElementById("dictViewAlphaStrip");
+    const catEl = document.getElementById("dictViewCategorySelect");
+    const countEl = document.getElementById("dictViewResultCount");
+    const accessEl = document.getElementById("dictViewAccessNote");
+    const grid = document.getElementById("dictViewEntriesGrid");
+    const pagEl = document.getElementById("dictViewPagination");
+
+    if (alphaEl) {
+      const lc = data.letter_counts || {};
+      const activeLetter = data.active_letter || "All";
+      let html = `<button type="button" class="dict-alpha-btn ${activeLetter === "All" ? "active" : ""}" onclick="window.selectDictViewLetter('All')">All</button>`;
+      for (let c = 65; c <= 90; c++) {
+        const ch = String.fromCharCode(c);
+        const cnt = Number(lc[ch] || 0);
+        const disabled = cnt === 0 ? "disabled" : "";
+        const active = activeLetter === ch ? "active" : "";
+        html += `<button type="button" class="dict-alpha-btn ${active}" ${disabled} title="${cnt} entries" onclick="window.selectDictViewLetter('${ch}')">${ch}</button>`;
+      }
+      alphaEl.innerHTML = html;
+    }
+
+    if (catEl && data.category_counts) {
+      const cur = st.category || "all";
+      const cats = Object.keys(data.category_counts).sort();
+      catEl.innerHTML = `<option value="all">All Categories (${data.corpus_total || 0})</option>` +
+        cats.map((c) => `<option value="${_dEsc(c)}" ${cur === c ? "selected" : ""}>${_dEsc(c.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()))} (${data.category_counts[c]})</option>`).join("");
+    }
+
+    if (countEl) {
+      countEl.textContent = `Showing ${data.items ? data.items.length : 0} of ${data.total || 0} matching entries (Total authorised: ${data.corpus_total || 0})`;
+    }
+    if (accessEl) {
+      accessEl.textContent = data.has_member_access
+        ? "Full Dictionary & source plate access active"
+        : "Free Dictionary exploration · Active membership required to view source archival plates";
+    }
+
+    if (grid) {
+      const items = data.items || [];
+      if (!items.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px 20px; background:var(--paper-raised); border:1px dashed var(--line); border-radius:var(--radius-lg); color:var(--muted);">No dictionary entries match your current filter. Try clearing the search or selecting another letter.</div>`;
+      } else {
+        grid.innerHTML = items.map((ent) => {
+          const safeHw = _dEsc(ent.headword).replace(/'/g, "\\'");
+          const bboxArg = _dEsc(JSON.stringify(ent.bbox_entry || ent.bbox_card || null));
+          const aliases = (ent.approved_aliases || []).filter((a) => _dNorm(a) !== _dNorm(ent.headword));
+          const sensesHtml = (Array.isArray(ent.senses) && ent.senses.length > 1)
+            ? `<div class="dict-entry-senses">${ent.senses.map((s) =>
+                `<div><strong>Sense ${s.sense_no} (${_dEsc(s.label)}):</strong> ${_dEsc(s.text)}</div>`
+              ).join("")}</div>`
+            : "";
+          const relBadges = (ent.relationships || []).slice(0, 3).map((r) =>
+            `<span class="dict-entry-meta-tag">${_dEsc((r.predicate || "").replace(/_/g, " "))}: ${_dEsc(r.target)}</span>`
+          ).join("");
+          const numBadges = (ent.numeric_values || []).slice(0, 2).map((n) =>
+            `<span class="dict-entry-meta-tag">${_dEsc(n.raw || `${n.value} ${n.unit}`)}</span>`
+          ).join("");
+          const canSource = ent.can_view_source_plate !== false;
+          const sourceBtnHtml = canSource
+            ? `<button type="button" class="dict-entry-action-btn primary" onclick="window.openDictSourcePlate('${_dEsc(ent.plate_id)}', '${_dEsc(ent.entry_id)}', ${bboxArg}, '${safeHw}')">View source plate (Plate ${ent.slide_number})</button>`
+            : `<button type="button" class="dict-entry-action-btn primary" onclick="window.promptDictSourceMembership(${ent.slide_number})">&#128274; View source plate (Members)</button>`;
+          return `
+            <article class="dict-entry-card" data-entry-id="${_dEsc(ent.entry_id)}">
+              <div class="dict-entry-card-head">
+                <h3 class="dict-entry-hw">${_dEsc(ent.headword)}</h3>
+                <span class="dict-entry-cat-pill">${_dEsc((ent.primary_category || "term").replace(/_/g, " "))}</span>
+              </div>
+              ${aliases.length ? `<div class="dict-entry-aliases">Aliases: ${_dEsc(aliases.slice(0, 4).join(", "))}</div>` : ""}
+              <p class="dict-entry-def">${_dEsc(ent.definition)}</p>
+              ${sensesHtml}
+              ${(relBadges || numBadges) ? `<div class="dict-entry-badges">${relBadges}${numBadges}</div>` : ""}
+              <div class="dict-entry-actions">
+                ${sourceBtnHtml}
+                <button type="button" class="dict-entry-action-btn" onclick="window.handleIconographicTagClick(null, '${safeHw}')">Explore related plates</button>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+    }
+
+    if (pagEl) {
+      const tp = Number(data.total_pages || 1);
+      const cp = Number(data.page || 1);
+      if (tp <= 1) {
+        pagEl.innerHTML = "";
+      } else {
+        pagEl.innerHTML = `
+          <button type="button" class="dict-entry-action-btn" ${cp <= 1 ? "disabled" : ""} onclick="window.goDictViewPage(${cp - 1})">&larr; Previous</button>
+          <span style="font-size:13px; color:var(--muted);">Page ${cp} of ${tp}</span>
+          <button type="button" class="dict-entry-action-btn" ${cp >= tp ? "disabled" : ""} onclick="window.goDictViewPage(${cp + 1})">Next &rarr;</button>
+        `;
+      }
+    }
+  }
+
+  window.onDictViewSearchInput = function (val) {
+    clearTimeout(_dictSearchTimer);
+    _dictSearchTimer = setTimeout(() => {
+      window._dictViewState.q = (val || "").trim();
+      if (window._dictViewState.q) {
+        window._dictViewState.letter = "All"; // DICT-099: typing query resets letter to All
+      }
+      window._dictViewState.page = 1;
+      window.loadDictionaryStudyView();
+    }, 220);
+  };
+
+  window.onDictViewCategoryChange = function (cat) {
+    window._dictViewState.category = cat || "all";
+    window._dictViewState.page = 1;
+    window.loadDictionaryStudyView();
+  };
+
+  window.selectDictViewLetter = function (lt) {
+    window._dictViewState.letter = lt || "All";
+    window._dictViewState.q = "";
+    const inp = document.getElementById("dictViewSearchInput");
+    if (inp) inp.value = "";
+    window._dictViewState.page = 1;
+    window.loadDictionaryStudyView();
+  };
+
+  window.clearDictViewFilters = function () {
+    window._dictViewState.q = "";
+    window._dictViewState.letter = "All";
+    window._dictViewState.category = "all";
+    window._dictViewState.page = 1;
+    const inp = document.getElementById("dictViewSearchInput");
+    if (inp) inp.value = "";
+    const sel = document.getElementById("dictViewCategorySelect");
+    if (sel) sel.value = "all";
+    window.loadDictionaryStudyView();
+  };
+
+  window.goDictViewPage = function (p) {
+    window._dictViewState.page = Math.max(1, Number(p) || 1);
+    window.loadDictionaryStudyView();
+    const pane = document.getElementById("dictionaryStudyViewPane");
+    if (pane) pane.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // Source Plate Opening + Entry Bounding-Box Highlight + Reset to Full Plate (DICT-103)
+  window.clearDictSourceHighlight = function () {
+    document.querySelectorAll(".uav-dict-highlight-box, .uav-dict-highlight-bar").forEach((el) => el.remove());
+  };
+
+  window.applyDictSourceHighlight = function (bbox, headword) {
+    window.clearDictSourceHighlight();
+    if (!bbox || typeof bbox !== "object") return;
+    const layer = document.getElementById("uavTransformLayer");
+    const imgEl = document.getElementById("uavPlateImg");
+    const wrap = layer || (imgEl && imgEl.parentElement);
+    if (!wrap || !imgEl) return;
+
+    const placeBox = () => {
+      window.clearDictSourceHighlight();
+      if (getComputedStyle(wrap).position === "static") {
+        wrap.style.position = "relative";
+      }
+      // 1. Insert the highlight bar FIRST so #uavStage & #uavPlateImg reflow to their final size
+      const panel = document.getElementById("uavPlatePane") || document.getElementById("uavNotesPane") || wrap.parentElement;
+      if (panel) {
+        const bar = document.createElement("div");
+        bar.className = "uav-dict-highlight-bar";
+        bar.innerHTML = `
+          <span>Highlighting entry: <strong>${_dEsc(headword || "Dictionary Entry")}</strong></span>
+          <button type="button" class="dict-entry-action-btn" onclick="window.clearDictSourceHighlight()">Reset to full plate</button>
+        `;
+        const stage = document.getElementById("uavStage");
+        if (stage && stage.parentElement === panel) {
+          panel.insertBefore(bar, stage);
+        } else {
+          panel.prepend(bar);
+        }
+      }
+      // 2. Measure #uavPlateImg AFTER reflow so box aligns to 0.0px precision
+      requestAnimationFrame(() => {
+        const iw = imgEl.offsetWidth || imgEl.clientWidth;
+        const ih = imgEl.offsetHeight || imgEl.clientHeight;
+        const ix = imgEl.offsetLeft || 0;
+        const iy = imgEl.offsetTop || 0;
+        if (iw < 20 || ih < 20) return;
+
+        const box = document.createElement("div");
+        box.className = "uav-dict-highlight-box";
+        box.style.left = `${(ix + Number(bbox.x || 0) * iw).toFixed(1)}px`;
+        box.style.top = `${(iy + Number(bbox.y || 0) * ih).toFixed(1)}px`;
+        box.style.width = `${(Number(bbox.w || 0.2) * iw).toFixed(1)}px`;
+        box.style.height = `${(Number(bbox.h || 0.2) * ih).toFixed(1)}px`;
+        box.setAttribute("aria-label", `Highlighted dictionary entry: ${headword || ""}`);
+        wrap.appendChild(box);
+      });
+    };
+
+    if (imgEl.complete && imgEl.naturalWidth > 0 && imgEl.offsetWidth > 20) {
+      placeBox();
+    } else {
+      imgEl.addEventListener("load", placeBox, { once: true });
+      setTimeout(placeBox, 350);
+    }
+  };
+
+  window.promptDictSourceMembership = function (slideNumber) {
+    if (typeof window.showToast === "function") {
+      window.showToast(`Source Plate ${slideNumber || ""} is part of the Member Tier. Sign in or upgrade to explore original archival plates.`, "info");
+    }
+    if (typeof window.switchTab === "function") {
+      window.switchTab("member");
+    }
+  };
+
+  window.openDictSourcePlate = async function (plateId, entryId, bbox, headword) {
+    if (typeof window.openArchivalViewerByPlateId === "function") {
+      await window.openArchivalViewerByPlateId(plateId, "plate", headword || "");
+    } else if (typeof window.openMatchedPlateFromSearch === "function") {
+      await window.openMatchedPlateFromSearch("s_dict_archival_index", plateId, 2);
+    }
+    if (bbox) {
+      // Apply immediately and re-apply once image finishes loading if needed
+      setTimeout(() => { window.applyDictSourceHighlight(bbox, headword); }, 200);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { window.loadDictEligibleTerms(); });
+  } else {
+    window.loadDictEligibleTerms();
+  }
+})();

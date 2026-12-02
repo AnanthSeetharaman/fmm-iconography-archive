@@ -3927,9 +3927,9 @@ def api_get_collections(request: Request, response: Response):
         JOIN studies st ON st.series_id = s.id
         JOIN study_slides sl ON sl.study_id = st.id
         {vis_where}
-        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled, s.sort_order
         HAVING count(sl.id) > 0
-        ORDER BY s.id ASC;
+        ORDER BY COALESCE(s.sort_order, s.id) ASC, s.id ASC;
     """).fetchall()
 
     can_access_all = user_role in ["admin", "curator"] or has_active_sub
@@ -4025,8 +4025,8 @@ def api_get_collections(request: Request, response: Response):
         LEFT JOIN studies st ON st.series_id = s.id
         LEFT JOIN study_slides sl ON sl.study_id = st.id AND ({'TRUE' if is_admin_viewer else 'COALESCE(sl.is_enabled, TRUE) = TRUE'})
         {all_rows_where}
-        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled
-        ORDER BY s.id ASC
+        GROUP BY s.id, s.name, s.slug, s.scope, s.study_status, s.is_enabled, s.sort_order
+        ORDER BY COALESCE(s.sort_order, s.id) ASC, s.id ASC
     """).fetchall()
     all_series = []
     upcoming_list = []
@@ -4047,10 +4047,30 @@ def api_get_collections(request: Request, response: Response):
         if not rplates:
             upcoming_list.append(item_obj)
 
+    # 14-day rolling count of newly published enabled content plates (same rule as NEW badge)
+    try:
+        new_plates_14d = int(
+            conn.execute("""
+                SELECT COUNT(*)
+                FROM study_slides sl
+                JOIN studies st ON st.id = sl.study_id
+                JOIN series se ON se.id = st.series_id
+                LEFT JOIN dictionary_plate_meta dpm ON dpm.plate_id = sl.id
+                WHERE COALESCE(sl.is_enabled, TRUE) = TRUE
+                  AND COALESCE(se.is_enabled, TRUE) = TRUE
+                  AND COALESCE(sl.is_front_matter, FALSE) = FALSE
+                  AND (dpm.plate_type IS NULL OR dpm.plate_type = 'definition_plate')
+                  AND COALESCE(sl.published_at, sl.created_at) >= NOW() - INTERVAL '14 days';
+            """).fetchone()[0] or 0
+        )
+    except Exception:
+        new_plates_14d = 0
+
     conn.close()
     payload = {
         "status": "success",
         "total_collections": len(series_list),
+        "new_plates_14d": new_plates_14d,
         "user_role": user_role,
         "has_active_sub": has_active_sub,
         "collections": series_list,
@@ -4059,7 +4079,7 @@ def api_get_collections(request: Request, response: Response):
         "all_series": all_series
     }
     _COLLECTIONS_CACHE[cache_key] = {"ts": now, "payload": payload}
-    response.headers["Cache-Control"] = "private, max-age=120" if user else "public, max-age=180"
+    response.headers["Cache-Control"] = "private, max-age=30" if user else "public, max-age=60"
     return payload
 
 def clean_archival_title(t: str) -> str:
@@ -5235,6 +5255,113 @@ def api_tandava_completeness_report(request: Request):
         raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
     from tandava_profile_service import generate_tandava_completeness_report
     return generate_tandava_completeness_report()
+
+
+def _user_has_dictionary_member_access(request: Request) -> bool:
+    user = get_current_user_from_request(request)
+    if not user:
+        return False
+    return bool(
+        user.get("role") in ("admin", "curator")
+        or user.get("has_full_access")
+        or str(user.get("membership_tier") or "").lower() in ("scholar", "student", "trial", "patron")
+    )
+
+
+@app.get("/api/dictionary/entries")
+def api_dictionary_entries(
+    request: Request,
+    q: str = "",
+    letter: str = "All",
+    category: str = "all",
+    page: int = 1,
+    page_size: int = 24,
+):
+    """DICTIONARY_V1: Authorised alphabetical, category, and full-text query for Dictionary View."""
+    from dictionary_profile_service import query_dictionary_entries
+    has_access = _user_has_dictionary_member_access(request)
+    return query_dictionary_entries(
+        has_member_access=has_access,
+        q=q,
+        letter=letter,
+        category=category,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@app.get("/api/dictionary/eligible-terms")
+def api_dictionary_eligible_terms(request: Request):
+    """DICTIONARY_V1: Lightweight index of authorised terms eligible for the contextual [book] icon."""
+    from dictionary_profile_service import get_eligible_dictionary_terms_index
+    has_access = _user_has_dictionary_member_access(request)
+    terms = get_eligible_dictionary_terms_index(has_member_access=has_access)
+    return {"count": len(terms), "has_member_access": has_access, "terms": terms}
+
+
+@app.get("/api/dictionary/contextual")
+def api_dictionary_contextual_definition(request: Request, term: str = ""):
+    """DICTIONARY_V1: Authorised contextual definition lookup for iconographic tag [book] icon."""
+    from dictionary_profile_service import lookup_contextual_definition
+    has_access = _user_has_dictionary_member_access(request)
+    return lookup_contextual_definition(term=term, has_member_access=has_access)
+
+
+@app.get("/api/dictionary/plates/{plate_id}")
+def api_dictionary_plate_entries(plate_id: str, request: Request):
+    """DICTIONARY_V1: Approved dictionary entries & normalised bounding boxes for a source plate."""
+    from dictionary_profile_service import get_plate_dictionary_entries
+    has_access = _user_has_dictionary_member_access(request)
+    return get_plate_dictionary_entries(plate_id=plate_id, has_member_access=has_access)
+
+
+@app.get("/api/dictionary/revisions")
+def api_dictionary_revisions(request: Request):
+    """DICTIONARY_V1: Admin/curator batch ingestion revision history."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+    from dictionary_profile_service import ensure_dictionary_schema
+    conn = get_db()
+    try:
+        ensure_dictionary_schema(conn)
+        rows = conn.execute(
+            """
+            SELECT revision_id, profile_id, profile_version, status, model_used,
+                   total_plates, definition_plates, non_definition_plates,
+                   total_cards, total_entries, quarantined_plates, started_at, completed_at
+            FROM dictionary_batch_runs
+            ORDER BY started_at DESC
+            LIMIT 25;
+            """
+        ).fetchall()
+        return {
+            "revisions": [
+                {
+                    "revision_id": r[0], "profile_id": r[1], "profile_version": r[2],
+                    "status": r[3], "model_used": r[4], "total_plates": r[5],
+                    "definition_plates": r[6], "non_definition_plates": r[7],
+                    "total_cards": r[8], "total_entries": r[9], "quarantined_plates": r[10],
+                    "started_at": str(r[11]), "completed_at": str(r[12]) if r[12] else None,
+                }
+                for r in rows
+            ]
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/dictionary/rollback/{revision_id}")
+def api_admin_dictionary_rollback(revision_id: str, request: Request):
+    """DICTIONARY_V1: Atomic rollback of a dictionary batch revision (DICT-126)."""
+    user = get_current_user_from_request(request)
+    if not user or user.get("role") not in ("admin", "curator"):
+        raise HTTPException(status_code=403, detail="Curator or Administrator access required.")
+    from dictionary_profile_service import rollback_dictionary_revision
+    try:
+        return rollback_dictionary_revision(revision_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @app.put("/api/admin/plates/{plate_id}/editorial")
@@ -8068,8 +8195,8 @@ def api_hero_slides(response: Response, limit: int = Query(6, ge=1, le=12)):
 
     now = time.time()
     cached_entry = _HERO_SLIDES_CACHE.get(limit)
-    if cached_entry and (now - cached_entry["ts"] < 300):
-        response.headers["Cache-Control"] = "public, max-age=300"
+    if cached_entry and (now - cached_entry["ts"] < 30):
+        response.headers["Cache-Control"] = "public, max-age=30"
         return cached_entry["payload"]
 
     conn = get_db()
@@ -8086,18 +8213,21 @@ def api_hero_slides(response: Response, limit: int = Query(6, ge=1, le=12)):
             st.total_slides,
             st.series_id,
             s.is_public,
-            s.created_at
+            COALESCE(s.published_at, s.created_at) AS added_at
         FROM study_slides s
         JOIN studies st ON s.study_id = st.id
+        JOIN series ser ON ser.id = st.series_id
+        LEFT JOIN dictionary_plate_meta dpm ON dpm.plate_id = s.id
         WHERE s.image_url IS NOT NULL AND s.image_url != ''
+          AND COALESCE(s.is_enabled, TRUE) = TRUE
+          AND COALESCE(ser.is_enabled, TRUE) = TRUE
+          AND COALESCE(s.is_front_matter, FALSE) = FALSE
+          AND (dpm.plate_type IS NULL OR dpm.plate_type = 'definition_plate')
         ORDER BY
-            CASE WHEN s.is_public = TRUE AND s.slide_number > 1 THEN 0
-                 WHEN s.is_public = TRUE THEN 1
-                 ELSE 2 END ASC,
-            s.created_at DESC,
-            s.slide_number ASC
+            COALESCE(s.published_at, s.created_at) DESC,
+            s.slide_number DESC
         LIMIT ?
-    """, (limit * 4,)).fetchall()
+    """, (limit * 6,)).fetchall()
     conn.close()
 
     # Diversify across studies first so the carousel shows a balanced mix

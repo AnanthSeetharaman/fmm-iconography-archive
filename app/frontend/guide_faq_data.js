@@ -126,6 +126,20 @@
       keywords: ["study index", "index", "table of contents", "toc", "jump", "karana index", "plate number", "navigate", "book view"],
       links: [{ label: "Study Index navigation guide", action: "guide", target: "study-views" }],
     },
+    {
+      id: "faq-51", num: "51", category: "search-navigation", published: true, revised: "2026-12-01",
+      question: "How does Dictionary View work inside the Dictionary of Iconography?",
+      answer: "Inside the Dictionary of Iconography study, Dictionary View appears alongside Study View and Book View. You can browse alphabetically (A–Z, with empty letters disabled), filter by category, or search across headwords, approved aliases, English meanings, and verbatim definitions. Selecting View source plate opens the original plate with that entry highlighted, while Explore related plates opens the Visual Search & Relevance Map. Member-only dictionary plates remain governed by standard membership access.",
+      keywords: ["dictionary", "dictionary view", "glossary", "headword", "source plate", "highlight", "aliases"],
+      links: [{ label: "Dictionary View guide", action: "guide", target: "study-views" }],
+    },
+    {
+      id: "faq-52", num: "52", category: "search-navigation", published: true, revised: "2026-12-01",
+      question: "What is the difference between clicking an iconographic tag and clicking the small book icon next to it?",
+      answer: "Clicking an iconographic tag opens the Visual Search & Relevance Map for that subject as usual. When an authorised authored definition exists in the Dictionary of Iconography, a separate small book icon appears beside the tag—clicking the book icon opens the concise dictionary definition in a popover (desktop) or bottom sheet (mobile) without leaving your current view, with direct links to open the source plate or explore related plates.",
+      keywords: ["book icon", "contextual definition", "tag", "popover", "bottom sheet", "dictionary", "relevance map"],
+      links: [{ label: "Contextual definitions guide", action: "guide", target: "study-views" }],
+    },
 
     // ── 3. Membership & Access (7) ──────────────────────────────────────────
     {

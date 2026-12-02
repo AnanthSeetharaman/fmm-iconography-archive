@@ -73,7 +73,7 @@
   <!-- Razorpay Checkout (Deferred for non-blocking rendering) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
-  <link rel="stylesheet" href="styles.css?v=139">
+  <link rel="stylesheet" href="styles.css?v=141">
 </head>
 
 <body class="drm-protected">
@@ -522,6 +522,11 @@
             <div class="home-stat-num" id="homeStatOpenPlates">—</div>
             <div class="home-stat-label">Open-Access Plates</div>
           </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeStatNewPlates">—</div>
+            <div class="home-stat-label">New Plates</div>
+            <div class="home-stat-sublabel">Last 14 Days</div>
+          </div>
         </div>
       </div>
 
@@ -616,6 +621,10 @@
             <span>←</span> Back to All Studies
           </button>
           <div class="presentation-mode-switcher presentation-mode-switcher-compact" role="tablist" aria-label="Reading format">
+            <button type="button" class="pres-switch-btn" id="dictViewSwitchBtn" style="display:none;" role="tab" aria-selected="false" data-pres-mode="dictionary" onclick="switchPresentationMode('dictionary')">
+              <span class="pres-switch-dot" aria-hidden="true"></span>
+              <span class="pres-switch-label">Dictionary View</span>
+            </button>
             <button type="button" class="pres-switch-btn active" role="tab" aria-selected="true" data-pres-mode="study" onclick="switchPresentationMode('study')">
               <span class="pres-switch-dot" aria-hidden="true"></span>
               <span class="pres-switch-label">Study View</span>
@@ -642,6 +651,28 @@
           <span>Loading Panchaloha Sacred Collections...</span>
         </div>
 
+      </div>
+
+      <!-- DICTIONARY_V1: 3rd View Mode (Dictionary View) — visible ONLY inside Dictionary of Iconography study -->
+      <div id="dictionaryStudyViewPane" class="dict-study-view-pane" style="display:none;" aria-label="Dictionary View">
+        <div class="dict-controls-card">
+          <div class="dict-search-row">
+            <div class="dict-search-input-wrap">
+              <input type="search" id="dictViewSearchInput" class="dict-search-input" placeholder="Search headwords, aliases, English meanings, or definitions..." aria-label="Search Dictionary of Iconography" oninput="window.onDictViewSearchInput(this.value)" />
+            </div>
+            <select id="dictViewCategorySelect" class="dict-category-select" aria-label="Filter by iconographic category" onchange="window.onDictViewCategoryChange(this.value)">
+              <option value="all">All Categories</option>
+            </select>
+            <button type="button" id="dictViewClearBtn" class="dict-clear-btn" onclick="window.clearDictViewFilters()">Clear all</button>
+          </div>
+          <div id="dictViewAlphaStrip" class="dict-alpha-strip" role="toolbar" aria-label="Alphabetical filter"></div>
+          <div class="dict-meta-bar">
+            <span id="dictViewResultCount" class="dict-result-count">Loading dictionary entries...</span>
+            <span id="dictViewAccessNote" class="dict-access-note"></span>
+          </div>
+        </div>
+        <div id="dictViewEntriesGrid" class="dict-entries-grid"></div>
+        <div id="dictViewPagination" class="dict-pagination-bar"></div>
       </div>
     </section>
 
@@ -2340,6 +2371,26 @@
           Both formats access the same content and respect the same membership permissions. Availability and completion
           are distinct: a completed study may not yet be digitally available in the Archives.
         </p>
+
+        <!-- Dictionary View & Contextual Definitions Subsection (DICTIONARY_V1) -->
+        <div id="dictionary-view-guide" style="margin-top:26px; padding-top:22px; border-top:1px solid var(--line);">
+          <div class="guide-section-eyebrow" style="margin-bottom:6px;">DICTIONARY OF ICONOGRAPHY &middot; LEXICAL REFERENCE &amp; CONTEXTUAL DEFINITIONS</div>
+          <h3 style="font-family:var(--font-serif); font-size:21px; margin:0 0 10px; color:var(--ink);">Dictionary View and the Contextual Book Icon</h3>
+          <p class="guide-prose">
+            Inside the <em>Dictionary of Iconography</em> study, a third viewing mode&mdash;<strong>Dictionary View</strong>&mdash;appears
+            alongside Study View and Book View. Use it to browse iconographic terms alphabetically (A&ndash;Z), filter by category,
+            or search across headwords, approved aliases, English meanings, and verbatim definitions. Every entry includes a
+            <strong>View source plate</strong> link that opens the exact archival plate with that card highlighted (and a one-click reset
+            to the full plate), plus <strong>Explore related plates</strong> to open the Relevance Map.
+          </p>
+          <p class="guide-prose">
+            Elsewhere across the Archives, eligible iconographic tags display a separate small <strong>book icon</strong> next to the tag:
+            clicking the <strong>tag itself</strong> continues opening Visual Search &amp; Relevance Map as usual, while clicking the
+            <strong>book icon</strong> opens the authored dictionary definition in a popover (desktop) or bottom sheet (mobile) without
+            leaving your current plate or search results. Dictionary View and contextual definitions strictly follow the same membership
+            access limits as the underlying plates.
+          </p>
+        </div>
 
         <!-- Study Index (Linkable Table of Contents) Subsection + Wireframe Diagram -->
         <div id="study-index-guide" style="margin-top:26px; padding-top:22px; border-top:1px solid var(--line);">
@@ -4899,7 +4950,7 @@
 
   <script src="relevance_map.js?v=14"></script>
   <script src="guide_faq_data.js?v=2"></script>
-  <script src="app.js?v=188"></script>
+  <script src="app.js?v=194"></script>
   <script src="billing_admin.js?v=6"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -5098,6 +5149,21 @@
       </div>
     </div>
   </div>
+
+  <!-- DICTIONARY_V1: Contextual Definition Popover (Desktop) / Bottom Sheet (Mobile) -->
+  <div id="dictContextualBackdrop" class="dict-ctx-backdrop" style="display:none;" onclick="window.closeContextualDefinition()"></div>
+  <aside id="dictContextualModal" class="dict-ctx-modal" role="dialog" aria-modal="true" aria-labelledby="dictCtxTitle" style="display:none;">
+    <div class="dict-ctx-header">
+      <div>
+        <div class="dict-ctx-eyebrow" id="dictCtxEyebrow">Dictionary of Iconography</div>
+        <h3 class="dict-ctx-title" id="dictCtxTitle">Term</h3>
+        <div class="dict-ctx-aliases" id="dictCtxAliases"></div>
+      </div>
+      <button type="button" class="dict-ctx-close" id="dictCtxCloseBtn" onclick="window.closeContextualDefinition()" aria-label="Close definition">&times;</button>
+    </div>
+    <div class="dict-ctx-body" id="dictCtxBody"></div>
+    <div class="dict-ctx-footer" id="dictCtxFooter"></div>
+  </aside>
 
 </body>
 

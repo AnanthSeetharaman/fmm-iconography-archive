@@ -202,6 +202,15 @@ def init_duckdb_schema():
     Initializes all DuckDB tables, indexes, and initial reference data.
     """
     conn = get_db()
+    if os.environ.get("DATABASE_URL"):
+        try:
+            ro = conn.execute("SHOW transaction_read_only;").fetchone()
+            if ro and str(ro[0]).lower() == "on":
+                print("[Database] WARNING: PostgreSQL is currently in read-only mode; skipping startup DDL so read endpoints remain available.")
+                conn.close()
+                return
+        except Exception:
+            pass
 
     # 1. Core Content Tables
     conn.execute("""

@@ -822,7 +822,17 @@ def core_hybrid_search(
             highlight_q=_url_quote_early(_early_center or q_raw or ""),
         )
 
-        if not matched_plates_by_study and not tandava_child_nodes:
+        dict_child_nodes, dict_composite_pids, exact_dict_def = _evaluate_dictionary_child_search(
+            conn=conn,
+            q_raw=q_raw,
+            q_plain=q_plain,
+            series_id=series_id,
+            can_access_all=can_access_all,
+            center_label=_early_center,
+            highlight_q=_url_quote_early(_early_center or q_raw or ""),
+        )
+
+        if not matched_plates_by_study and not tandava_child_nodes and not dict_child_nodes:
             latency_ms = int((time.perf_counter() - t0) * 1000)
             if log_analytics:
                 _log_search_analytics(conn, q_raw, ",".join(taxonomy_ids or []), 0, latency_ms)
@@ -835,6 +845,7 @@ def core_hybrid_search(
                 "offset": offset,
                 "results": [],
                 "map_nodes": [],
+                "dictionary_definition": exact_dict_def,
                 "latency_ms": latency_ms,
             }
             if gateway_tax_ctx:
@@ -1004,7 +1015,7 @@ def core_hybrid_search(
         # If q_raw explicitly asks for a Set (e.g. "Set 1"), keep both parent plate and child entries;
         # otherwise suppress the composite parent plate node so child Karana nodes are the primary units.
         is_set_query = bool(re.search(r"\bset\s*\d+\b", q_plain or "", flags=re.IGNORECASE))
-        suppress_composite_pids = set() if is_set_query else tandava_composite_pids
+        suppress_composite_pids = (set() if is_set_query else tandava_composite_pids) | dict_composite_pids
 
         for srow in study_rows:
             sid, slug, title, subtitle, study_num, ser_id, ser_name, acc_lvl, cover_img, tot_slides, summary = srow
@@ -1099,7 +1110,54 @@ def core_hybrid_search(
             # combination that failed child-level verification, strip any false composite parent hit!
             results = [r for r in results if r.get("series_id") != 6 or is_set_query]
 
-        map_nodes.sort(key=lambda n: (-n["relevance_score"], n.get("karana_number") or 0, n["plate_title"], n["plate_id"]))
+        # Merge DICTIONARY_V1 entry-level nodes (deduplicated by entry_id, identical scores in List & Map)
+        if dict_child_nodes:
+            map_nodes.extend(dict_child_nodes)
+            d_study_res = next((r for r in results if r.get("series_id") == 2), None)
+            top_d = dict_child_nodes[0]
+            if d_study_res:
+                d_study_res["matching_dictionary_entries"] = dict_child_nodes
+                d_study_res["matching_dictionary_entries_count"] = len(dict_child_nodes)
+                d_study_res["affinity_score"] = top_d["relevance_score"]
+                d_study_res["rank_score"] = round(top_d["relevance_score"] + min(6.0, (len(dict_child_nodes) - 1) * 1.0), 1)
+                d_study_res["matched_corpus_snippet"] = top_d.get("matched_excerpt") or d_study_res.get("matched_corpus_snippet")
+                d_study_res["matched_plate_id"] = top_d["plate_id"]
+                d_study_res["matched_slide_number"] = top_d["slide_number"]
+            else:
+                results.append({
+                    "study_id": top_d["study_id"],
+                    "slug": "dictionary-of-iconography-archival-index",
+                    "title": top_d["study_title"],
+                    "subtitle": f"{len(dict_child_nodes)} Matched Dictionary {'Entry' if len(dict_child_nodes) == 1 else 'Entries'}",
+                    "study_number": f"Plate {top_d.get('slide_number') or 5}",
+                    "series_id": 2,
+                    "series_name": "Dictionary of Iconography",
+                    "access_level": "public" if top_d.get("access_level") == "open_access" else "member",
+                    "cover_image_url": top_d.get("thumbnail_url"),
+                    "total_slides": 71,
+                    "summary_markdown": "",
+                    "affinity_score": top_d["relevance_score"],
+                    "confidence_score": 96.0,
+                    "rank_score": round(top_d["relevance_score"] + min(6.0, (len(dict_child_nodes) - 1) * 1.0), 1),
+                    "match_cues": top_d.get("match_cues") or [],
+                    "matched_in": top_d.get("matched_in") or [],
+                    "approved_tags": top_d.get("related_terms") or [],
+                    "requires_subscription": top_d.get("access_level") != "open_access",
+                    "matched_corpus_snippet": top_d.get("matched_excerpt") or "",
+                    "matched_slide_number": top_d.get("slide_number") or 5,
+                    "matched_plate_id": top_d["plate_id"],
+                    "matching_plates_count": len({n["plate_id"] for n in dict_child_nodes}),
+                    "matching_dictionary_entries_count": len(dict_child_nodes),
+                    "matching_dictionary_entries": dict_child_nodes,
+                    "matching_plates": [],
+                    "is_lexicon_filtered": False,
+                    "slides": [],
+                })
+        elif dict_composite_pids and q_raw:
+            # Strict negative-query safeguard: strip composite dictionary parent hits if entry-level checks rejected them
+            results = [r for r in results if r.get("series_id") != 2]
+
+        map_nodes.sort(key=lambda n: (-n["relevance_score"], n.get("karana_number") or 0, n["plate_title"], n.get("entry_id") or n["plate_id"]))
         total_matching_plates = len(map_nodes)
 
         results.sort(key=lambda x: (-x["rank_score"], x["title"]))
@@ -1117,6 +1175,7 @@ def core_hybrid_search(
             "total_matching_plates": total_matching_plates,
             "limit": limit,
             "offset": offset,
+            "dictionary_definition": exact_dict_def,
             "latency_ms": latency_ms,
             "results": paginated,
             "map_nodes": map_nodes[:250],
@@ -1438,3 +1497,251 @@ def _evaluate_tandava_child_search(
 
     matched_nodes.sort(key=lambda n: (-n["relevance_score"], n["karana_number"]))
     return matched_nodes, composite_pids
+
+
+_DICT_STOPWORDS = {
+    "a", "an", "the", "of", "in", "on", "at", "to", "for", "with", "by", "from",
+    "is", "are", "was", "were", "be", "or", "and", "as", "it", "its", "that",
+    "this", "which", "who", "what", "when", "where", "how", "into", "up",
+}
+
+
+def _evaluate_dictionary_child_search(
+    conn,
+    q_raw: str,
+    q_plain: str,
+    series_id: Optional[int],
+    can_access_all: bool,
+    center_label: str,
+    highlight_q: str,
+) -> Tuple[List[Dict[str, Any]], Set[str], Optional[Dict[str, Any]]]:
+    """
+    Evaluates approved DICTIONARY_V1 child entries (`plate_content_entries` where
+    series_id=2 and entry_type='dictionary_entry') independently using the shared
+    4-tier relevance model.
+      - Deduplicates strictly by `entry_id` (NOT parent `plate_id`) (DICT-089).
+      - Enforces strict entry-scoped multi-token matching (zero cross-card leakage DICT-047).
+      - Enforces server-side access permissions (no restricted leaks DICT-110..112).
+      - Returns `(matched_nodes, composite_plate_ids, exact_dictionary_definition_panel)`.
+    """
+    from urllib.parse import quote as _url_quote
+    from dictionary_profile_service import normalize_ascii
+
+    if not q_raw or (series_id is not None and int(series_id) != 2):
+        return [], set(), None
+
+    try:
+        rows = conn.execute(
+            """
+            SELECT e.entry_id, e.plate_id, e.study_id, e.entry_number, e.entry_order,
+                   e.original_name, e.normalised_name, e.meaning, e.primary_description,
+                   e.plate_notes_json,
+                   sl.slide_number, sl.image_url, sl.is_public,
+                   st.title AS study_title,
+                   r.entry_region_json, r.description_region_json
+            FROM plate_content_entries e
+            JOIN study_slides sl ON sl.id = e.plate_id
+            JOIN studies st ON st.id = e.study_id
+            LEFT JOIN entry_visual_regions r ON r.entry_id = e.entry_id
+            WHERE e.series_id = 2
+              AND e.entry_type = 'dictionary_entry'
+              AND LOWER(COALESCE(e.review_status, 'approved')) = 'approved'
+              AND COALESCE(sl.is_enabled, TRUE) = TRUE
+            ORDER BY e.entry_number ASC;
+            """
+        ).fetchall()
+    except Exception:
+        return [], set(), None
+
+    if not rows:
+        return [], set(), None
+
+    composite_pids: Set[str] = {r[1] for r in rows}
+    q_norm = normalize_ascii(q_raw)
+    q_compact = q_norm.replace(" ", "").replace("-", "")
+    if not q_norm:
+        return [], composite_pids, None
+
+    q_tokens = [t for t in re.split(r"[\s/-]+", q_norm) if t and t not in _DICT_STOPWORDS and len(t) >= 2]
+    # Preserve numeric tokens like "2", "4", "5", "12"
+    for num_tok in re.findall(r"\b\d+\b", q_norm):
+        if num_tok not in q_tokens:
+            q_tokens.append(num_tok)
+
+    matched_nodes: List[Dict[str, Any]] = []
+    exact_def_panel: Optional[Dict[str, Any]] = None
+    best_exact_score = -1.0
+
+    for row in rows:
+        (
+            eid, pid, sid, enum, eord, orig_name, norm_name, meaning, desc,
+            notes_json, sl_num, img_url, is_pub, st_title, card_reg_json, entry_reg_json
+        ) = row
+
+        can_view = bool(is_pub or can_access_all)
+        try:
+            notes = json.loads(notes_json or "{}")
+        except Exception:
+            notes = {}
+
+        shared_hws = notes.get("shared_headwords") or [orig_name]
+        aliases = notes.get("approved_aliases") or []
+        rels = notes.get("relationships") or []
+        nums = notes.get("numeric_values") or []
+        senses = notes.get("senses") or []
+        pcat = notes.get("primary_category") or "other"
+        alpha = notes.get("alphabet_section") or (normalize_ascii(orig_name)[:1].upper() or "A")
+
+        hw_targets = [orig_name, norm_name] + list(shared_hws) + list(aliases)
+        hw_norms = [normalize_ascii(x) for x in hw_targets if x]
+        hw_compacts = [x.replace(" ", "").replace("-", "") for x in hw_norms]
+
+        mean_norm = normalize_ascii(meaning or "")
+        def_norm = normalize_ascii(desc or "")
+        rel_targets = [normalize_ascii(r.get("target", "")) for r in rels if r.get("target")]
+        rel_preds = [normalize_ascii(r.get("predicate", "").replace("_", " ")) for r in rels]
+        num_text = normalize_ascii(" ".join(f"{n.get('raw','')} {n.get('value','')} {n.get('unit','')} {n.get('ratio_to','')}" for n in nums))
+        cat_norm = normalize_ascii(pcat.replace("_", " "))
+
+        full_entry_haystack = " ".join(
+            hw_norms + [mean_norm, def_norm, cat_norm, num_text] + rel_targets + rel_preds
+        )
+
+        # Tier evaluation (strictly scoped to THIS entry!)
+        score = 0.0
+        tier = "indirect"
+        mtype = "indirect"
+        matched_in: List[str] = []
+        cues: List[str] = []
+
+        is_exact_hw = (q_norm in hw_norms) or (q_compact in hw_compacts)
+        is_prefix_hw = any(h.startswith(q_norm) or hc.startswith(q_compact) for h, hc in zip(hw_norms, hw_compacts))
+        is_substr_hw = any(q_norm in h for h in hw_norms)
+
+        if is_exact_hw:
+            score = 98.0
+            tier = "primary"
+            mtype = "exact_headword"
+            matched_in.append("dictionary_headword")
+            cues.append(f"Headword: {orig_name}")
+        elif is_prefix_hw and len(q_norm) >= 3:
+            score = 92.0
+            tier = "primary"
+            mtype = "headword_prefix"
+            matched_in.append("dictionary_headword")
+            cues.append(f"Headword: {orig_name}")
+        elif is_substr_hw and len(q_norm) >= 4:
+            score = 88.0
+            tier = "primary"
+            mtype = "headword_match"
+            matched_in.append("dictionary_headword")
+            cues.append(f"Headword: {orig_name}")
+        elif q_norm in mean_norm or q_norm in def_norm or (num_text and q_norm in num_text):
+            score = 78.0 if q_norm in mean_norm else 74.0
+            tier = "direct"
+            mtype = "defining_meaning"
+            matched_in.append("dictionary_definition")
+            cues.append(f"Definition of {orig_name}")
+        elif any(q_norm == rt or (len(q_norm) >= 3 and q_norm in rt) for rt in rel_targets):
+            score = 58.0
+            tier = "supporting"
+            mtype = "associated_entity"
+            matched_in.append("dictionary_relationship")
+            cues.append(f"Related to {q_raw}")
+        elif q_tokens and all(
+            (re.search(rf"\b{re.escape(tok)}", full_entry_haystack) is not None)
+            or (tok in full_entry_haystack and len(tok) >= 4)
+            for tok in q_tokens
+        ):
+            # Multi-token AND match strictly inside THIS single entry!
+            hw_hit = any(any(tok in h for h in hw_norms) for tok in q_tokens)
+            rel_hit = any(any(tok in rt for rt in rel_targets) for tok in q_tokens)
+            if hw_hit:
+                score = 84.0
+                tier = "direct"
+                mtype = "scoped_headword_attribute"
+                matched_in.append("dictionary_headword")
+                matched_in.append("dictionary_definition")
+            elif rel_hit:
+                score = 56.0
+                tier = "supporting"
+                mtype = "scoped_relationship"
+                matched_in.append("dictionary_relationship")
+            else:
+                score = 40.0
+                tier = "indirect"
+                mtype = "contextual_definition"
+                matched_in.append("dictionary_definition")
+            cues.append(f"Dictionary entry: {orig_name}")
+        else:
+            continue
+
+        try:
+            card_box = json.loads(card_reg_json) if card_reg_json else None
+        except Exception:
+            card_box = None
+        try:
+            entry_box = json.loads(entry_reg_json) if entry_reg_json else card_box
+        except Exception:
+            entry_box = card_box
+
+        # Lexical definitions are free to explore; source archival plate imagery stays member-gated
+        if is_exact_hw and score > best_exact_score:
+            best_exact_score = score
+            exact_def_panel = {
+                "entry_id": eid,
+                "plate_id": pid,
+                "slide_number": int(sl_num or 1),
+                "can_view_source_plate": can_view,
+                "alphabet_section": alpha,
+                "headword": orig_name,
+                "iast_headword": norm_name or orig_name,
+                "shared_headwords": shared_hws,
+                "approved_aliases": aliases,
+                "meaning": meaning or "",
+                "definition": desc or "",
+                "primary_category": pcat,
+                "senses": senses,
+                "relationships": rels,
+                "numeric_values": nums,
+                "bbox_card": card_box,
+                "bbox_entry": entry_box,
+            }
+
+        rel_terms_display = [r["target"] for r in rels[:6] if r.get("target")]
+        matched_nodes.append({
+            "entry_id": eid,
+            "entry_type": "dictionary_entry",
+            "study_id": sid,
+            "study_title": st_title or "Dictionary of Iconography",
+            "study_number": f"Plate {sl_num}",
+            "plate_id": pid,
+            "slide_number": int(sl_num or 1),
+            "plate_title": f"{orig_name} — Dictionary of Iconography",
+            "headword": orig_name,
+            "iast_headword": norm_name or orig_name,
+            "primary_category": pcat,
+            "alphabet_section": alpha,
+            "series_id": 2,
+            "series": "Dictionary of Iconography",
+            "search_term": center_label,
+            "relevance_score": score,
+            "relevance_tier": tier,
+            "match_type": mtype,
+            "matched_in": matched_in,
+            "match_cues": cues,
+            "matched_excerpt": desc or "",
+            "access_level": "open_access" if is_pub else "member_only",
+            "can_access": can_view,
+            "thumbnail_url": img_url if can_view else None,
+            "bbox_card": card_box,
+            "bbox_entry": entry_box,
+            "study_url": (
+                f"/?entry={_url_quote(pid)}&dict_entry={_url_quote(eid)}"
+                + (f"&highlight={highlight_q}" if highlight_q else "")
+            ),
+            "related_terms": rel_terms_display,
+        })
+
+    matched_nodes.sort(key=lambda n: (-n["relevance_score"], normalize_ascii(n["headword"]), n["slide_number"]))
+    return matched_nodes, composite_pids, exact_def_panel
