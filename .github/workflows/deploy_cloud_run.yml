@@ -42,7 +42,9 @@ jobs:
 
       - name: Deploy to Google Cloud Run
         run: |
-          ENV_VARS="HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-archive-media,DATABASE_URL=${{ secrets.DATABASE_URL }},SUPABASE_URL=${{ secrets.SUPABASE_URL }},SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }},JWT_SECRET_KEY=${{ secrets.JWT_SECRET_KEY }},GOOGLE_CLIENT_ID=893504416277-m9fr2cmanrj6qh56v3latu38meedmoq4.apps.googleusercontent.com,GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},SMTP_USER=${{ secrets.SMTP_USER }},SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }},MAIL_FROM=archives@fivemetalmasonry.com,MAIL_FROM_NAME=Indian Iconography Archives,APP_BASE_URL=${{ secrets.APP_BASE_URL }},ALLOW_DEMO_LOGIN=false"
+          # Note: DATABASE_URL, SUPABASE_URL, and SUPABASE_ANON_KEY are managed directly in Cloud Run
+          # Variables & Secrets so deploys preserve the active Five Metal Masonry Archives Supabase DB.
+          ENV_VARS="HOST=0.0.0.0,STORAGE_BACKEND=gcs,GCS_BUCKET_NAME=fmm-iconography-archive-media,JWT_SECRET_KEY=${{ secrets.JWT_SECRET_KEY }},GOOGLE_CLIENT_ID=893504416277-m9fr2cmanrj6qh56v3latu38meedmoq4.apps.googleusercontent.com,GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},SMTP_USER=${{ secrets.SMTP_USER }},SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }},MAIL_FROM=archives@fivemetalmasonry.com,MAIL_FROM_NAME=Indian Iconography Archives,APP_BASE_URL=${{ secrets.APP_BASE_URL }},ALLOW_DEMO_LOGIN=false"
           if [ -n "${{ secrets.RAZORPAY_KEY_ID }}" ]; then ENV_VARS="${ENV_VARS},RAZORPAY_KEY_ID=${{ secrets.RAZORPAY_KEY_ID }}"; fi
           if [ -n "${{ secrets.RAZORPAY_KEY_SECRET }}" ]; then ENV_VARS="${ENV_VARS},RAZORPAY_KEY_SECRET=${{ secrets.RAZORPAY_KEY_SECRET }}"; fi
           if [ -n "${{ secrets.RAZORPAY_WEBHOOK_SECRET }}" ]; then ENV_VARS="${ENV_VARS},RAZORPAY_WEBHOOK_SECRET=${{ secrets.RAZORPAY_WEBHOOK_SECRET }}"; fi
